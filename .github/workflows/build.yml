@@ -46,6 +46,9 @@ jobs:
           blood --version
           clang --version
 
+      - name: Download the packages in package.lock
+        run: blood pkg fetch
+
       - name: Test and build
         run: ./build.ps1
 

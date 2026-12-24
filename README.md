@@ -32,6 +32,7 @@ Get `widget.exe` from the [latest release](https://github.com/Camilo404/BloodWid
 ## Build and run
 
 ```powershell
+blood pkg fetch          # the first time: download the packages
 .\build.ps1              # run the tests and build widget.exe
 .\build.ps1 -SkipTests   # build only
 .\widget.exe
