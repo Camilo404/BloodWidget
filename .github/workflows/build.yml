@@ -36,7 +36,7 @@ jobs:
           $zip = Join-Path $env:RUNNER_TEMP $name
           curl.exe -fsSL --retry 3 -o $zip "https://github.com/anomalyco/blood/releases/download/v$env:BLOOD_VERSION/$name"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $expected = ((Get-Content .github/blood.sha256) -match [regex]::Escape($name)) -split '\s+' | Select-Object -First 1
+          $expected = (@(Get-Content .github/blood.sha256) -match [regex]::Escape($name)) -split '\s+' | Select-Object -First 1
           if (-not $expected -or (Get-FileHash $zip).Hash -ne $expected) { throw "$name is not the expected file." }
           Expand-Archive $zip (Join-Path $env:RUNNER_TEMP blood)
           Join-Path $env:RUNNER_TEMP 'blood\bin' | Add-Content $env:GITHUB_PATH
