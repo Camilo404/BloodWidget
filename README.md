@@ -4,7 +4,7 @@ A small desktop widget for Windows, written in [Blood](https://github.com/anomal
 
 It shows the clock and the moon, what is playing, and live graphs of CPU, RAM, GPU and network use. Leave it at a screen edge or corner and it folds into a small gauge; point at it and it opens again.
 
-![The open widget, and the gauges it folds into along the top or bottom edge, in a corner, and at a side](docs/preview.png)
+![The open widget, its settings, and the gauges it folds into along the top or bottom edge, in a corner, and at a side](docs/preview.png)
 
 ## Features
 
@@ -18,7 +18,11 @@ It shows the clock and the moon, what is playing, and live graphs of CPU, RAM, G
 
 The interface text is in Spanish. GPU readings come from the NVIDIA driver when there is one, and from the Windows performance counters for any other card; the temperature then depends on the card's driver. With several cards, the counters follow the one with the most memory of its own. Without a GPU, its meter is left out.
 
-## Requirements
+## Download
+
+Get `widget.exe` from the [latest release](https://github.com/Camilo404/BloodWidget/releases/latest) and run it; there is nothing to install. It needs 64-bit Windows and the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most computers already have. The program is not signed, so Windows may show a warning the first time.
+
+## Requirements to build
 
 - Windows, 64-bit
 - Blood 0.0.21 and Clang 16 or later, both on `PATH`

@@ -168,13 +168,17 @@ fn track_canvas(mut v: ui.View<Msg>, look: (f32, f32, f32)) {
     }
 }
 
+fn drawn_part(q: f32, i: u64) -> f32 {
+    let late = i.to_f32() * 0.09
+    ramp(1.0 - q, 0.2 + late, 0.7 + late)
+}
+
 fn meter_graph(mut v: ui.View<Msg>, k: Meter, at: ui.Rect) {
     let seen = k.shown * (if k.layout == .Side { 1.0 - ramp(k.q, 0.15, 0.5) } else { 1.0 - ramp(k.q, 0.35, 0.75) })
     if seen <= 0.01 { return }
     let size = ui.Size { w: at.w, h: at.h }
     let plot = v.style(ui.Style { clip_children: true })
-    let late = k.i.to_f32() * 0.12
-    let drawn = ramp(1.0 - k.q, 0.2 + late, 0.7 + late)
+    let drawn = drawn_part(k.q, k.i)
     v.row("track", room(at, ui.StyleId.none(), .Start)) { mut v => v.memo("track", (size.w, size.h, seen), track_canvas) }
     v.row("graph", room(at, ui.StyleId.none(), .Start)) { mut v =>
         v.canvas_styled("ink", size, plot) { mut c, _ =>
