@@ -10,11 +10,13 @@
 #define POLL_MS 1000
 #define PATROL_MS 10000
 #define HURRY_MS 150
+#define FRESH_POLL_MS 250
+#define FRESH_MS 3000
+#define PATIENCE_MS 1500
+#define EAGER_MS 8000
+#define RESTART_100NS 20000000
 #define SEEK_PARTS 10000
 #define HURRIED_POLLS 10
-#define EAGER_LOOKS 5
-#define PATIENT_LOOKS 4
-#define LOOK_EVERY 10
 
 enum { TRACK_NONE, TRACK_PAUSED, TRACK_PLAYING };
 enum { NEWS_SESSION = 1, NEWS_TRACK = 2, NEWS_STATE = 4, NEWS_TIME = 8 };
@@ -64,7 +66,7 @@ static Progress shared_progress;
 static unsigned char shared_cover[COVER_W * COVER_H * 4];
 static HANDLE wake;
 static volatile LONG wanted, news, seek_to;
-static unsigned int looks;
+static ULONGLONG changed_at;
 
 typedef struct Ear Ear;
 typedef struct {
@@ -171,23 +173,41 @@ static BOOL read_cover(Properties *p, Cover *out) {
     return ok;
 }
 
+static void share(const MediaTrack *now) {
+    AcquireSRWLockExclusive(&lock);
+    shared = *now;
+    ReleaseSRWLockExclusive(&lock);
+}
+
 static void follow_cover(Properties *p, MediaTrack *now, BOOL told) {
     static Cover fresh, shown;
     static unsigned int number, accent;
     static MediaTrack last;
+    static ULONGLONG looked_at;
+    ULONGLONG at = GetTickCount64();
     BOOL renamed = now->title_len != last.title_len || memcmp(now->title, last.title, sizeof last.title)
                 || now->artist_len != last.artist_len || memcmp(now->artist, last.artist, sizeof last.artist);
-    if (renamed) looks = 0;
     last = *now;
-    BOOL due = looks++ < EAGER_LOOKS || (!told && looks % LOOK_EVERY == 0);
-    if (due && (read_cover(p, &fresh) || looks >= PATIENT_LOOKS)
-        && (fresh.w != shown.w || memcmp(fresh.pixels, shown.pixels, fresh.w * fresh.h * 4))) {
-        shown = fresh;
-        accent = cover_accent(&shown);
-        AcquireSRWLockExclusive(&lock);
-        memcpy(shared_cover, shown.pixels, sizeof shared_cover);
-        ReleaseSRWLockExclusive(&lock);
-        number++;
+    if (renamed) {
+        changed_at = at;
+        now->cover = number;
+        now->cover_w = shown.w;
+        now->cover_h = shown.h;
+        now->accent = accent;
+        share(now);
+    }
+    if (at - changed_at < EAGER_MS || (!told && at - looked_at >= PATROL_MS)) {
+        looked_at = at;
+        BOOL found = read_cover(p, &fresh);
+        if ((found || at - changed_at >= PATIENCE_MS)
+            && (fresh.w != shown.w || memcmp(fresh.pixels, shown.pixels, fresh.w * fresh.h * 4))) {
+            shown = fresh;
+            accent = cover_accent(&shown);
+            AcquireSRWLockExclusive(&lock);
+            memcpy(shared_cover, shown.pixels, sizeof shared_cover);
+            ReleaseSRWLockExclusive(&lock);
+            number++;
+        }
     }
     now->cover = number;
     now->cover_w = shown.w;
@@ -314,7 +334,7 @@ static void leave_session(Followed *f) {
 static void join_session(Followed *f, Session *session) {
     leave_session(f);
     f->session = session;
-    looks = 0;
+    changed_at = GetTickCount64();
     if (!session) return;
     BOOL track = SUCCEEDED(session->lpVtbl->add_MediaPropertiesChanged(session, (void *)&track_ear, &f->track));
     BOOL state = SUCCEEDED(session->lpVtbl->add_PlaybackInfoChanged(session, (void *)&state_ear, &f->state));
@@ -342,32 +362,43 @@ static void find_session(Followed *f) {
     }
 }
 
+static DWORD next_look(BOOL told, int state, int hurry) {
+    ULONGLONG age = GetTickCount64() - changed_at;
+    if (hurry > 0) return HURRY_MS;
+    if (state != TRACK_NONE && age < FRESH_MS) return FRESH_POLL_MS;
+    return told && (state == TRACK_NONE || age >= EAGER_MS) ? PATROL_MS : POLL_MS;
+}
+
 static DWORD WINAPI follow_player(void *unused) {
     (void)unused;
     if (!load_runtime()) return 0;
     Followed f = { 0 };
     MediaTrack now = { 0 };
-    Progress sought = { 0 };
+    Progress sought = { 0 }, last = { 0 };
+    ULONGLONG read_at = 0;
     for (int hurry = 0;;) {
         BOOL told = f.hears_manager && (!f.session || f.hears_session);
-        BOOL settled = told && (now.state == TRACK_NONE || looks >= EAGER_LOOKS);
-        BOOL woken = WaitForSingleObject(wake, hurry > 0 ? HURRY_MS : settled ? PATROL_MS : POLL_MS) == WAIT_OBJECT_0;
+        DWORD wait = next_look(told, now.state, hurry);
+        BOOL woken = WaitForSingleObject(wake, wait) == WAIT_OBJECT_0;
         if (hurry > 0) hurry--;
         LONG what = InterlockedExchange(&wanted, 0), heard = InterlockedExchange(&news, 0);
         if (!woken || !f.manager || (heard & NEWS_SESSION)) find_session(&f);
-        if (heard & NEWS_TRACK) looks = 0;
+        if (heard & NEWS_TRACK) changed_at = GetTickCount64();
         if (f.session && what) {
             if (what == ORDER_SEEK) sought = seek(f.session);
             else obey(f.session, what);
             hurry = HURRIED_POLLS;
         }
-        if (!f.session || what || heard != NEWS_TIME) {
+        if (!f.session || what || heard != NEWS_TIME || GetTickCount64() - read_at >= wait) {
+            read_at = GetTickCount64();
             ZeroMemory(&now, sizeof now);
             if (f.session) now.state = read_state(f.session, &now.can_seek);
             if (now.state != TRACK_NONE) read_names(f.session, &now, told);
         }
         Progress progress = { 0 };
         if (now.state != TRACK_NONE) progress = newest(read_progress(f.session), sought);
+        if (progress.done + RESTART_100NS < last.done) changed_at = GetTickCount64();
+        last = progress;
         AcquireSRWLockExclusive(&lock);
         shared = now;
         shared_progress = progress;
