@@ -51,7 +51,7 @@ test "the gauge fits whatever modules show" {
             let g = gauge(s)
             assert g.x >= 0.0 && g.y >= 0.0 && g.right() <= WIDTH && g.bottom() <= WINDOW_H
             for m in CPU..MODULES {
-                let bar = slot(s, rank(s.board, m)).bar
+                let bar = slot(s, rank(s.board, m)).graph
                 if s.board.shown[m] { assert bar.x > g.x && bar.right() < g.right() && bar.y > g.y && bar.bottom() < g.bottom() }
             }
         }

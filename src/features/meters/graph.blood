@@ -73,30 +73,20 @@ fn paint_lens(k: Meter, x: f32, color: ui.Color, mut c: ui.canvas.Ctx) {
     c.arc(ui.canvas.Pt.new(x, std.f32.min(y, GRAPH_H - 4.0)), 3.5, 0.0, 2.0 * PI, pen(2.0, color))
 }
 
-fn paint_bar(percent: f32, alarm: bool, up: bool, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_bar(percent: f32, alarm: bool, size: ui.Size, mut c: ui.canvas.Ctx) {
     let hatch = pen(1.0, gray(74))
     c.set_clip(ui.Rect.new(0.0, 0.0, size.w, size.h))
-    let along = if up { size.h } else { size.w }
-    let across = if up { size.w } else { size.h }
-    let foot = 0.0 - across
-    while foot < along {
-        if up {
-            line(mut c, 0.0, size.h - foot, size.w, size.h - foot - size.w, hatch)
-        } else {
-            line(mut c, foot, size.h, foot + size.h, 0.0, hatch)
-        }
+    let foot = 0.0 - size.h
+    while foot < size.w {
+        line(mut c, foot, size.h, foot + size.h, 0.0, hatch)
         foot += 4.0
     }
-    let full = std.f32.max(ui.clamp01(percent / 100.0) * along, 2.0)
+    let full = std.f32.max(ui.clamp01(percent / 100.0) * size.w, 2.0)
     let st = pen(1.4, if alarm { red() } else { gray(200) })
-    for i in 0..std.num.min((across + 0.5).to_u64(), 60) {
+    for i in 0..std.num.min((size.h + 0.5).to_u64(), 60) {
         let at = i.to_f32() + 0.5
         let end = std.f32.max(full - ROUGH[(i * 3 + 1) % 11] * 1.5, 1.0)
-        if up {
-            line(mut c, at, size.h, at, size.h - end, st)
-        } else {
-            line(mut c, 0.0, at, end, at, st)
-        }
+        line(mut c, 0.0, at, end, at, st)
     }
     c.clear_clip()
 }

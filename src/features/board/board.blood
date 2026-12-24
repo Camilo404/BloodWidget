@@ -8,7 +8,6 @@ const RAM: u64 = 3
 const GPU: u64 = 4
 const NET: u64 = 5
 const KEYS: [str; 6] = ["clock", "music", "cpu", "ram", "gpu", "net"]
-const LETTERS: [str; 6] = ["", "", "C", "R", "G", "↓"]
 const TALL: [f32; 6] = [66.0, 64.0, 64.0, 64.0, 64.0, 64.0]
 const WIDTH: f32 = 300.0
 const WINDOW_H: f32 = 528.0

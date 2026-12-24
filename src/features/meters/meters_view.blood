@@ -23,41 +23,39 @@ fn slide_of(s: State) -> f32 {
 }
 
 @derive(Copy)
-struct Slot { name: ui.Rect, graph: ui.Rect, bar: ui.Rect, value: ui.Rect }
+struct Slot { name: ui.Rect, graph: ui.Rect, value: ui.Rect }
 
 fn slot(s: State, i: u64) -> Slot {
     let g = gauge(s)
     let n = i.to_f32()
     let clock = folded_clock(s)
-    let count = std.f32.max(meters(s.board).to_f32(), 1.0)
     match layout(s.dock) {
         .Corner => {
             let y = g.y + (if clock { 39.0 } else { 10.0 }) + n * 17.0
             let bar = ui.Rect.new(g.x + 42.0, y + 3.5, 68.0, 7.0)
-            Slot { name: ui.Rect.new(g.x + 12.0, y, 28.0, 14.0), graph: bar, bar, value: ui.Rect.new(g.x + 112.0, y, 40.0, 14.0) }
+            Slot { name: ui.Rect.new(g.x + 12.0, y, 28.0, 14.0), graph: bar, value: ui.Rect.new(g.x + 112.0, y, 40.0, 14.0) }
         }
         .Side => {
-            let first = g.y + (if clock { 44.0 } else { 14.0 })
-            let row = first + n * 58.0
-            let pitch: f32 = if count > 3.0 { 12.0 } else { 14.0 }
-            let left = g.x + (SIDE_W - pitch * count + pitch - 8.0) * 0.5
-            Slot {
-                name: ui.Rect.new(g.x + 6.0, row, 28.0, 14.0)
-                graph: ui.Rect.new(g.x + 6.0, row + 18.0, 40.0, 30.0)
-                bar: ui.Rect.new(left + n * pitch, first, 8.0, 154.0)
-                value: ui.Rect.new(g.x + 6.0, row, 40.0, 14.0)
-            }
+            let k = strip(s)
+            let y = k.first + n * k.pitch
+            Slot { name: ui.Rect.new(g.x + 6.0, y, 40.0, 14.0), graph: ui.Rect.new(g.x + 6.0, y + 2.0, 40.0, 24.0), value: ui.Rect.new(g.x + 6.0, y + 13.0, 40.0, 14.0) }
         }
         .Flat => {
             let k = strip(s)
-            let first = if on_strip(s) { k.first } else if clock { 92.0f32 } else { 14.0 }
-            let pitch = if on_strip(s) { k.pitch } else { std.f32.min(67.0, (WIDTH - first - 7.0) / count) }
-            let middle = g.y + g.h * 0.5
-            let x = g.x + first + n * pitch
-            let bar = ui.Rect.new(x + 26.0, middle - 4.0, if on_strip(s) { STRIP_VALUE - 6.0 } else { pitch - 33.0 }, 8.0)
-            Slot { name: ui.Rect.new(x, middle - 7.0, 24.0, 14.0), graph: bar, bar, value: if on_strip(s) { ui.Rect.new(x + STRIP_NAME, middle - 7.0, STRIP_VALUE, 14.0) } else { ui.Rect.new(x + 26.0, middle - 7.0, pitch - 33.0, 14.0) } }
+            let x = g.x + k.first + n * k.pitch
+            Slot {
+                name: ui.Rect.new(x, k.middle - 7.0, STRIP_NAME, 14.0)
+                graph: ui.Rect.new(x + STRIP_NAME, k.middle - 4.0, STRIP_VALUE - 4.0, 8.0)
+                value: ui.Rect.new(x + STRIP_NAME, k.middle - 7.0, STRIP_VALUE, 14.0)
+            }
         }
     }
+}
+
+fn snug(k: Meter, spot: ui.Rect, wide: f32, least: f32) -> ui.Rect {
+    let w = std.f32.min(wide, spot.w)
+    let x = if k.layout == .Side { (spot.w - w) * 0.5 } else { std.f32.max(least - w, 0.0) }
+    ui.Rect.new(spot.x + x, spot.y, w, spot.h)
 }
 
 struct Meter {
@@ -69,7 +67,6 @@ struct Meter {
     shown: f32
     q: f32
     history: view History
-    column: ui.Rect
     live: f32
     alarm: bool
     slide: f32
@@ -81,7 +78,6 @@ fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
     let shown = s.board.seen[m] * (1.0 - s.board.list)
     if shown < 0.01 { return }
     let i = rank(s.board, m)
-    let pitch = std.f32.min(90.0, (WIDTH - PAD) / std.f32.max(meters(s.board).to_f32(), 1.0))
     let k = Meter {
         m
         i
@@ -91,7 +87,6 @@ fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
         shown
         q: shut(s)
         history: history(s.vitals, m)
-        column: ui.Rect.new(PAD + i.to_f32() * pitch, TOP, pitch - 10.0, std.f32.max(s.board.tall - TOP - 48.0, 20.0))
         live: reading(s.vitals, m)
         alarm: hot(s.vitals, m)
         slide: slide_of(s)
@@ -124,17 +119,11 @@ fn meter_ink(k: Meter) -> ui.Color { if k.alarm { red() } else { ink() } }
 fn meter_font(k: Meter) -> ui.Font { ui.Font.sized(mix(14.0, 11.0, k.q), FACE_STRONG) }
 
 fn meter_name(mut v: ui.View<Msg>, s: State, k: Meter) {
-    let side = k.layout == .Side
     let color = if on_strip(s) && !k.alarm { ui.Color.mix_srgb(ink(), dim(), k.q) } else { meter_ink(k) }
-    let name = v.style(ui.Style { color: .Some(color), font: meter_font(k), opacity: k.shown * (if side { 1.0 - ramp(k.q, 0.2, 0.5) } else { 1.0 }) })
-    v.row("name", room(between(s, ui.Rect.new(PAD, k.top, 40.0, 18.0), k.to.name), ui.StyleId.none(), .Start)) { mut v => v.text("text", title_of(s.english, k.m), name) }
-    if side && k.q > 0.4 {
-        let plain = letters(mut v, meter_ink(k), meter_font(k))
-        let bar = k.to.bar
-        let under = ui.Rect.new(bar.x - 1.0, bar.y + bar.h + 6.0, 10.0, 14.0)
-        let at = between(s, ui.Rect.new(k.column.x, s.board.tall - 38.0, k.column.w, 18.0), under)
-        v.row("letter", room(at, faded(mut v, ramp(k.q, 0.6, 0.95)), .Center)) { mut v => v.text("text", LETTERS[k.m], plain) }
-    }
+    let name = v.style(ui.Style { color: .Some(color), font: meter_font(k), opacity: k.shown })
+    let title = title_of(s.english, k.m)
+    let to = if k.layout == .Side { snug(k, k.to.name, v.measure_text(title, meter_font(k)), 0.0) } else { k.to.name }
+    v.row("name", room(between(s, ui.Rect.new(PAD, k.top, 40.0, 18.0), to), ui.StyleId.none(), .Start)) { mut v => v.text("text", title, name) }
 }
 
 fn meter_note(mut v: ui.View<Msg>, s: State, k: Meter, ago: str) {
@@ -170,8 +159,7 @@ fn meter_value(mut v: ui.View<Msg>, s: State, k: Meter, value: Option<f32>) {
     let to = k.to.value
     if on_strip(s) && value is .Some(p) {
         let text = if k.m == NET { short_rate(p) } else { percent_text(p) }
-        to.w = std.f32.min(v.measure_text(text, meter_font(k)), STRIP_VALUE)
-        to.x += std.f32.max(v.measure_text("00%", meter_font(k)) - to.w, 0.0)
+        to = snug(k, to, v.measure_text(text, meter_font(k)), v.measure_text("00%", meter_font(k)))
     }
     let at = between(s, ui.Rect.new(PAD + GRAPH_W - 90.0, k.top, 90.0, 18.0), to)
     v.row("value", room(at, faded(mut v, seen), .End)) { mut v =>
@@ -196,7 +184,7 @@ fn drawn_part(q: f32, i: u64) -> f32 {
 }
 
 fn meter_graph(mut v: ui.View<Msg>, k: Meter, at: ui.Rect) {
-    let seen = k.shown * (if k.layout == .Side { 1.0 - ramp(k.q, 0.15, 0.5) } else { 1.0 - ramp(k.q, 0.35, 0.75) })
+    let seen = k.shown * (1.0 - ramp(k.q, 0.35, 0.75))
     if seen <= 0.01 { return }
     let size = ui.Size { w: at.w, h: at.h }
     let plot = v.style(ui.Style { clip_children: true })
@@ -214,13 +202,11 @@ fn meter_graph(mut v: ui.View<Msg>, k: Meter, at: ui.Rect) {
 fn meter_bar(mut v: ui.View<Msg>, s: State, k: Meter, graph: ui.Rect) {
     let seen = ramp(k.q, 0.3, 0.75)
     if seen <= 0.01 || on_strip(s) { return }
-    let side = k.layout == .Side
-    let at = if side { between(s, k.column, k.to.bar) } else { graph }
-    let size = ui.Size { w: at.w, h: at.h }
-    v.row("bar", room(at, ui.StyleId.none(), .Start)) { mut v =>
+    let size = ui.Size { w: graph.w, h: graph.h }
+    v.row("bar", room(graph, ui.StyleId.none(), .Start)) { mut v =>
         v.canvas("ink", size) { mut c, _ =>
             c.set_alpha(seen)
-            paint_bar(filled(k.history, k.live), k.alarm, side, size, mut c)
+            paint_bar(filled(k.history, k.live), k.alarm, size, mut c)
         }
     }
 }

@@ -41,28 +41,69 @@ test "without a song the meters take its room" {
     assert strip(s).first == 14.0
 }
 
-test "folded on the taskbar it still listens, and only there" {
+test "folded it still listens, except in a corner" {
     let s = barred_music(128)
     settle_board(mut s)
     s.board.shown[NET] = false
     assert listening(s)
     s.player.track.state = PAUSED
     assert !listening(s)
-    let edge = folded(Place { dock_y: 1 })
-    edge.player.track.state = PLAYING
-    assert !listening(edge)
+    for (dock_x, dock_y, hears) in [(1i32, -1i32, false), (1, 0, true), (0, -1, true)] {
+        let edge = folded(Place { dock_x, dock_y })
+        edge.player.track.state = PLAYING
+        assert listening(edge) == hears
+    }
 }
 
 test "the cover never leaves the card while it folds" {
-    let s = barred_music(128)
-    settle_board(mut s)
-    s.dock.fold_x = still(0.0)
-    s.dock.fold_y = still(0.0)
-    for _ in 0..200 {
-        animate(mut s, 0.008)
-        let at = card(s)
-        let art = onto_strip(s, ui.Rect.new(at.x + PAD, at.y + s.board.y[MUSIC], COVER_H, COVER_H), strip(s).art)
-        assert art.x >= at.x && art.y >= at.y && art.bottom() <= at.bottom()
+    for (dock_x, dock_y) in [(0i32, ON_BAR), (0, -1), (0, 1), (-1, 0), (1, 0)] {
+        let s = barred_music(128)
+        s.dock = dock_at(Place { dock_x, dock_y })
+        settle_board(mut s)
+        s.dock.fold_x = still(0.0)
+        s.dock.fold_y = still(0.0)
+        for _ in 0..200 {
+            animate(mut s, 0.008)
+            let at = card(s)
+            let art = onto_strip(s, ui.Rect.new(at.x + PAD, at.y + s.board.y[MUSIC], COVER_H, COVER_H), strip(s).art)
+            assert art.x >= at.x && art.y >= at.y && art.bottom() <= at.bottom()
+        }
+        assert shut(s) == 1.0
     }
-    assert shut(s) == 1.0
+}
+
+fn apart(a: ui.Rect, b: ui.Rect) -> bool { a.w == 0.0 || b.w == 0.0 || a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y }
+
+test "at every edge the hour, the song and the meters fit without touching" {
+    for (dock_x, dock_y) in [(0i32, -1i32), (0, 1), (-1, 0), (1, 0)] {
+        for cover_w in [0u32, 128, 228] {
+            for bits in 0u64..32 {
+                let s = barred_music(cover_w)
+                s.dock = dock_at(Place { dock_x, dock_y })
+                for m in CPU..MODULES { s.board.shown[m] = bits >> (m - CPU) & 1 == 1 }
+                s.board.shown[CLOCK] = bits < 16
+                s.board.shown[MUSIC] = bits % 3 != 0
+                settle_board(mut s)
+                let g = gauge(s)
+                let k = strip(s)
+                let hour = if !folded_clock(s) { ui.Rect.zero() } else if dock_x != 0 { ui.Rect.new(g.x + 2.0, g.y + 12.0, 48.0, 24.0) } else { ui.Rect.new(g.x + 14.0, g.y + 8.0, 70.0, 28.0) }
+                assert folded_clock(s) == gauge_clock(s.board)
+                let spots = Vec.new<ui.Rect>()
+                spots.push(hour)
+                if s.board.shown[MUSIC] {
+                    spots.push(k.art)
+                    spots.push(k.sound)
+                }
+                for i in 0..meters(s.board) {
+                    spots.push(slot(s, i).name)
+                    spots.push(slot(s, i).value)
+                }
+                for i in 0..spots.len() {
+                    let a = spots[i]
+                    assert a.w == 0.0 || (a.x > g.x && a.y > g.y && a.right() < g.right() && a.bottom() < g.bottom())
+                    for j in (i + 1)..spots.len() { assert apart(a, spots[j]) || (dock_x != 0 && i + 1 == j) }
+                }
+            }
+        }
+    }
 }

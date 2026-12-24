@@ -7,31 +7,62 @@ const STRIP_CLOCK: f32 = 85.0
 const STRIP_NAME: f32 = 24.0
 const STRIP_VALUE: f32 = 28.0
 const STRIP_LEAST: f32 = 10.0
+const SONG_X: f32 = 88.0
+const SIDE_ART: f32 = 40.0
+const SIDE_SONG: f32 = 82.0
+const SIDE_METER: f32 = 32.0
 const STRIP_FRAME: i64 = 50
 
 @derive(Copy)
-struct Strip { art: ui.Rect, sound: ui.Rect, first: f32, pitch: f32 }
+struct Strip { art: ui.Rect, sound: ui.Rect, first: f32, pitch: f32, middle: f32 }
 
-fn on_strip(s: State) -> bool { s.dock.side_y == ON_BAR }
+fn on_strip(s: State) -> bool { layout(s.dock) != .Corner }
 
-fn strip(s: State) -> Strip {
+fn on_taskbar(s: State) -> bool { s.dock.side_y == ON_BAR }
+
+fn art_ratio(t: Track) -> f32 { if t.cover_w > 0 { t.cover_w.to_f32() / t.cover_h.to_f32() } else { 0.0 } }
+
+fn art_height(ratio: f32, wide: f32, tall: f32) -> f32 { if ratio > 0.0 { std.f32.min(tall, wide / ratio) } else { tall } }
+
+fn strip(s: State) -> Strip { if layout(s.dock) == .Side { side_strip(s) } else { flat_strip(s) } }
+
+fn side_strip(s: State) -> Strip {
+    let g = gauge(s)
+    let top = g.y + side_top(s)
+    let ratio = art_ratio(s.player.track)
+    let tall = art_height(ratio, SIDE_ART, SIDE_ART)
+    let wide = tall * ratio
+    let down = if ratio > 0.0 { SIDE_ART + 6.0 } else { (SIDE_ART + 6.0) * 0.5 }
+    Strip {
+        art: ui.Rect.new(g.x + (g.w - wide) * 0.5, top + (SIDE_ART - tall) * 0.5, wide, tall)
+        sound: ui.Rect.new(g.x + 6.0, top + down, SIDE_ART, STRIP_ART)
+        first: top + s.board.seen[MUSIC] * SIDE_SONG
+        pitch: SIDE_METER
+        middle: g.x + g.w * 0.5
+    }
+}
+
+fn flat_strip(s: State) -> Strip {
     let g = gauge(s)
     let n = meters(s.board)
+    let seen = s.board.seen[MUSIC]
     let gaps = std.f32.max(n.to_f32() - 1.0, 0.0)
     let last = g.w - (if n == 0 { STRIP_CLOCK } else { STRIP_LAST })
-    let block = if n > 3 { STRIP_ART } else { last - gaps * STRIP_METER - 16.0 }
-    let t = s.player.track
-    let wide = if t.cover_w > 0 { t.cover_w.to_f32() / t.cover_h.to_f32() } else { 0.0 }
-    let tall = if wide > 0.0 { std.f32.min(STRIP_ART, block / wide) } else { STRIP_ART }
-    let art = ui.Rect.new(g.x + 6.0, g.y + (g.h - tall) * 0.5, tall * wide, tall)
-    let from = if wide > 0.0 { art.w + 6.0 } else { 0.0 }
-    let left = if block - from >= STRIP_LEAST { block - from } else { 0.0 }
-    let first = 14.0 + s.board.seen[MUSIC] * (block + 2.0)
+    let below = folded_clock(s) && !on_taskbar(s)
+    let left = if below { SONG_X } else { 6.0 }
+    let block = if below { g.w - SONG_X - 10.0 } else if n > 3 { STRIP_ART } else { last - gaps * STRIP_METER - 16.0 }
+    let ratio = art_ratio(s.player.track)
+    let tall = art_height(ratio, block, STRIP_ART)
+    let line = g.y + (if on_taskbar(s) { g.h } else { FLAT_H }) * 0.5
+    let art = ui.Rect.new(g.x + left, line - tall * 0.5, tall * ratio, tall)
+    let from = if ratio > 0.0 { art.w + 6.0 } else { 0.0 }
+    let first = if below { mix(SONG_X, 14.0, seen) } else { 14.0 + seen * (block + 2.0) }
     Strip {
         art
-        sound: ui.Rect.new(art.x + from, g.y + (g.h - STRIP_ART) * 0.5, left, STRIP_ART)
+        sound: ui.Rect.new(art.x + from, line - STRIP_ART * 0.5, if block - from >= STRIP_LEAST { block - from } else { 0.0 }, STRIP_ART)
         first
         pitch: (last - first) / std.f32.max(gaps, 1.0)
+        middle: if below { line + 28.0 * seen } else { line }
     }
 }
 
