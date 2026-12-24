@@ -164,7 +164,7 @@ fn land(mut d: Dock, on: Screen, tall: f32) {
         d.fly_x = flight(d.slip_x, d.place.dock_x, on.left - d.place.x, on.right - WIDTH - d.place.x)
         d.fly_y = flight(d.slip_y, d.place.dock_y, on.top - d.place.y, on.bottom - tall - d.place.y)
     }
-    let flies = flying(d)
+    let flies = landing(d)
     d.near_x = if flies { 0 } else { d.place.dock_x }
     d.near_y = if flies { 0 } else { d.place.dock_y }
     d.lit = still(level(docked(d.place) && !flies))
@@ -193,6 +193,7 @@ fn glide_dock(mut d: Dock, goal: f32, dt: f32, calm: bool) {
     if hit_x != 0.0 { strike(mut d, side_of(hit_x), 0, hit_x) }
     let hit_y = glide_slip(mut d.slip_y, mut d.fly_y, mut d.shake_y, d.place.dock_y, dt)
     if hit_y != 0.0 { strike(mut d, 0, side_of(hit_y), hit_y) }
+    settle_flight(mut d)
     d.shake_x = spring(d.shake_x, 0.0, 0.42, 0.75, dt, 0.02)
     d.shake_y = spring(d.shake_y, 0.0, 0.3, 0.75, dt, 0.02)
     d.lit = spring(d.lit, lit_target(d), if d.dragging { 0.25 } else { 0.7 }, 0.0, dt, 0.005)

@@ -30,6 +30,32 @@ test "thrown at an edge it bounces lower each time, folds only at the end and st
     assert shut(s) == 1.0 && !moving(s) && origin(s.dock, s.board.tall) == (2260.0, 300.0)
 }
 
+test "a throw goes straight and only slows down, wherever it ends" {
+    for (x, y) in [(900.0f32, 250.0f32), (-1000.0, 700.0), (600.0, -90.0), (3500.0, 400.0), (-3500.0, -300.0)] {
+        for dt in [0.004f32, 0.016] {
+            let s = thrown(1200.0, 500.0, x, y)
+            let from = origin(s.dock, s.board.tall)
+            let last = origin(s.dock, s.board.tall)
+            let pace: f32 = 100000.0
+            for _ in 0..1000 {
+                let before = s.dock.slip_x
+                let was = s.dock.slip_y
+                animate(mut s, dt)
+                let went = s.dock.slip_x.v * x
+                if went <= 0.0 { break }
+                let step = (s.dock.slip_x.x - before.x).abs() + (s.dock.slip_y.x - was.x).abs()
+                if flying(s.dock) {
+                    assert step <= pace + 0.01
+                    pace = step
+                }
+                last = origin(s.dock, s.board.tall)
+                assert ((last.1 - from.1) * x - (last.0 - from.0) * y).abs() / std.f32.sqrt(x * x + y * y) <= 2.5
+            }
+            assert (last.0 - from.0).abs() > 100.0
+        }
+    }
+}
+
 test "an edge where it cannot dock sends it back" {
     let s = thrown(900.0, 700.0, 0.0, 3000.0)
     let floor = desk().bottom - s.board.tall

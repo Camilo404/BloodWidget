@@ -47,7 +47,7 @@ fn open_part(s: State) -> f32 { 1.0 - ramp(shut(s), 0.0, 0.4) }
 fn gauge_part(s: State) -> f32 { ramp(shut(s), 0.55, 0.95) }
 
 fn fold_target(s: State) -> f32 {
-    if !docked(s.dock.place) || flying(s.dock) || s.attention.awake || s.board.editing { 0.0 } else if s.attention.touched { SWELL } else { 1.0 }
+    if !docked(s.dock.place) || landing(s.dock) || s.attention.awake || s.board.editing { 0.0 } else if s.attention.touched { SWELL } else { 1.0 }
 }
 
 fn sliding(s: State) -> bool {

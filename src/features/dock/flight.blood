@@ -4,13 +4,16 @@ const PULL: f32 = 6000.0
 const LIVELY: f32 = 0.45
 const MOST_BACK: f32 = 1100.0
 const LEAST_BACK: f32 = 130.0
-const SLOW: f32 = 300.0
+const STOPPED: f32 = 8.0
+const ENOUGH: f32 = 0.9
 const HARD: f32 = 2500.0
 
 @derive(Copy)
-pub struct Flight { on: bool = false, lo: f32 = 0.0, hi: f32 = 0.0 }
+pub struct Flight { on: bool = false, coast: bool = false, lo: f32 = 0.0, hi: f32 = 0.0 }
 
 fn flying(d: Dock) -> bool { d.fly_x.on || d.fly_y.on }
+
+fn landing(d: Dock) -> bool { (d.fly_x.on && d.place.dock_x != 0) || (d.fly_y.on && d.place.dock_y != 0) }
 
 fn shaking(d: Dock) -> bool { !at_rest(d.shake_x, 0.0) || !at_rest(d.shake_y, 0.0) }
 
@@ -26,33 +29,44 @@ fn bounced(to: f32, lo: f32, hi: f32, holds_lo: bool, holds_hi: bool) -> f32 {
 }
 
 fn flight(from: ui.motion.Pose, side: i32, lo: f32, hi: f32) -> Flight {
-    let on = if side != 0 { from.x * side.to_f32() < 0.0 } else { from.v.abs() > SLOW && from.x >= lo && from.x <= hi }
-    Flight { on, lo, hi }
+    let toward = side.to_f32()
+    let on = if side != 0 { from.x * toward < 0.0 } else { from.v != 0.0 && from.x >= lo && from.x <= hi }
+    Flight { on, coast: side != 0 && from.v * toward * REACH * ENOUGH >= from.x.abs(), lo, hi }
 }
 
 fn fly(mut p: ui.motion.Pose, mut f: Flight, side: i32, dt: f32) -> f32 {
+    let k = std.f32.exp(0.0 - dt / REACH)
     if side != 0 {
         let toward = side.to_f32()
-        let x = p.x + p.v * dt + 0.5 * toward * PULL * dt * dt
-        let v = p.v + toward * PULL * dt
+        let x = p.x + (if f.coast { p.v * REACH * (1.0 - k) } else { p.v * dt + 0.5 * toward * PULL * dt * dt })
+        let v = if f.coast { p.v * k } else { p.v + toward * PULL * dt }
         if x * toward < 0.0 {
             p = ui.motion.Pose { x, v }
             return 0.0
         }
-        let back = std.f32.min(v.abs() * LIVELY, MOST_BACK)
+        let far = p.x.abs()
+        let struck = if f.coast { std.f32.max(p.v.abs() - far / REACH, 0.0) } else { std.f32.sqrt(p.v * p.v + 2.0 * PULL * far) }
+        f.coast = false
+        let back = std.f32.min(struck * LIVELY, MOST_BACK)
         if back < LEAST_BACK {
             p = still(0.0)
             f.on = false
         } else { p = ui.motion.Pose { x: 0.0, v: 0.0 - toward * back } }
-        return v
+        return toward * struck
     }
-    let k = std.f32.exp(0.0 - dt / REACH)
     let (x, v) = (p.x + p.v * REACH * (1.0 - k), p.v * k)
     let edge = std.f32.clamp(x, f.lo, f.hi)
     let hit = x != edge
     p = if hit { ui.motion.Pose { x: edge + (edge - x) * LIVELY, v: 0.0 - v * LIVELY } } else { ui.motion.Pose { x, v } }
-    if p.v.abs() < SLOW { f.on = false }
     if hit { v } else { 0.0 }
+}
+
+fn settle_flight(mut d: Dock) {
+    let x = d.fly_x.on && d.place.dock_x == 0
+    let y = d.fly_y.on && d.place.dock_y == 0
+    if (x && d.slip_x.v.abs() >= STOPPED) || (y && d.slip_y.v.abs() >= STOPPED) { return }
+    if x { d.fly_x.on = false }
+    if y { d.fly_y.on = false }
 }
 
 fn knock(speed: f32) -> f32 { std.f32.clamp(speed / HARD, -1.0, 1.0) * 15.0 }
