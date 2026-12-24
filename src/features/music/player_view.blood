@@ -206,8 +206,11 @@ fn song_words(mut v: ui.View<Msg>, s: State, at: ui.Rect, faint: ui.StyleId, hin
 }
 
 fn player_view(mut v: ui.View<Msg>, s: State) {
-    let shown = s.board.seen[MUSIC] * (1.0 - s.board.list) * open_part(s)
-    if shown < 0.01 { return }
+    let whole = s.board.seen[MUSIC] * (1.0 - s.board.list)
+    let shown = whole * open_part(s)
+    let kept = if on_strip(s) { whole } else { shown }
+    if kept < 0.01 { return }
+    let to = strip(s)
     let track = s.player.track
     let at = card(s)
     let art = cover_size(s)
@@ -219,13 +222,20 @@ fn player_view(mut v: ui.View<Msg>, s: State) {
     let aim: Option<f32> = if shown > 0.7 && can_seek(track) { seek_touch(mut v, s, song_bar(s)) } else { .None }
     let next = ready && drawing_touch(mut v, drawing_spot(s))
     let (cover_part, sound_part) = sides(s.player.motion, s.visual)
-    cover_view(mut v, s, spot, cover_part, shown * (mix(0.4, 1.0, s.player.lively) * (if over { 0.35 } else { 1.0 })))
+    let bare = track.cover_w == 0
+    let art_spot = if on_strip(s) && !bare { onto_strip(s, spot, to.art) } else { spot }
+    cover_view(mut v, s, art_spot, cover_part, (if bare { shown } else { kept }) * (mix(0.4, 1.0, s.player.lively) * (if over { 0.35 } else { 1.0 })))
     if over { v.row("action", room(spot, faint, .Start)) { mut v => v.canvas_static("ink", art) { mut c => paint_action(playing(s), art, mut c) } } }
 
     let left = spot.x + art.w + 12.0
     let size = ui.Size { w: at.x + at.w - PAD - left, h: BARS_H + 4.0 }
-    song_words(mut v, s, ui.Rect.new(left, spot.y, size.w, art.h), faint, hint_text(s, over, aim, next, size.w > 170.0))
-    v.row("sound", room(ui.Rect.new(left, spot.y + COVER_H - size.h, size.w, size.h), faint, .Start)) { mut v =>
+    if shown > 0.01 { song_words(mut v, s, ui.Rect.new(left, spot.y, size.w, art.h), faint, hint_text(s, over, aim, next, size.w > 170.0)) }
+    let open = ui.Rect.new(left, spot.y + COVER_H - size.h, size.w, size.h)
+    let sound_spot = if on_strip(s) && to.sound.w > 0.0 { onto_strip(s, open, to.sound) } else { open }
+    let heard = if to.sound.w > 0.0 { kept } else { shown }
+    if heard < 0.01 { return }
+    let size = ui.Size { w: sound_spot.w, h: size.h }
+    v.row("sound", room(sound_spot, faded(mut v, heard), .Start)) { mut v =>
         v.canvas("ink", size) { mut c, _ => paint_sound(s.player.motion, sound_part, s.player.sound, track.progress, aim, shake_of(s.dock), color, size, mut c) }
     }
 }

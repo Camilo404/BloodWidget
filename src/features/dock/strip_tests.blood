@@ -1,0 +1,68 @@
+namespace testblood
+
+fn barred_music(cover_w: u32) -> State {
+    let s = folded(Place { dock_y: ON_BAR })
+    s.player.track = Track { state: PLAYING, cover: 1, cover_w, cover_h: 128 }
+    s
+}
+
+test "on the taskbar the song and the meters have their own room" {
+    for cover_w in [0u32, 128, 228] {
+        for net in [false, true] {
+            let s = barred_music(cover_w)
+            s.board.shown[NET] = net
+            settle_board(mut s)
+            let g = gauge(s)
+            let k = strip(s)
+            assert k.art.y >= g.y && k.art.bottom() <= g.bottom() && k.art.right() <= g.x + k.first
+            assert k.sound.w == 0.0 || (k.sound.w >= STRIP_LEAST && k.sound.x >= k.art.right() && k.sound.right() <= g.x + k.first)
+            assert slot(s, 0).name.x >= g.x + k.first
+            for i in 0..meters(s.board) {
+                let end = if i + 1 < meters(s.board) { slot(s, i + 1).name.x } else { g.right() - 4.0 }
+                assert slot(s, i).value.right() <= end
+            }
+        }
+    }
+}
+
+test "the fewer the meters, the wider the sound" {
+    let s = barred_music(128)
+    s.board.shown[NET] = false
+    settle_board(mut s)
+    let three = strip(s).sound.w
+    s.board.shown[GPU] = false
+    settle_board(mut s)
+    assert three >= 60.0 && strip(s).sound.w > three + 40.0 && strip(s).sound.right() < slot(s, 0).name.x
+}
+
+test "without a song the meters take its room" {
+    let s = folded(Place { dock_y: ON_BAR })
+    settle_board(mut s)
+    assert strip(s).first == 14.0
+}
+
+test "folded on the taskbar it still listens, and only there" {
+    let s = barred_music(128)
+    settle_board(mut s)
+    s.board.shown[NET] = false
+    assert listening(s)
+    s.player.track.state = PAUSED
+    assert !listening(s)
+    let edge = folded(Place { dock_y: 1 })
+    edge.player.track.state = PLAYING
+    assert !listening(edge)
+}
+
+test "the cover never leaves the card while it folds" {
+    let s = barred_music(128)
+    settle_board(mut s)
+    s.dock.fold_x = still(0.0)
+    s.dock.fold_y = still(0.0)
+    for _ in 0..200 {
+        animate(mut s, 0.008)
+        let at = card(s)
+        let art = onto_strip(s, ui.Rect.new(at.x + PAD, at.y + s.board.y[MUSIC], COVER_H, COVER_H), strip(s).art)
+        assert art.x >= at.x && art.y >= at.y && art.bottom() <= at.bottom()
+    }
+    assert shut(s) == 1.0
+}

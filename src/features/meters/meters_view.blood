@@ -49,13 +49,13 @@ fn slot(s: State, i: u64) -> Slot {
             }
         }
         .Flat => {
-            let first = if clock { 92.0f32 } else { 14.0 }
-            let widest: f32 = if s.dock.side_y == ON_BAR { 139.0 } else { 67.0 }
+            let k = strip(s)
+            let (first, widest) = if on_strip(s) { (k.first, 139.0f32) } else { (if clock { 92.0f32 } else { 14.0 }, 67.0f32) }
             let pitch = std.f32.min(widest, (WIDTH - first - 7.0) / count)
             let middle = g.y + g.h * 0.5
             let x = g.x + first + n * pitch
             let bar = ui.Rect.new(x + 26.0, middle - 4.0, pitch - 33.0, 8.0)
-            Slot { name: ui.Rect.new(x, middle - 7.0, 24.0, 14.0), graph: bar, bar, value: ui.Rect.new(x + 26.0, middle - 7.0, pitch - 33.0, 14.0) }
+            Slot { name: ui.Rect.new(x, middle - 7.0, 24.0, 14.0), graph: bar, bar, value: ui.Rect.new(x + 26.0, middle - 7.0, if on_strip(s) { STRIP_VALUE } else { pitch - 33.0 }, 14.0) }
         }
     }
 }
@@ -125,7 +125,8 @@ fn meter_font(k: Meter) -> ui.Font { ui.Font.sized(mix(14.0, 11.0, k.q), FACE_ST
 
 fn meter_name(mut v: ui.View<Msg>, s: State, k: Meter) {
     let side = k.layout == .Side
-    let name = v.style(ui.Style { color: .Some(meter_ink(k)), font: meter_font(k), opacity: k.shown * (if side { 1.0 - ramp(k.q, 0.2, 0.5) } else { 1.0 }) })
+    let color = if on_strip(s) && !k.alarm { ui.Color.mix_srgb(ink(), dim(), k.q) } else { meter_ink(k) }
+    let name = v.style(ui.Style { color: .Some(color), font: meter_font(k), opacity: k.shown * (if side { 1.0 - ramp(k.q, 0.2, 0.5) } else { 1.0 }) })
     v.row("name", room(between(s, ui.Rect.new(PAD, k.top, 40.0, 18.0), k.to.name), ui.StyleId.none(), .Start)) { mut v => v.text("text", title_of(s.english, k.m), name) }
     if side && k.q > 0.4 {
         let plain = letters(mut v, meter_ink(k), meter_font(k))
@@ -163,10 +164,15 @@ fn meter_note(mut v: ui.View<Msg>, s: State, k: Meter, ago: str) {
 }
 
 fn meter_value(mut v: ui.View<Msg>, s: State, k: Meter, value: Option<f32>) {
-    let seen = if k.layout == .Corner { k.shown } else { open_part(s) * k.shown }
+    let seen = if k.layout == .Corner || on_strip(s) { k.shown } else { open_part(s) * k.shown }
     if seen <= 0.01 { return }
     let plain = letters(mut v, meter_ink(k), meter_font(k))
-    let at = between(s, ui.Rect.new(PAD + GRAPH_W - 90.0, k.top, 90.0, 18.0), k.to.value)
+    let to = k.to.value
+    if on_strip(s) && value is .Some(p) {
+        let text = if k.m == NET { short_rate(p) } else { percent_text(p) }
+        to.w = std.f32.min(v.measure_text(text, meter_font(k)) + 1.0, STRIP_VALUE)
+    }
+    let at = between(s, ui.Rect.new(PAD + GRAPH_W - 90.0, k.top, 90.0, 18.0), to)
     v.row("value", room(at, faded(mut v, seen), .End)) { mut v =>
         if value is .Some(p) {
             if k.m == NET { v.text("text", if k.q < 0.3 { rate_text(p) } else { short_rate(p) }, plain) }
@@ -206,7 +212,7 @@ fn meter_graph(mut v: ui.View<Msg>, k: Meter, at: ui.Rect) {
 
 fn meter_bar(mut v: ui.View<Msg>, s: State, k: Meter, graph: ui.Rect) {
     let seen = ramp(k.q, 0.3, 0.75)
-    if seen <= 0.01 { return }
+    if seen <= 0.01 || on_strip(s) { return }
     let side = k.layout == .Side
     let at = if side { between(s, k.column, k.to.bar) } else { graph }
     let size = ui.Size { w: at.w, h: at.h }

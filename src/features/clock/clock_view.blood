@@ -25,7 +25,7 @@ fn clock_view(mut v: ui.View<Msg>, s: State) {
         let time = if s.calm { clock_of(s) } else { decode(clock_of(s), ((s.now_ms - s.decode_ms) / DECODE).to_f32(), (s.now_ms / 45.0).to_i64()) }
         let to = if side { ui.Rect.new(g.x + (SIDE_W - v.measure_text(time, ui.Font.sized(small, FACE_DISPLAY))) * 0.5, g.y + 12.0, 50.0, 24.0) }
             else if s.dock.side_x != 0 { ui.Rect.new(g.x + 12.0, g.y + 8.0, 70.0, 28.0) }
-            else { ui.Rect.new(g.x + 14.0, g.y + (g.h - 28.0) * 0.5, 70.0, 28.0) }
+            else { ui.Rect.new(g.x + (if on_strip(s) { strip(s).first } else { 14.0 }), g.y + (g.h - 28.0) * 0.5, 70.0, 28.0) }
         let points = std.f32.floor(mix(48.0, small, q) * 2.0 + 0.5) * 0.5
         let face = v.style(ui.Style { color: .Some(accent(s)), font: ui.Font.sized(points, FACE_DISPLAY), opacity: shown })
         v.row("clock", room(between(s, ui.Rect.new(PAD, top + HOUR_Y, 130.0, 52.0), to), ui.StyleId.none(), .Start)) { mut v => v.text("time", time, face) }

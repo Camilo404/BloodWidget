@@ -18,7 +18,7 @@ fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
     if moving(s) {
         sh.every("frame", std.time.millis(if sliding(s) || s.dock.dragging { SLIDE_FRAME } else { AWAKE_FRAME }), .Frame)
     } else if listening(s) || ringing(s) {
-        sh.every("frame", std.time.millis(SOUND_FRAME), .Frame)
+        sh.every("frame", std.time.millis(if open_part(s) > 0.01 { SOUND_FRAME } else { STRIP_FRAME }), .Frame)
     } else if pet_busy(s) {
         sh.every("frame", std.time.millis(PET_FRAME), .Frame)
     }

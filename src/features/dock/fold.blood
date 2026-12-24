@@ -13,7 +13,7 @@ fn layout(d: Dock) -> Layout {
     if d.side_x == 0 { .Flat } else if d.side_y == 0 { .Side } else { .Corner }
 }
 
-fn folded_clock(s: State) -> bool { gauge_clock(s.board) && (s.dock.side_y != ON_BAR || meters(s.board) == 0) }
+fn folded_clock(s: State) -> bool { gauge_clock(s.board) && (!on_strip(s) || meters(s.board) == 0) }
 
 fn gauge(s: State) -> ui.Rect {
     let n = meters(s.board).to_f32()
@@ -21,7 +21,7 @@ fn gauge(s: State) -> ui.Rect {
     let (w, h) = match layout(s.dock) {
         .Corner => (CORNER_W, (if clock { 45.0f32 } else { 18.0 }) + 17.0 * n),
         .Side => (SIDE_W, if n == 0.0 { 48.0f32 } else if clock { SIDE_H } else { SIDE_H - 30.0 }),
-        .Flat => (WIDTH, if s.dock.side_y == ON_BAR { BAR_H } else { FLAT_H }),
+        .Flat => (WIDTH, if on_strip(s) { BAR_H } else { FLAT_H }),
     }
     let x = if s.dock.side_x > 0 { WIDTH - w } else { 0.0 }
     let y = if s.dock.side_y > 0 { s.board.tall - h } else if s.dock.side_y == 0 { SIDE_Y } else { 0.0 }
