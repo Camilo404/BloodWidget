@@ -1,5 +1,4 @@
-﻿# Abre el widget al iniciar sesión en Windows. Para quitarlo: .\autostart.ps1 -Remove
-param([switch]$Remove)
+﻿param([switch]$Remove)
 $link = Join-Path ([Environment]::GetFolderPath('Startup')) 'Blood Widget.lnk'
 if ($Remove) {
     if (Test-Path $link) { Remove-Item $link }

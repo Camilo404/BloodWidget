@@ -1,11 +1,7 @@
-/// What is playing: its cover, its name, and bars that stand on the line of its progress and move with
-/// the sound.
 namespace testblood
 
 const COVER_SLOT: u32 = 1
-/// Height of the cover. `media.c` hands it over at two pixels per point, at most 228 by 128.
 const COVER_H: f32 = 64.0
-/// Room for the bars, and the distance from one to the next.
 const BARS_H: f32 = 24.0
 const BAR_STEP: f32 = 6.0
 
@@ -13,11 +9,10 @@ fn cover_size(t: Track) -> ui.Size {
     ui.Size { w: if t.cover_w > 0 { COVER_H * t.cover_w.to_f32() / t.cover_h.to_f32() } else { COVER_H }, h: COVER_H }
 }
 
-/// Dithered bars with their latest peak on top, over a line that fills as the song goes on.
 fn paint_sound(sound: Sound, progress: f32, color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
     let base = size.h - 4.0
-    let solid = ui.canvas.StrokeStyle { width: DOT, ink: gray(168) }
-    let half = ui.canvas.StrokeStyle { dash_period: 2.0 * DOT, dash_duty: 0.5, caps: ui.CAP_DASH, ..solid }
+    let solid = pen(DOT, gray(168))
+    let half = dotted(solid)
     let count = ((size.w + 2.0) / BAR_STEP).to_u64()
     for i in 0..count {
         let band = i * 32 / count
@@ -25,54 +20,53 @@ fn paint_sound(sound: Sound, progress: f32, color: ui.Color, size: ui.Size, mut 
         let rows = (sound.level[band] * BARS_H / DOT + 0.5).to_i64()
         for col in 0..2 {
             let at = x + (col.to_f32() + 0.5) * DOT
-            // From the bottom up, so the dots keep still while the bar grows. Solid at its foot.
             let from = base - (if col == 0 { 0.0 } else { DOT })
             if rows > 0 { line(mut c, at, base, at, base - std.num.min(rows, 3).to_f32() * DOT, solid) }
             if rows > 3 { line(mut c, at, from, at, base - rows.to_f32() * DOT, half) }
         }
         let peak = std.f32.floor(sound.peak[band] * BARS_H / DOT + 0.5) * DOT
         if peak > 0.0 {
-            line(mut c, x, base - peak - 1.0, x + 2.0 * DOT, base - peak - 1.0, ui.canvas.StrokeStyle { width: DOT, ink: color })
+            line(mut c, x, base - peak - 1.0, x + 2.0 * DOT, base - peak - 1.0, pen(DOT, color))
         }
     }
     let y = size.h - 1.0
-    line(mut c, 0.0, y, size.w, y, ui.canvas.StrokeStyle { width: 2.0, ink: gray(52) })
-    // A player that does not say how far it is leaves the line empty.
+    line(mut c, 0.0, y, size.w, y, pen(2.0, gray(52)))
     if progress >= 0.0 {
         let end = std.f32.max(ui.clamp01(progress) * size.w, 2.0)
-        line(mut c, 0.0, y, end, y, ui.canvas.StrokeStyle { width: 2.0, ink: color })
+        line(mut c, 0.0, y, end, y, pen(2.0, color))
     }
 }
 
-/// In place of a missing cover: a note over dots that thin out upwards.
 fn paint_no_cover(color: ui.Color, mut c: ui.canvas.Ctx) {
-    let st = ui.canvas.StrokeStyle { width: DOT, ink: gray(74) }
+    let st = pen(DOT, gray(74))
     let side = (COVER_H / DOT).to_u64()
     for row in 0..side {
         let y = (row.to_f32() + 0.5) * DOT
         let dense = row.to_f32() / side.to_f32() * 7.0
         for col in 0..4 {
-            // Rows repeat every four dots, so one dashed line draws a whole column of the pattern.
-            if dense > BAYER[row % 4 * 4 + col].to_f32() {
+            if dense > threshold(row, col) {
                 let dash = ui.canvas.StrokeStyle { dash_period: 4.0 * DOT, dash_duty: 0.25, caps: ui.CAP_DASH, ..st }
                 line(mut c, col.to_f32() * DOT, y, COVER_H, y, dash)
             }
         }
     }
-    let stem = ui.canvas.StrokeStyle { width: 3.0, ink: color }
+    let stem = pen(3.0, color)
     line(mut c, 26.5, 42.0, 26.5, 19.0, stem)
     line(mut c, 42.5, 38.0, 42.5, 15.0, stem)
-    line(mut c, 25.0, 20.0, 44.0, 16.0, ui.canvas.StrokeStyle { width: 5.0, ink: color })
+    line(mut c, 25.0, 20.0, 44.0, 16.0, pen(5.0, color))
     for (x, y) in [(23.0f32, 43.0f32), (39.0, 39.0)] {
         line(mut c, x - 1.0, y, x + 1.0, y, ui.canvas.StrokeStyle { width: 8.0, ink: color, caps: ui.CAP_ROUND })
     }
 }
 
-/// What a click does, over the darkened cover.
+fn no_cover_canvas(mut v: ui.View<Msg>, color: ui.Color) {
+    v.canvas_static("none", ui.Size { w: COVER_H, h: COVER_H }) { mut c => paint_no_cover(color, mut c) }
+}
+
 fn paint_action(playing: bool, size: ui.Size, mut c: ui.canvas.Ctx) {
     let (x, y) = (size.w * 0.5, size.h * 0.5)
     if playing {
-        let bar = ui.canvas.StrokeStyle { width: 4.0, ink: ink() }
+        let bar = pen(4.0, ink())
         line(mut c, x - 4.0, y - 7.0, x - 4.0, y + 7.0, bar)
         line(mut c, x + 4.0, y - 7.0, x + 4.0, y + 7.0, bar)
     } else {
@@ -90,8 +84,7 @@ fn player_view(mut v: ui.View<Msg>, s: State) {
     let faint = faded(mut v, shown)
     let color = accent(s)
     let over = false
-    if shown > 0.7 && track.state != 0 {
-        // Declared first, to know whether the pointer is on it.
+    if shown > 0.7 && track.state != NOTHING {
         v.row("cover", room(spot, ui.StyleId.none(), .Start)) { mut v =>
             over = v.is_hovered(v.scope_id().child("touch"))
             v.stack("touch", ui.Box { w: .Fixed(art.w), h: .Fixed(art.h) }) { mut v => v.spacer("area", .Fill, .Fill) }
@@ -109,7 +102,7 @@ fn player_view(mut v: ui.View<Msg>, s: State) {
         if track.cover_w > 0 && ui.ExternalSlot.new(COVER_SLOT) is .Some(slot) {
             v.image("picture", art, ui.ImageId.external(slot))
         } else {
-            v.canvas_static("none", art) { mut c => paint_no_cover(color, mut c) }
+            v.memo("none", color, no_cover_canvas)
         }
     }
     if over { v.row("action", room(spot, faint, .Start)) { mut v => v.canvas_static("ink", art) { mut c => paint_action(playing(s), art, mut c) } } }

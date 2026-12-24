@@ -1,6 +1,5 @@
 namespace testblood
 
-/// Windows as a test wants it: the time, the pointer, and whether something covers the widget.
 layer PretendWindows(now: f64, at: Pointer, hidden: bool): Windows {
     fn usage() -> Sample { Sample { cpu: 50.0 } }
     fn first_instance() -> bool { true }
@@ -18,12 +17,10 @@ layer PretendWindows(now: f64, at: Pointer, hidden: bool): Windows {
 }
 
 const AWAY: Pointer = Pointer {}
-/// On the gauge in the top right corner.
 const ON_GAUGE: Pointer = Pointer { x: 220.0, y: 50.0, inside: 1 }
 
 fn cornered() -> Place { Place { x: 2260.0, y: 0.0, dock_x: 1, dock_y: -1 } }
 
-/// `msg` arriving at `now`, with the pointer at `at`.
 fn send(mut s: State, move msg: Msg, now: f64, at: Pointer) needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
     let cmds = ui.Cmds.new<Msg>()
     provide { PretendWindows(now, at, false) } { update(mut s, move msg, mut cmds) }

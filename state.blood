@@ -1,4 +1,3 @@
-/// Everything the widget knows, and what can happen to it.
 namespace testblood
 
 @derive(Copy, Eq) pub enum Msg {
@@ -7,42 +6,32 @@ namespace testblood
     DragBy { dx: f32, dy: f32 }
     Dropped
     ToggleOnTop
-    /// Opens or closes the list of modules.
     Arrange
     ToggleModule { m: u64 }
-    /// A row of that list picked up, moved by `by` from where it was, and let go.
     LiftRow { m: u64 }
     MoveRow { by: f32 }
     DropRow
     PlayPause
-    /// 1 for the next song, -1 for the previous one.
     Skip { by: i32 }
-    /// The pointer arrived.
     Wake
-    /// One animation step. Only sent while something moves or the pointer is here.
     Frame
 }
 
 pub struct State {
-    /// Local date and time, or `.None` if Windows can't say.
     local: Option<std.time.DateTime> = .None
     vitals: Vitals = Vitals {}
     player: Player = Player {}
     board: Board = Board {}
     dock: Dock = Dock {}
     attention: Attention = Attention {}
-    /// Hidden while a full-screen app covers this monitor. On the desktop it is behind it anyway.
     hidden: bool = false
-    /// Windows is set to show no animations.
     calm: bool = false
-    /// The only part of the window that takes the pointer. Without width, all of it does.
     shape: ui.Rect = ui.Rect.zero()
     now_ms: f64 = 0.0
     tick_ms: f64 = 0.0
     decode_ms: f64 = -10000.0
 }
 
-/// How things are when it starts at `place`, with the modules as `board` says.
 fn fresh(place: Place, board: Board) -> State {
     let s = State { board, dock: dock_at(place) }
     settle_board(mut s)
@@ -50,7 +39,6 @@ fn fresh(place: Place, board: Board) -> State {
     s
 }
 
-/// Whether anything moves by itself, so frames are needed.
 fn moving(s: State) -> bool {
     let a = s.attention
     if s.hidden { return false }

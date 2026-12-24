@@ -1,13 +1,8 @@
-/// A small desktop widget: clock and moon, what is playing, and graphs of CPU, RAM and GPU use. Left at a
-/// screen edge or corner it folds into a small live gauge; the pointer opens it again.
-///
-/// The look follows blood-lang.org: near-black ground, one accent, stamped labels, dithered drawings, inked
-/// bars on hatched tracks. Gold is only for figures. The accent is red, or comes from the cover of what
-/// plays; an alarm is always red.
-///
-/// `state` is what it knows and `update` how that changes. `model/` holds the rules of each part, `view/`
-/// draws them, and `native/` asks Windows.
 namespace testblood
+
+const SLIDE_FRAME: i64 = 4
+const AWAKE_FRAME: i64 = 8
+const SOUND_FRAME: i64 = 33
 
 fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
     let (x, y) = origin(s.dock, s.board.tall)
@@ -20,21 +15,18 @@ fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
         }
     })
     sh.every("tick", std.time.seconds(1), .Tick)
-    // Asleep and in silence there are no frames at all.
     if moving(s) {
-        sh.every("frame", std.time.millis(if sliding(s) || s.dock.dragging { 4 } else { 8 }), .Frame)
+        sh.every("frame", std.time.millis(if sliding(s) || s.dock.dragging { SLIDE_FRAME } else { AWAKE_FRAME }), .Frame)
     } else if listening(s) || ringing(s) {
-        sh.every("frame", std.time.millis(33), .Frame)
+        sh.every("frame", std.time.millis(SOUND_FRAME), .Frame)
     }
 }
 
-/// Hands the cover to the renderer. Returns whether it took it.
 fn send_cover(mut r: ui.app.Runner<ui.app.Main, Msg>, track: Track) -> bool needs { Windows, ui.WindowHost } {
     let .Some(slot) = ui.ExternalSlot.new(COVER_SLOT) else { return false }
-    // Room for the largest one, 228 by 128 pixels: `Cover` in `cover.h`.
+    let (w, h) = (track.cover_w.to_u64(), track.cover_h.to_u64())
     let pixels = [0u8; 116736]
     if !Windows.cover(mut pixels) { return false }
-    let (w, h) = (track.cover_w.to_u64(), track.cover_h.to_u64())
     let done = false
     let _ = r.with_window(ui.app.MAIN) { mut sh => done = sh.upload_external(slot, pixels[0..w * h * 4], w, h, .Rgba8) }
     r.invalidate(ui.app.MAIN)

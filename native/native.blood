@@ -1,9 +1,5 @@
-/// What Windows is asked for. Each struct mirrors one in the C file named with it.
-///
-/// The rest of the widget uses `Windows`, which a test can replace; `Native` is only its way into C.
 namespace testblood
 
-/// One reading, filled in by `metrics.c`. `gpu` is -1 when no NVIDIA GPU can be read.
 @repr(C) @derive(Copy)
 pub struct Sample {
     cpu: f32 = 0.0
@@ -12,16 +8,12 @@ pub struct Sample {
     gpu: f32 = 0.0
     vram_used_gb: f32 = 0.0
     vram_total_gb: f32 = 0.0
-    /// Celsius, or 0 when unknown.
     gpu_temp: f32 = 0.0
 }
 
-/// The pointer in the widget's own points. `down` is a press that began on the widget. Mirrors `WidgetPointer` in `window.c`.
 @repr(C) @derive(Copy)
 pub struct Pointer { x: f32 = 0.0, y: f32 = 0.0, inside: i32 = 0, down: i32 = 0 }
 
-/// The usable part of the widget's monitor, and which edges are free to slide past. Mirrors
-/// `WidgetScreen` in `window.c`.
 @repr(C) @derive(Copy)
 pub struct Screen {
     left: f32 = 0.0
@@ -34,17 +26,13 @@ pub struct Screen {
     free_bottom: i32 = 0
 }
 
-/// What is playing. Mirrors `MediaTrack` in `media.c`. `state` is 0 for nothing, 1 paused, 2 playing;
-/// `progress` is -1 when the player does not say. The names are UTF-8.
 @repr(C) @derive(Copy)
 pub struct Track {
     state: i32 = 0
     progress: f32 = -1.0
-    /// A new number for each new cover, and its size in pixels, or 0 when there is none.
     cover: u32 = 0
     cover_w: u32 = 0
     cover_h: u32 = 0
-    /// A color from the cover, as 0xRRGGBB, readable on black. 0 without a cover.
     accent: u32 = 0
     title_len: u32 = 0
     artist_len: u32 = 0
@@ -52,8 +40,6 @@ pub struct Track {
     artist: [u8; 96] = [0; 96]
 }
 
-/// How loud each pitch is, low ones first, from 0 to 1. `peak` is the highest lately. Mirrors
-/// `MediaSound` in `audio.c`.
 @repr(C) @derive(Copy)
 pub struct Sound { level: [f32; 32] = [0.0; 32], peak: [f32; 32] = [0.0; 32] }
 
@@ -61,26 +47,17 @@ pub struct Sound { level: [f32; 32] = [0.0; 32], peak: [f32; 32] = [0.0; 32] }
 
 pub service Windows {
     fn usage() -> Sample
-    /// Whether this is the only copy running.
     fn first_instance() -> bool
-    /// Whether a full-screen app covers the widget's monitor.
     fn covered() -> bool
-    /// Above every window, or on the desktop below them all.
     fn set_on_top(on_top: bool)
-    /// Milliseconds that never go back.
     fn now_ms() -> f64
     fn pointer() -> Pointer
     fn screen() -> Screen
-    /// Only this part of the window takes the pointer; zero width gives all of it back. Returns whether
-    /// it was done.
     fn shape(part: ui.Rect) -> bool
-    /// Whether Windows is set to show no animations.
     fn calm() -> bool
     fn music() -> Track
-    /// Red, green, blue and alpha of the latest cover, `cover_w` by `cover_h`.
     fn cover(mut out: [u8]) -> bool
     fn order_player(what: Order)
-    /// Listens to the speakers for as long as this keeps being called.
     fn sound() -> Sound
 }
 
@@ -120,7 +97,6 @@ layer Windows.Live: Windows needs { Native } {
     }
 }
 
-/// The C functions. See `Windows` for what each one is for.
 extern service Native {
     fn read(mut out: Sample) = "metrics_read"
     fn first_instance() -> i32 = "widget_first_instance"

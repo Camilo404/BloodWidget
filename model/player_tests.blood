@@ -7,7 +7,6 @@ test "a paused song stays a while, dimmed, and then leaves" {
     s.player.track.state = 1
     assert has_media(s) && player_moving(s)
     for _ in 0..200 { glide_player(mut s, 0.008) }
-    // At rest it asks for no frames.
     assert s.player.lively == 0.0 && !player_moving(s) && !listening(s)
     s.now_ms = 1000.0 + KEEP_COVER
     assert !has_media(s) && board_moving(s) && player_moving(s)

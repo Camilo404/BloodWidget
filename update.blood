@@ -1,4 +1,3 @@
-/// What each event does: asks Windows, and applies the rules of each part.
 namespace testblood
 
 fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, Windows } {
@@ -46,7 +45,6 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
     }
 }
 
-/// Once a second: new readings, and whatever may have changed around the widget.
 fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
     s.now_ms = Windows.now_ms()
     s.tick_ms = s.now_ms
@@ -61,7 +59,6 @@ fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
     fit_shape(mut s, true)
 }
 
-/// One animation step.
 fn on_frame(mut s: State) needs { Windows } {
     let now = Windows.now_ms()
     let dt = ((now - s.now_ms) / 1000.0).to_f32()
@@ -69,7 +66,6 @@ fn on_frame(mut s: State) needs { Windows } {
     let at = Windows.pointer()
     let here = at.inside != 0 && card(s).contains(at.x, at.y)
     attend(mut s.attention, now, at, here)
-    // Docked, it folds once the pointer leaves. Loose, the list stays until it is closed.
     if docked(s.dock.place) && unseen(s.attention, now) { s.board.editing = false }
     s.attention.hand = if s.attention.awake && here && at.down == 0 && shut(s) < 0.05 { .Some((at.x, at.y)) } else { .None }
     if s.dock.dragging && at.down != 0 { follow(mut s.dock, Windows.screen(), s.board.tall, dt) }
@@ -82,22 +78,18 @@ fn on_frame(mut s: State) needs { Windows } {
     fit_shape(mut s, false)
 }
 
-/// Folds or opens, and wakes up or falls asleep, by `dt` seconds.
 fn animate(mut s: State, dt: f32) {
     let step = std.f32.clamp(dt, 0.0, LONGEST_STEP)
     glide_dock(mut s.dock, fold_target(s), step, s.calm)
     glide_life(mut s.attention, step, s.calm)
 }
 
-/// The clock resolves again from random digits when the minute changes.
 fn tell_time(mut s: State) needs { std.sys.Clock } {
     let was = clock_of(s)
     s.local = try { .Some(std.time.local(std.sys.Clock.wall())?) } catch { std.sys.IoError { .. } => .None }
     if clock_of(s) != was { s.decode_ms = s.now_ms }
 }
 
-/// What is clear must not get in the way of what is behind it. While it changes shape, though, the whole
-/// window takes the pointer.
 fn fit_shape(mut s: State, again: bool) needs { Windows } {
     let still = !sliding(s) && !board_moving(s) && !s.dock.dragging
     let want = if still { card(s) } else { ui.Rect.zero() }

@@ -94,7 +94,6 @@ fn on_list_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds
         .LiftRow { m } => lift_row(mut s.board, m)
         .MoveRow { by } => move_row(mut s.board, by)
         .DropRow => drop_row(mut s.board)
-        // The card must stay where it is while a row moves.
         .DragBy { dx, .. } => s.dock.place.x += dx + 1000.0
         _ => {}
     }
@@ -156,6 +155,7 @@ test "the drawings fit in one canvas each" {
     for i in 0..30 {
         c.begin()
         paint_moon(i.to_f32() / 30.0, mut c)
+        paint_marks(mut c)
         assert c.len() < ui.canvas.CTX_STROKES
     }
     for up in [false, true] {

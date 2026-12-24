@@ -1,5 +1,3 @@
-/* How loud each pitch of what the computer plays is, for the bars next to the cover. It listens to the
-   speakers' own signal, never to a microphone, and keeps nothing but the latest heights. */
 #define COBJMACROS
 #include <windows.h>
 #include <audioclient.h>
@@ -7,9 +5,18 @@
 #include <math.h>
 
 #define BANDS 32
-#define SPAN 2048 /* samples looked at together: about 43 ms */
+#define SPAN 2048
+#define TAU 6.2831853f
+#define LOWEST_HZ 45.0f
+#define PITCH_RANGE 300.0f
+#define TREBLE_LIFT_DB 14.0f
+#define SHOWN_DB 38.0f
+#define IDLE_MS 1000
+#define WAKE_MS 900
+#define RECHECK_MS 2000
+#define STEP_MS 20
+#define BUFFER_100NS 2000000
 
-/* Heights from 0 to 1, low pitches first. `peak` is the highest lately, falling slowly. */
 typedef struct { float level[BANDS], peak[BANDS]; } MediaSound;
 
 static const CLSID DEVICES_CLASS = { 0xbcde0395, 0xe52f, 0x467c, { 0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e } };
@@ -20,17 +27,25 @@ static const IID CAPTURE_ID = { 0xc8adbd64, 0xe71e, 0x48a0, { 0xa4, 0xde, 0x18, 
 static SRWLOCK sound_lock = SRWLOCK_INIT;
 static MediaSound heard;
 static HANDLE sound_wake;
-static volatile LONG64 asked_at; /* when the bars were last wanted */
+static volatile LONG64 asked_at;
 
 typedef struct {
     IAudioClient *client;
     IAudioCaptureClient *capture;
     unsigned int channels, rate;
-    WCHAR *id; /* the speakers it listens to */
+    WCHAR *id;
 } Listener;
 
 static float ring[SPAN];
 static unsigned int ring_at;
+
+typedef struct {
+    unsigned int rate;
+    unsigned int from[BANDS], to[BANDS];
+    float window[SPAN], cosine[SPAN / 2], sine[SPAN / 2];
+} Tables;
+
+static Tables tables;
 
 static void close_speakers(Listener *s) {
     if (s->client) IAudioClient_Stop(s->client);
@@ -48,8 +63,8 @@ static BOOL open_speakers(IMMDeviceEnumerator *devices, Listener *s) {
     if (SUCCEEDED(IMMDevice_GetId(device, &s->id))
         && SUCCEEDED(IMMDevice_Activate(device, &CLIENT_ID, CLSCTX_ALL, NULL, (void **)&s->client))
         && SUCCEEDED(IAudioClient_GetMixFormat(s->client, &format))
-        && format->wBitsPerSample == 32 && format->nChannels > 0 /* Windows mixes in 32-bit floats */
-        && SUCCEEDED(IAudioClient_Initialize(s->client, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 2000000, 0, format, NULL))
+        && format->wBitsPerSample == 32 && format->nChannels > 0
+        && SUCCEEDED(IAudioClient_Initialize(s->client, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, BUFFER_100NS, 0, format, NULL))
         && SUCCEEDED(IAudioClient_GetService(s->client, &CAPTURE_ID, (void **)&s->capture))) {
         s->channels = format->nChannels;
         s->rate = format->nSamplesPerSec;
@@ -61,7 +76,6 @@ static BOOL open_speakers(IMMDeviceEnumerator *devices, Listener *s) {
     return ok;
 }
 
-/* Whether the sound now goes to other speakers, such as headphones just plugged in. */
 static BOOL speakers_changed(IMMDeviceEnumerator *devices, const Listener *s) {
     IMMDevice *device = NULL;
     WCHAR *id = NULL;
@@ -75,7 +89,6 @@ static BOOL speakers_changed(IMMDeviceEnumerator *devices, const Listener *s) {
     return changed;
 }
 
-/* Moves what arrived into the ring, as one channel. FALSE when the speakers are gone. */
 static BOOL drain(Listener *s, unsigned int *arrived) {
     UINT32 waiting = 0;
     while (SUCCEEDED(IAudioCaptureClient_GetNextPacketSize(s->capture, &waiting))) {
@@ -89,7 +102,7 @@ static BOOL drain(Listener *s, unsigned int *arrived) {
             if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT))
                 for (unsigned int c = 0; c < s->channels; c++) sum += ((float *)data)[i * s->channels + c];
             ring[ring_at] = sum / (float)s->channels;
-            ring_at = (ring_at + 1) % SPAN;
+            ring_at = (ring_at + 1) & (SPAN - 1);
         }
         *arrived += frames;
         IAudioCaptureClient_ReleaseBuffer(s->capture, frames);
@@ -97,7 +110,27 @@ static BOOL drain(Listener *s, unsigned int *arrived) {
     return FALSE;
 }
 
-/* In-place Fourier transform. */
+static unsigned int bin_of(float hz, unsigned int rate) { return (unsigned int)(hz * SPAN / (float)rate + 0.5f); }
+
+static float band_edge(int band) { return LOWEST_HZ * powf(PITCH_RANGE, (float)band / BANDS); }
+
+static void prepare_tables(unsigned int rate) {
+    if (tables.rate == rate) return;
+    tables.rate = rate;
+    for (unsigned int i = 0; i < SPAN; i++) tables.window[i] = 0.5f - 0.5f * cosf(TAU * (float)i / (SPAN - 1));
+    for (unsigned int i = 0; i < SPAN / 2; i++) {
+        float angle = -TAU * (float)i / SPAN;
+        tables.cosine[i] = cosf(angle);
+        tables.sine[i] = sinf(angle);
+    }
+    for (int b = 0; b < BANDS; b++) {
+        unsigned int from = max(bin_of(band_edge(b), rate), 1);
+        unsigned int to = max(bin_of(band_edge(b + 1), rate), from + 1);
+        tables.from[b] = from;
+        tables.to[b] = min(to, SPAN / 2);
+    }
+}
+
 static void transform(float *re, float *im) {
     for (unsigned int i = 1, j = 0; i < SPAN; i++) {
         unsigned int bit = SPAN >> 1;
@@ -108,12 +141,11 @@ static void transform(float *re, float *im) {
             re[i] = re[j], im[i] = im[j], re[j] = a, im[j] = b;
         }
     }
-    for (unsigned int len = 2; len <= SPAN; len <<= 1) {
-        float turn = -6.2831853f / (float)len;
-        for (unsigned int k = 0; k < len / 2; k++) {
-            float c = cosf(turn * (float)k), s = sinf(turn * (float)k);
-            for (unsigned int i = k; i < SPAN; i += len) {
-                unsigned int o = i + len / 2;
+    for (unsigned int half = 1, stride = SPAN / 2; half < SPAN; half <<= 1, stride >>= 1) {
+        for (unsigned int start = 0; start < SPAN; start += 2 * half) {
+            for (unsigned int k = 0; k < half; k++) {
+                unsigned int i = start + k, o = i + half;
+                float c = tables.cosine[k * stride], s = tables.sine[k * stride];
                 float a = re[o] * c - im[o] * s, b = re[o] * s + im[o] * c;
                 re[o] = re[i] - a, im[o] = im[i] - b, re[i] += a, im[i] += b;
             }
@@ -121,23 +153,38 @@ static void transform(float *re, float *im) {
     }
 }
 
-/* The loudest part of each band in decibels, high pitches lifted since music has less of them. */
 static void measure(unsigned int rate, float *db) {
     static float re[SPAN], im[SPAN];
-    for (unsigned int i = 0; i < SPAN; i++) {
-        re[i] = ring[(ring_at + i) % SPAN] * (0.5f - 0.5f * cosf(6.2831853f * (float)i / (SPAN - 1)));
-        im[i] = 0.0f;
-    }
+    prepare_tables(rate);
+    for (unsigned int i = 0; i < SPAN; i++) re[i] = ring[(ring_at + i) & (SPAN - 1)] * tables.window[i];
+    ZeroMemory(im, sizeof im);
     transform(re, im);
     for (int b = 0; b < BANDS; b++) {
-        float low = 45.0f * powf(300.0f, (float)b / BANDS), high = 45.0f * powf(300.0f, (float)(b + 1) / BANDS);
-        unsigned int from = (unsigned int)(low * SPAN / (float)rate + 0.5f), to = (unsigned int)(high * SPAN / (float)rate + 0.5f);
         float most = 0.0f;
-        if (from < 1) from = 1;
-        if (to <= from) to = from + 1;
-        for (unsigned int i = from; i < to && i < SPAN / 2; i++) most = fmaxf(most, re[i] * re[i] + im[i] * im[i]);
-        db[b] = 10.0f * log10f(most / (SPAN * SPAN / 16.0f) + 1e-12f) + 14.0f * (float)b / BANDS;
+        for (unsigned int i = tables.from[b]; i < tables.to[b]; i++) most = fmaxf(most, re[i] * re[i] + im[i] * im[i]);
+        db[b] = 10.0f * log10f(most / (SPAN * SPAN / 16.0f) + 1e-12f) + TREBLE_LIFT_DB * (float)b / BANDS;
     }
+}
+
+static float adapt_top(float top, const float *db, float dt) {
+    float most = -90.0f;
+    for (int b = 0; b < BANDS; b++) most = fmaxf(most, db[b]);
+    return most > top ? top + (most - top) * 0.3f : fmaxf(top - 3.0f * dt, -55.0f);
+}
+
+static void move_bars(MediaSound *bars, const float *db, float top, float dt) {
+    for (int b = 0; b < BANDS; b++) {
+        float goal = db ? fminf(fmaxf((db[b] - top + SHOWN_DB) / SHOWN_DB, 0.0f), 1.0f) : 0.0f;
+        float level = bars->level[b];
+        bars->level[b] = goal > level ? level + (goal - level) * 0.6f : fmaxf(goal, level - 1.8f * dt);
+        bars->peak[b] = fmaxf(bars->level[b], bars->peak[b] - 0.5f * dt);
+    }
+}
+
+static void publish(const MediaSound *now) {
+    AcquireSRWLockExclusive(&sound_lock);
+    heard = *now;
+    ReleaseSRWLockExclusive(&sound_lock);
 }
 
 static DWORD WINAPI follow_sound(void *unused) {
@@ -145,25 +192,22 @@ static DWORD WINAPI follow_sound(void *unused) {
     IMMDeviceEnumerator *devices = NULL;
     Listener speakers = { 0 };
     MediaSound now = { 0 };
-    float top = -20.0f; /* the loudest lately: quiet music fills the bars too */
+    float top = -20.0f;
     ULONGLONG checked = 0, last = GetTickCount64();
     if (FAILED(CoInitializeEx(NULL, COINIT_MULTITHREADED))) return 0;
     if (FAILED(CoCreateInstance(&DEVICES_CLASS, NULL, CLSCTX_ALL, &DEVICES_ID, (void **)&devices))) return 0;
     for (;;) {
         ULONGLONG t = GetTickCount64();
-        if ((LONG64)t - asked_at > 1000) {
-            /* Nobody is looking: let go of the speakers until somebody is. */
+        if ((LONG64)t - asked_at > IDLE_MS) {
             close_speakers(&speakers);
             ZeroMemory(&now, sizeof now);
             ZeroMemory(ring, sizeof ring);
-            AcquireSRWLockExclusive(&sound_lock);
-            heard = now;
-            ReleaseSRWLockExclusive(&sound_lock);
+            publish(&now);
             WaitForSingleObject(sound_wake, INFINITE);
             last = GetTickCount64();
             continue;
         }
-        if (t - checked > 2000) {
+        if (t - checked > RECHECK_MS) {
             checked = t;
             if (speakers.client && speakers_changed(devices, &speakers)) close_speakers(&speakers);
             if (!speakers.client) open_speakers(devices, &speakers);
@@ -173,29 +217,19 @@ static DWORD WINAPI follow_sound(void *unused) {
         float dt = (float)(t - last) / 1000.0f, db[BANDS];
         last = t;
         if (arrived) {
-            float most = -90.0f;
             measure(speakers.rate, db);
-            for (int b = 0; b < BANDS; b++) most = fmaxf(most, db[b]);
-            top = most > top ? top + (most - top) * 0.3f : fmaxf(top - 3.0f * dt, -55.0f);
+            top = adapt_top(top, db, dt);
         }
-        for (int b = 0; b < BANDS; b++) {
-            float goal = arrived ? fminf(fmaxf((db[b] - top + 38.0f) / 38.0f, 0.0f), 1.0f) : 0.0f;
-            /* Up at once, down with some weight. No news for a moment is not yet silence. */
-            now.level[b] = goal > now.level[b] ? now.level[b] + (goal - now.level[b]) * 0.6f : fmaxf(goal, now.level[b] - 1.8f * dt);
-            now.peak[b] = fmaxf(now.level[b], now.peak[b] - 0.5f * dt);
-        }
-        AcquireSRWLockExclusive(&sound_lock);
-        heard = now;
-        ReleaseSRWLockExclusive(&sound_lock);
-        Sleep(20);
+        move_bars(&now, arrived ? db : NULL, top, dt);
+        publish(&now);
+        Sleep(STEP_MS);
     }
 }
 
-/* The latest heights. Listening lasts while this keeps being called. */
 void widget_sound(MediaSound *out) {
     static BOOL started;
     LONG64 now = (LONG64)GetTickCount64();
-    BOOL asleep = now - asked_at > 900;
+    BOOL asleep = now - asked_at > WAKE_MS;
     InterlockedExchange64(&asked_at, now);
     if (!started) {
         started = TRUE;

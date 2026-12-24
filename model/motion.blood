@@ -1,33 +1,26 @@
-/// How things move: blends, steps, and values on their way to a goal.
 namespace testblood
 
 const PI: f32 = 3.14159265
-/// The longest step an animation takes at once, in seconds, however late the frame.
 const LONGEST_STEP: f32 = 0.05
 
 fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
 
-/// 0 up to `from`, 1 past `to`, and a soft step in between.
 fn ramp(x: f32, from: f32, to: f32) -> f32 {
     let t = ui.clamp01((x - from) / (to - from))
     t * t * (3.0 - 2.0 * t)
 }
 
-/// 1 for what is on, 0 for what is off.
 fn level(on: bool) -> f32 { if on { 1.0 } else { 0.0 } }
 
-/// `x` on its way to `goal`, exactly there once within `near`.
 fn approach(x: f32, goal: f32, rate: f32, near: f32, dt: f32) -> f32 {
     let next = goal + (x - goal) * std.f32.exp(0.0 - rate * dt)
     if (next - goal).abs() < near { goal } else { next }
 }
 
-/// Resting at `x`.
 fn still(x: f32) -> ui.motion.Pose { ui.motion.Pose { x, v: 0.0 } }
 
 fn at_rest(p: ui.motion.Pose, goal: f32) -> bool { p.x == goal && p.v == 0.0 }
 
-/// `p` after `dt` seconds on its way to `goal`, stopping within `near` of it.
 fn spring(p: ui.motion.Pose, goal: f32, duration: f32, bounce: f32, dt: f32, near: f32) -> ui.motion.Pose {
     let next = ui.motion.sample(ui.motion.Spring { duration, bounce }, p.x, p.v, goal, dt)
     if (next.x - goal).abs() < near && next.v.abs() < near * 20.0 { still(goal) } else { next }

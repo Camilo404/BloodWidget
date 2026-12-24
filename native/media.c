@@ -1,5 +1,3 @@
-/* What is playing and its picture, from the media controls Windows shares between apps. A thread of its own asks, so a
-   slow player never holds up the drawing. */
 #define COBJMACROS
 #include <windows.h>
 #include <roapi.h>
@@ -8,13 +6,23 @@
 #include <windows.storage.streams.h>
 #include "cover.h"
 
+#define POLL_MS 1000
+#define HURRY_MS 150
+#define HURRIED_POLLS 10
+#define EAGER_LOOKS 8
+#define PATIENT_LOOKS 4
+#define LOOK_EVERY 10
+
+enum { TRACK_NONE, TRACK_PAUSED, TRACK_PLAYING };
+enum { ORDER_PLAY_PAUSE = 1, ORDER_NEXT, ORDER_PREVIOUS };
+
 typedef struct {
-    int state;         /* 0 nothing, 1 paused, 2 playing */
-    float progress;    /* 0 to 1, or -1 when the player does not say */
-    unsigned int cover, cover_w, cover_h; /* a new number for each new picture; no size when there is none */
-    unsigned int accent; /* a color from the picture, 0xRRGGBB, readable on black; 0 without a picture */
+    int state;
+    float progress;
+    unsigned int cover, cover_w, cover_h;
+    unsigned int accent;
     unsigned int title_len, artist_len;
-    unsigned char title[160], artist[96]; /* UTF-8, cut at a whole character */
+    unsigned char title[160], artist[96];
 } MediaTrack;
 
 typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSessionManager Manager;
@@ -22,6 +30,7 @@ typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSes
 typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSession Session;
 typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSessionMediaProperties Properties;
 typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSessionPlaybackInfo Playback;
+typedef __x_ABI_CWindows_CMedia_CControl_CGlobalSystemMediaTransportControlsSessionPlaybackStatus PlaybackStatus;
 typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSessionTimelineProperties Timeline;
 typedef __FIAsyncOperation_1_Windows__CMedia__CControl__CGlobalSystemMediaTransportControlsSessionManager ManagerOp;
 typedef __FIAsyncOperation_1_Windows__CMedia__CControl__CGlobalSystemMediaTransportControlsSessionMediaProperties PropertiesOp;
@@ -33,7 +42,6 @@ static const IID STATICS_ID = { 0x2050c4ee, 0x11a0, 0x57de, { 0xae, 0xd7, 0xc9, 
 static const IID STREAM_ID = { 0x0000000c, 0, 0, { 0xc0, 0, 0, 0, 0, 0, 0, 0x46 } };
 static const IID ASYNC_ID = { 0x00000036, 0, 0, { 0xc0, 0, 0, 0, 0, 0, 0, 0x46 } };
 
-/* Loaded by hand: the program then needs no further import library. */
 static HRESULT (WINAPI *ro_init)(RO_INIT_TYPE);
 static HRESULT (WINAPI *ro_factory)(HSTRING, REFIID, void **);
 static HRESULT (WINAPI *hs_create)(const WCHAR *, UINT32, HSTRING *);
@@ -44,11 +52,10 @@ static HRESULT (WINAPI *stream_over)(IUnknown *, REFIID, void **);
 
 static SRWLOCK lock = SRWLOCK_INIT;
 static MediaTrack shared;
-static unsigned char shared_cover[COVER_W * COVER_H * 4]; /* RGBA, rows without gaps */
+static unsigned char shared_cover[COVER_W * COVER_H * 4];
 static HANDLE wake;
-static volatile LONG wanted; /* 1 play or pause, 2 next, 3 previous */
+static volatile LONG wanted;
 
-/* Waits for a WinRT operation, two seconds at most. */
 static BOOL finish(void *op) {
     IAsyncInfo *info;
     AsyncStatus status = Started;
@@ -111,8 +118,6 @@ static BOOL read_cover(Properties *p, Cover *out) {
     return ok;
 }
 
-/* Keeps the picture up to date. Players often change the name first and the picture a little later, so
-   after a new name it looks several times, and now and then after that. */
 static void follow_cover(Properties *p, MediaTrack *now) {
     static Cover fresh, shown;
     static unsigned int number, looks, accent;
@@ -121,18 +126,15 @@ static void follow_cover(Properties *p, MediaTrack *now) {
                 || now->artist_len != last.artist_len || memcmp(now->artist, last.artist, sizeof last.artist);
     if (renamed) looks = 0;
     last = *now;
-    if (looks++ < 8 || looks % 10 == 0) {
-        /* One failure right after a new name is not the end of the old picture: the new one may be on its way. */
-        if (read_cover(p, &fresh) || looks >= 4) {
-            if (fresh.w != shown.w || memcmp(fresh.pixels, shown.pixels, fresh.w * fresh.h * 4)) {
-                shown = fresh;
-                accent = cover_accent(&shown);
-                AcquireSRWLockExclusive(&lock);
-                memcpy(shared_cover, shown.pixels, sizeof shared_cover);
-                ReleaseSRWLockExclusive(&lock);
-                number++;
-            }
-        }
+    BOOL due = looks++ < EAGER_LOOKS || looks % LOOK_EVERY == 0;
+    if (due && (read_cover(p, &fresh) || looks >= PATIENT_LOOKS)
+        && (fresh.w != shown.w || memcmp(fresh.pixels, shown.pixels, fresh.w * fresh.h * 4))) {
+        shown = fresh;
+        accent = cover_accent(&shown);
+        AcquireSRWLockExclusive(&lock);
+        memcpy(shared_cover, shown.pixels, sizeof shared_cover);
+        ReleaseSRWLockExclusive(&lock);
+        number++;
     }
     now->cover = number;
     now->cover_w = shown.w;
@@ -155,7 +157,6 @@ static void read_names(Session *session, MediaTrack *out) {
     op->lpVtbl->Release(op);
 }
 
-/* Players report the position now and then, with the time they did. */
 static float read_progress(Session *session, BOOL playing) {
     Timeline *t = NULL;
     struct __x_ABI_CWindows_CFoundation_CTimeSpan start = { 0 }, end = { 0 }, at = { 0 };
@@ -177,8 +178,8 @@ static float read_progress(Session *session, BOOL playing) {
 
 static void obey(Session *session, LONG what) {
     __FIAsyncOperation_1_boolean *op = NULL;
-    HRESULT hr = what == 1 ? session->lpVtbl->TryTogglePlayPauseAsync(session, &op)
-               : what == 2 ? session->lpVtbl->TrySkipNextAsync(session, &op)
+    HRESULT hr = what == ORDER_PLAY_PAUSE ? session->lpVtbl->TryTogglePlayPauseAsync(session, &op)
+               : what == ORDER_NEXT ? session->lpVtbl->TrySkipNextAsync(session, &op)
                : session->lpVtbl->TrySkipPreviousAsync(session, &op);
     if (SUCCEEDED(hr) && op) {
         finish(op);
@@ -186,48 +187,64 @@ static void obey(Session *session, LONG what) {
     }
 }
 
+static BOOL load_runtime(void) {
+    HMODULE runtime = LoadLibraryExW(L"combase.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    HMODULE shell = LoadLibraryExW(L"shcore.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!runtime) return FALSE;
+    *(FARPROC *)&ro_init = GetProcAddress(runtime, "RoInitialize");
+    *(FARPROC *)&ro_factory = GetProcAddress(runtime, "RoGetActivationFactory");
+    *(FARPROC *)&hs_create = GetProcAddress(runtime, "WindowsCreateString");
+    *(FARPROC *)&hs_delete = GetProcAddress(runtime, "WindowsDeleteString");
+    *(FARPROC *)&hs_text = GetProcAddress(runtime, "WindowsGetStringRawBuffer");
+    if (shell) *(FARPROC *)&stream_over = GetProcAddress(shell, "CreateStreamOverRandomAccessStream");
+    return ro_init && ro_factory && hs_create && hs_delete && hs_text && SUCCEEDED(ro_init(RO_INIT_MULTITHREADED));
+}
+
+static int read_state(Session *session) {
+    Playback *info = NULL;
+    PlaybackStatus status = GlobalSystemMediaTransportControlsSessionPlaybackStatus_Closed;
+    if (SUCCEEDED(session->lpVtbl->GetPlaybackInfo(session, &info)) && info) {
+        info->lpVtbl->get_PlaybackStatus(info, &status);
+        info->lpVtbl->Release(info);
+    }
+    switch (status) {
+    case GlobalSystemMediaTransportControlsSessionPlaybackStatus_Closed: return TRACK_NONE;
+    case GlobalSystemMediaTransportControlsSessionPlaybackStatus_Changing: return shared.state;
+    case GlobalSystemMediaTransportControlsSessionPlaybackStatus_Playing: return TRACK_PLAYING;
+    default: return TRACK_PAUSED;
+    }
+}
+
+static Session *current_session(Manager **manager) {
+    Session *session = NULL;
+    if (!*manager) *manager = open_manager();
+    if (*manager && FAILED((*manager)->lpVtbl->GetCurrentSession(*manager, &session))) {
+        (*manager)->lpVtbl->Release(*manager);
+        *manager = NULL;
+        return NULL;
+    }
+    return session;
+}
+
 static DWORD WINAPI follow_player(void *unused) {
     (void)unused;
-    HMODULE lib = LoadLibraryExW(L"combase.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (!lib) return 0;
-    *(FARPROC *)&ro_init = GetProcAddress(lib, "RoInitialize");
-    *(FARPROC *)&ro_factory = GetProcAddress(lib, "RoGetActivationFactory");
-    *(FARPROC *)&hs_create = GetProcAddress(lib, "WindowsCreateString");
-    *(FARPROC *)&hs_delete = GetProcAddress(lib, "WindowsDeleteString");
-    *(FARPROC *)&hs_text = GetProcAddress(lib, "WindowsGetStringRawBuffer");
-    HMODULE shell = LoadLibraryExW(L"shcore.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (shell) *(FARPROC *)&stream_over = GetProcAddress(shell, "CreateStreamOverRandomAccessStream");
-    if (!ro_init || !ro_factory || !hs_create || !hs_delete || !hs_text || FAILED(ro_init(RO_INIT_MULTITHREADED))) return 0;
+    if (!load_runtime()) return 0;
     Manager *manager = NULL;
     for (int hurry = 0;;) {
-        /* After an order, look more often: the player takes a moment to change song. */
-        WaitForSingleObject(wake, hurry > 0 ? 150 : 1000);
+        WaitForSingleObject(wake, hurry > 0 ? HURRY_MS : POLL_MS);
         if (hurry > 0) hurry--;
         LONG what = InterlockedExchange(&wanted, 0);
         MediaTrack now = { .progress = -1.0f };
-        Session *session = NULL;
-        if (!manager) manager = open_manager();
-        if (manager && FAILED(manager->lpVtbl->GetCurrentSession(manager, &session))) {
-            manager->lpVtbl->Release(manager); /* the service restarted: connect again */
-            manager = NULL;
-            session = NULL;
-        }
+        Session *session = current_session(&manager);
         if (session) {
-            Playback *info = NULL;
-            __x_ABI_CWindows_CMedia_CControl_CGlobalSystemMediaTransportControlsSessionPlaybackStatus status = 0;
             if (what) {
                 obey(session, what);
-                hurry = 10;
+                hurry = HURRIED_POLLS;
             }
-            if (SUCCEEDED(session->lpVtbl->GetPlaybackInfo(session, &info)) && info) {
-                info->lpVtbl->get_PlaybackStatus(info, &status);
-                info->lpVtbl->Release(info);
-            }
-            /* 0 closed, 1 opened, 2 changing, 3 stopped, 4 playing, 5 paused */
-            now.state = status == 4 ? 2 : status == 2 ? shared.state : status == 0 ? 0 : 1;
-            if (now.state) {
+            now.state = read_state(session);
+            if (now.state != TRACK_NONE) {
                 read_names(session, &now);
-                now.progress = read_progress(session, now.state == 2);
+                now.progress = read_progress(session, now.state == TRACK_PLAYING);
             }
             session->lpVtbl->Release(session);
         }
@@ -237,7 +254,6 @@ static DWORD WINAPI follow_player(void *unused) {
     }
 }
 
-/* The latest answer. Never waits for a player. */
 void widget_music(MediaTrack *out) {
     static BOOL started;
     if (!started) {
@@ -251,7 +267,6 @@ void widget_music(MediaTrack *out) {
     ReleaseSRWLockShared(&lock);
 }
 
-/* Copies the picture that goes with the latest `widget_music`. Returns 0 when it does not fit. */
 int widget_cover(unsigned char *out, size_t room) {
     if (room < sizeof shared_cover) return 0;
     AcquireSRWLockShared(&lock);
@@ -260,7 +275,6 @@ int widget_cover(unsigned char *out, size_t room) {
     return 1;
 }
 
-/* 1 plays or pauses, 2 goes to the next song, 3 to the previous one. */
 void widget_music_do(int what) {
     InterlockedExchange(&wanted, what);
     if (wake) SetEvent(wake);

@@ -15,7 +15,6 @@ test "the clock resolves to the real time" {
 }
 
 test "the moon follows the calendar" {
-    // New on 6 January 2000, full on 24 December 2026, at first quarter on 17 December 2026.
     let fresh = moon_age(std.time.date(2000, 1, 6)?)
     assert fresh < 0.03 || fresh > 0.97
     assert (moon_age(std.time.date(2026, 12, 24)?) - 0.5).abs() < 0.04

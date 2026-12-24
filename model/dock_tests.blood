@@ -23,7 +23,6 @@ test "a loose widget left off screen comes back, one hanging over an edge stays"
     assert rescue(Place { x: -1200.0, y: 48.0 }, small, 354.0) == Place { x: 0.0, y: 48.0 }
     let hanging = Place { x: 1800.0, y: 900.0 }
     assert rescue(hanging, small, 354.0) == hanging
-    // Before the window exists there is no screen to compare with.
     assert rescue(Place {}, Screen {}, 354.0) == Place {}
 }
 
@@ -31,7 +30,6 @@ test "a throw reaches the edge, a slow drop stays put" {
     let s = Dock { place: Place { x: 1950.0, y: 500.0 }, speed_x: 3000.0 }
     land(mut s, desk(), 354.0)
     assert s.place == Place { x: 2260.0, y: 500.0, dock_x: 1 } && s.side_x == 1
-    // Carries on from where the hand let go, at the speed it had.
     assert origin(s, 354.0) == (1950.0, 500.0) && s.slip_x.v == 3000.0
     let slow = Dock { place: Place { x: 1950.0, y: 500.0 }, speed_x: 200.0 }
     land(mut slow, desk(), 354.0)

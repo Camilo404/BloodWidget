@@ -46,7 +46,6 @@ test "a dragged row passes the others and stays inside the list" {
     assert b.order == [4, 0, 1, 2, 3] && b.row[GPU] == ROWS_Y
     move_row(mut b, 900.0)
     assert b.order == [0, 1, 2, 3, 4]
-    // Nothing moves without a row in hand.
     b.held = .None
     move_row(mut b, -900.0)
     assert b.order == [0, 1, 2, 3, 4]

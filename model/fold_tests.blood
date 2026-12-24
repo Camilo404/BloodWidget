@@ -4,7 +4,6 @@ fn folded(place: Place) -> State {
     State { dock: dock_at(place) }
 }
 
-/// Docked at `place`, but still open.
 fn unfolded(place: Place) -> State {
     let s = folded(place)
     s.dock.fold_x = still(0.0)

@@ -1,7 +1,5 @@
-/// The three meters: a dithered graph when open, an inked bar in the gauge.
 namespace testblood
 
-/// How far along the graphs the pointer is, while it is on one of them.
 fn lens(s: State) -> Option<f32> {
     let .Some((x, y)) = s.attention.hand else { return .None }
     if s.board.list > 0.0 || x < PAD || x > PAD + GRAPH_W { return .None }
@@ -11,15 +9,12 @@ fn lens(s: State) -> Option<f32> {
     .None
 }
 
-/// Part of a second since the newest sample, for sliding the graphs. Asleep they rest at 1.
 fn slide_of(s: State) -> f32 {
     let since = std.f32.clamp(((s.now_ms - s.tick_ms) / 1000.0).to_f32(), 0.0, 1.0)
     1.0 - (1.0 - since) * s.attention.life
 }
 
-/// Where the name, bar and value of a reading are in the gauge, in the window's points.
-/// `graph` is where the graph shrinks to: the bar itself, but at a side, where the bars stand up, it
-/// fades in its own row instead.
+@derive(Copy)
 struct Slot { name: ui.Rect, graph: ui.Rect, bar: ui.Rect, value: ui.Rect }
 
 fn slot(s: State, i: u64) -> Slot {
@@ -51,40 +46,32 @@ fn slot(s: State, i: u64) -> Slot {
     }
 }
 
-/// What the pieces of one meter share while it is drawn.
 struct Meter {
     m: u64
-    /// Its place among the meters that show, from 0, and in the gauge.
     i: u64
     to: Slot
     layout: Layout
-    /// Its top in the open card.
     top: f32
-    /// How visible it is, and how folded the card.
     shown: f32
     q: f32
-    history: History
-    /// Its reading, or below 0 when there is none.
+    history: view History
     live: f32
     alarm: bool
     slide: f32
+    lens: Option<f32>
 }
 
-/// One reading. Its name, graph and value travel to their place in the gauge, the graph turning into
-/// the bar on the way.
 fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
     let shown = s.board.seen[m] * (1.0 - s.board.list)
     if shown < 0.01 { return }
     let i = rank(s.board, m)
     let k = Meter {
         m, i, to: slot(s, i), layout: layout(s.dock), top: s.board.y[m], shown, q: shut(s)
-        history: history(s.vitals, m), live: reading(s.vitals, m), alarm: hot(s.vitals, m), slide: slide_of(s)
+        history: history(s.vitals, m), live: reading(s.vitals, m), alarm: hot(s.vitals, m), slide: slide_of(s), lens: lens(s)
     }
-    let seen_through = lens(s)
-    // Where the lens is, once it is over the graphs.
     let ago = ""
     let percent: Option<f32> = if k.live >= 0.0 { .Some(k.live) } else { .None }
-    if seen_through is .Some(x) && k.live >= 0.0 {
+    if k.lens is .Some(x) && k.live >= 0.0 {
         let (seconds, value) = past(k.history, x, k.slide)
         ago = ago_text(seconds)
         percent = value
@@ -98,7 +85,7 @@ fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
     if k.q < 0.05 && shown > 0.5 {
         let size = ui.Size { w: at.w, h: at.h }
         let plot = v.style(ui.Style { clip_children: true })
-        v.row("scan", room(at, ui.StyleId.none(), .Start)) { mut v => v.canvas_styled("ink", size, plot) { mut c, _ => paint_scan(s, k.history, mut c) } }
+        v.row("scan", room(at, ui.StyleId.none(), .Start)) { mut v => v.canvas_styled("ink", size, plot) { mut c, _ => paint_scan(s, k, mut c) } }
     }
 }
 
@@ -106,7 +93,6 @@ fn meter_ink(k: Meter) -> ui.Color { if k.alarm { red() } else { ink() } }
 
 fn meter_font(k: Meter) -> ui.Font { ui.Font.sized(mix(14.0, 11.0, k.q), FACE_STRONG) }
 
-/// Its name. At a side only the first letter is left, under its bar.
 fn meter_name(mut v: ui.View<Msg>, s: State, k: Meter) {
     let side = k.layout == .Side
     let name = v.style(ui.Style { color: .Some(meter_ink(k)), font: meter_font(k), opacity: k.shown * (if side { 1.0 - ramp(k.q, 0.2, 0.5) } else { 1.0 }) })
@@ -120,11 +106,10 @@ fn meter_name(mut v: ui.View<Msg>, s: State, k: Meter) {
     }
 }
 
-/// What is said beside the name, or how long `ago` the lens is reading.
 fn meter_note(mut v: ui.View<Msg>, s: State, k: Meter, ago: str) {
     let seen = open_part(s) * k.shown
     if seen <= 0.01 { return }
-    let too_hot = k.m == GPU && gpu_too_hot(s.vitals) && lens(s) is .None
+    let too_hot = k.m == GPU && gpu_too_hot(s.vitals) && k.lens is .None
     let mono = ui.Font.sized(12.0, if too_hot { FACE_STRONG } else { ui.FACE_TABULAR_MONO })
     let words = letters(mut v, if too_hot { red() } else { dim() }, mono)
     let figure = letters(mut v, if too_hot { red() } else { gold() }, mono)
@@ -145,7 +130,6 @@ fn meter_note(mut v: ui.View<Msg>, s: State, k: Meter, ago: str) {
     }
 }
 
-/// The number. The gauge has no room for it at a side or along the top or bottom.
 fn meter_value(mut v: ui.View<Msg>, s: State, k: Meter, percent: Option<f32>) {
     let seen = if k.layout == .Corner { k.shown } else { open_part(s) * k.shown }
     if seen <= 0.01 { return }
@@ -158,21 +142,22 @@ fn meter_value(mut v: ui.View<Msg>, s: State, k: Meter, percent: Option<f32>) {
     }
 }
 
-/// The graph, until the bar takes over.
+fn track_canvas(mut v: ui.View<Msg>, look: (f32, f32, f32)) {
+    let size = ui.Size { w: look.0, h: look.1 }
+    v.canvas_static("ink", size) { mut c =>
+        c.set_alpha(look.2)
+        paint_track(size, mut c)
+    }
+}
+
 fn meter_graph(mut v: ui.View<Msg>, k: Meter, at: ui.Rect) {
     let seen = k.shown * (if k.layout == .Side { 1.0 - ramp(k.q, 0.15, 0.5) } else { 1.0 - ramp(k.q, 0.35, 0.75) })
     if seen <= 0.01 { return }
     let size = ui.Size { w: at.w, h: at.h }
     let plot = v.style(ui.Style { clip_children: true })
-    // Opening, each graph is drawn in from the left, one after another.
     let late = k.i.to_f32() * 0.12
     let drawn = ramp(1.0 - k.q, 0.2 + late, 0.7 + late)
-    v.row("track", room(at, ui.StyleId.none(), .Start)) { mut v =>
-        v.canvas_styled("ink", size, plot) { mut c, _ =>
-            c.set_alpha(seen)
-            paint_track(size, mut c)
-        }
-    }
+    v.row("track", room(at, ui.StyleId.none(), .Start)) { mut v => v.memo("track", (size.w, size.h, seen), track_canvas) }
     v.row("graph", room(at, ui.StyleId.none(), .Start)) { mut v =>
         v.canvas_styled("ink", size, plot) { mut c, _ =>
             c.set_alpha(seen)
@@ -182,7 +167,6 @@ fn meter_graph(mut v: ui.View<Msg>, k: Meter, at: ui.Rect) {
     }
 }
 
-/// The bar of the gauge, where the graph was. At a side each one keeps to its own column all the way.
 fn meter_bar(mut v: ui.View<Msg>, s: State, k: Meter, graph: ui.Rect) {
     let seen = ramp(k.q, 0.3, 0.75)
     if seen <= 0.01 { return }

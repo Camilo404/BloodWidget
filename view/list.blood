@@ -1,22 +1,19 @@
-/// The list of modules: drag a row to move it, click it to hide or show it.
 namespace testblood
 
-/// The dots that say a row can be dragged.
 fn paint_grip(held: bool, mut c: ui.canvas.Ctx) {
-    let st = ui.canvas.StrokeStyle { width: DOT, ink: if held { ink() } else { gray(96) } }
+    let st = pen(DOT, if held { ink() } else { gray(96) })
     for row in 0..3 {
         let y = 1.0 + row.to_f32() * 4.0
         for x in [0.0f32, 4.0] { line(mut c, x, y, x + DOT, y, st) }
     }
 }
 
-/// Inked in when the module shows, and only an outline when it does not.
 fn paint_switch(on: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
     if on {
-        line(mut c, 0.0, 5.0, 10.0, 5.0, ui.canvas.StrokeStyle { width: 10.0, ink: color })
+        line(mut c, 0.0, 5.0, 10.0, 5.0, pen(10.0, color))
         return
     }
-    let st = ui.canvas.StrokeStyle { width: 1.0, ink: gray(122) }
+    let st = pen(1.0, gray(122))
     line(mut c, 0.0, 0.5, 10.0, 0.5, st)
     line(mut c, 0.0, 9.5, 10.0, 9.5, st)
     line(mut c, 0.5, 1.0, 0.5, 9.0, st)
@@ -33,7 +30,6 @@ fn list_view(mut v: ui.View<Msg>, s: State) {
         v.text("mark", "▸ ", mark)
         v.text("text", "arrastra mueve · clic oculta", bright)
     }
-    // The one being moved goes last, over the others.
     for m in 0..MODULES { if s.board.held != .Some(m) { list_row(mut v, s, m, shown) } }
     if s.board.held is .Some(m) { list_row(mut v, s, m, shown) }
 }
@@ -57,7 +53,6 @@ fn list_row(mut v: ui.View<Msg>, s: State, m: u64, shown: f32) {
             v.canvas_static("switch", ui.Size { w: 10.0, h: 10.0 }) { mut c => paint_switch(on, color, mut c) }
         }
         if s.board.editing {
-            // With the pointer a drag that goes nowhere is the click; this one is for the keyboard.
             v.on_click(.ToggleModule { m })
             v.describe_switch(on)
             v.on_drag { ev =>

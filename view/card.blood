@@ -1,10 +1,8 @@
-/// The card: its face, the modules, and the light at the edge it is about to dock to.
 namespace testblood
 
-/// The edge it is about to dock to lights up from its middle, and fades once it has landed.
 fn paint_edge(s: State, mut c: ui.canvas.Ctx) {
     let at = card(s)
-    let st = ui.canvas.StrokeStyle { width: 3.0, ink: glow(s.dock.lit.x) }
+    let st = pen(3.0, glow(s.dock.lit.x))
     let reach = 0.5 * ui.clamp01(s.dock.lit.x * 1.4)
     if s.dock.near_x != 0 {
         let x = if s.dock.near_x > 0 { at.x + at.w - 1.5 } else { at.x + 1.5 }
@@ -18,7 +16,6 @@ fn paint_edge(s: State, mut c: ui.canvas.Ctx) {
     }
 }
 
-/// With every module hidden, the way back.
 fn empty_view(mut v: ui.View<Msg>, s: State) {
     let seen = open_part(s) * (1.0 - s.board.list)
     for m in 0..MODULES { if present(s, m) || s.board.seen[m] > 0.0 { return } }
@@ -35,9 +32,8 @@ fn empty_view(mut v: ui.View<Msg>, s: State) {
 fn draw(s: State, mut v: ui.View<Msg>) {
     let at = card(s)
     let face = v.style(ui.Style { bg: .Some(ground()), border_w: 1.0, border: .Some(if alarmed(s.vitals) { red() } else { gray(42) }) })
-    v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+    v.stack("stage", whole()) { mut v =>
         v.on_drag { ev =>
-            // Coordinates are relative to the window, which follows the pointer.
             match ev.kind {
                 .Move => .Some(.DragBy { dx: ev.dx, dy: ev.dy })
                 .End => .Some(.Dropped)
@@ -45,12 +41,12 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             }
         }
         v.row("card", room(at, ui.StyleId.none(), .Start)) { mut v => v.rect("face", ui.Box { w: .Fixed(at.w), h: .Fixed(at.h), style: face }) }
-        v.stack("clock", ui.Box { w: .Fill, h: .Fill }) { mut v => clock_view(mut v, s) }
-        v.stack("player", ui.Box { w: .Fill, h: .Fill }) { mut v => player_view(mut v, s) }
-        for m in CPU..MODULES { v.stack(KEYS[m], ui.Box { w: .Fill, h: .Fill }) { mut v => meter(mut v, s, m) } }
-        v.stack("empty", ui.Box { w: .Fill, h: .Fill }) { mut v => empty_view(mut v, s) }
-        v.stack("list", ui.Box { w: .Fill, h: .Fill }) { mut v => list_view(mut v, s) }
-        v.stack("bar", ui.Box { w: .Fill, h: .Fill }) { mut v => bar_view(mut v, s) }
+        v.stack("clock", whole()) { mut v => clock_view(mut v, s) }
+        v.stack("player", whole()) { mut v => player_view(mut v, s) }
+        for m in CPU..MODULES { v.stack(KEYS[m], whole()) { mut v => meter(mut v, s, m) } }
+        v.stack("empty", whole()) { mut v => empty_view(mut v, s) }
+        v.stack("list", whole()) { mut v => list_view(mut v, s) }
+        v.stack("bar", whole()) { mut v => bar_view(mut v, s) }
         if s.dock.lit.x > 0.0 { v.canvas("edge", ui.Size { w: WIDTH, h: WINDOW_H }) { mut c, _ => paint_edge(s, mut c) } }
     }
     v.on_input { move e =>
