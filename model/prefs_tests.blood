@@ -1,0 +1,39 @@
+namespace testblood
+
+test "the settings survive a restart" {
+    let vars = std.sys.EnvMap.from([("LOCALAPPDATA", "C:/data")])?
+    provide { std.sys.MemFs, std.sys.Env.Fixed(move vars) } {
+        let s = State {}
+        for row in [HOURS, LOAD, MEMORY, MEMORY, HEAT] { choose(mut s, row) }
+        assert choice_text(s, HOURS) == "24 h" && choice_text(s, LOAD) == "95%"
+        assert choice_text(s, MEMORY) == "nunca" && choice_text(s, HEAT) == "nunca"
+        assert save_prefs(s)
+        let again = State {}
+        load_prefs(mut again)
+        assert prefs_text(again) == prefs_text(s) && again.day24
+    }
+}
+
+test "a damaged settings file keeps the defaults" {
+    for text in ["", "load", "load x\nheat 1000", "what 90\nload 7 7", "memory -5"] {
+        let s = State {}
+        read_prefs(mut s, text)
+        assert prefs_text(s) == prefs_text(State {})
+    }
+    let s = State {}
+    read_prefs(mut s, "hours 24\r\nload 80\r\n")
+    assert s.day24 && s.vitals.limits.load == 80.0 && s.vitals.limits.memory == 90.0
+}
+
+test "each alarm follows its own limit, and never means never" {
+    let v = Vitals {}
+    v.limits.memory = 0.0
+    v.limits.load = 80.0
+    let busy = Sample { cpu: 85.0, ram_used_gb: 31.0, ram_total_gb: 32.0, gpu: 10.0, gpu_temp: 99.0 }
+    for _ in 0..HOT_SECONDS { record(mut v, busy) }
+    assert hot(v, CPU) && !hot(v, RAM) && hot(v, GPU)
+    assert too_high(v, CPU, 80.0) && !too_high(v, RAM, 100.0) && !too_high(v, NET, 5000000.0)
+    v.limits.heat = 0.0
+    record(mut v, busy)
+    assert !hot(v, GPU)
+}

@@ -88,10 +88,11 @@ fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
     let at = between(s, ui.Rect.new(PAD, k.top + 24.0, GRAPH_W, GRAPH_H), k.to.graph)
     meter_graph(mut v, k, at)
     meter_bar(mut v, s, k, at)
-    if k.q < 0.05 && shown > 0.5 {
+    if k.lens is .Some(x) && k.q < 0.05 && shown > 0.5 {
+        let color = accent(s)
         let size = ui.Size { w: at.w, h: at.h }
         let plot = v.style(ui.Style { clip_children: true })
-        v.row("scan", room(at, ui.StyleId.none(), .Start)) { mut v => v.canvas_styled("ink", size, plot) { mut c, _ => paint_scan(s, k, mut c) } }
+        v.row("lens", room(at, ui.StyleId.none(), .Start)) { mut v => v.canvas_styled("ink", size, plot) { mut c, _ => paint_lens(k, x, color, mut c) } }
     }
 }
 
@@ -144,7 +145,7 @@ fn meter_value(mut v: ui.View<Msg>, s: State, k: Meter, value: Option<f32>) {
     v.row("value", room(at, faded(mut v, seen), .End)) { mut v =>
         if value is .Some(p) {
             if k.m == NET { v.text("text", if k.q < 0.3 { rate_text(p) } else { short_rate(p) }, plain) }
-            else if p >= HIGH && k.q < 0.3 { stamp(mut v, "high", percent_text(p), red()) } else { v.text("text", percent_text(p), plain) }
+            else if too_high(s.vitals, k.m, p) && k.q < 0.3 { stamp(mut v, "high", percent_text(p), red()) } else { v.text("text", percent_text(p), plain) }
         } else { v.text("text", "--", plain) }
     }
 }

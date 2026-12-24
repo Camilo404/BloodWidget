@@ -62,6 +62,8 @@ pub service Windows {
     fn cover(mut out: [u8]) -> bool
     fn order_player(what: Order)
     fn sound() -> Sound
+    fn autostart() -> bool
+    fn set_autostart(on: bool) -> bool
 }
 
 layer Windows.Live: Windows needs { Native } {
@@ -93,6 +95,8 @@ layer Windows.Live: Windows needs { Native } {
     }
     fn cover(mut out: [u8]) -> bool { Native.cover(mut out) != 0 }
     fn order_player(what: Order) { Native.music_do(match what { .PlayPause => 1, .Next => 2, .Previous => 3 }) }
+    fn autostart() -> bool { Native.autostart() != 0 }
+    fn set_autostart(on: bool) -> bool { Native.set_autostart(if on { 1 } else { 0 }) != 0 }
     fn sound() -> Sound {
         let out = Sound {}
         Native.sound(mut out)
@@ -114,4 +118,6 @@ extern service Native {
     fn cover(mut out: [u8]) -> i32 = "widget_cover"
     fn music_do(what: i32) = "widget_music_do"
     fn sound(mut out: Sound) = "widget_sound"
+    fn autostart() -> i32 = "widget_autostart"
+    fn set_autostart(on: i32) -> i32 = "widget_set_autostart"
 }

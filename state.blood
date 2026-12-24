@@ -11,6 +11,7 @@ namespace testblood
     LiftRow { m: u64 }
     MoveRow { by: f32 }
     DropRow
+    Choose { row: u64 }
     PlayPause
     Skip { by: i32 }
     Wake
@@ -26,6 +27,8 @@ pub struct State {
     attention: Attention = Attention {}
     hidden: bool = false
     calm: bool = false
+    day24: bool = false
+    autostart: bool = false
     shape: ui.Rect = ui.Rect.zero()
     now_ms: f64 = 0.0
     tick_ms: f64 = 0.0

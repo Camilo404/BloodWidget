@@ -14,6 +14,8 @@ layer PretendWindows(now: f64, at: Pointer, hidden: bool): Windows {
     fn cover(mut _out: [u8]) -> bool { false }
     fn order_player(_what: Order) {}
     fn sound() -> Sound { Sound {} }
+    fn autostart() -> bool { hidden }
+    fn set_autostart(_on: bool) -> bool { true }
 }
 
 const AWAY: Pointer = Pointer {}
@@ -97,6 +99,20 @@ test "a drag to the edge docks there and is remembered" {
         send(mut s, .Dropped, 1016.0, AWAY)
         assert !s.dock.dragging && s.dock.place == Place { x: 0.0, y: 300.0, dock_x: -1 }
         assert load_place() == .Some(s.dock.place)
+    }
+}
+
+test "a changed setting is remembered, and starting with Windows is asked to Windows" {
+    let vars = std.sys.EnvMap.from([("LOCALAPPDATA", "C:/data")])?
+    provide { std.sys.Clock.Fixed, std.sys.MemFs, std.sys.Env.Fixed(move vars) } {
+        let s = fresh(Place {}, Board {})
+        send(mut s, .Choose { row: HOURS }, 1000.0, AWAY)
+        let again = State {}
+        load_prefs(mut again)
+        assert s.day24 && again.day24
+        s.autostart = true
+        send(mut s, .Choose { row: START }, 1000.0, AWAY)
+        assert !s.autostart
     }
 }
 

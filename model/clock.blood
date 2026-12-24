@@ -6,7 +6,8 @@ const DECODE: f64 = 650.0
 
 fn two(n: i64) -> str { if n < 10 { "0${n}" } else { "${n}" } }
 
-fn clock_text(t: std.time.TimeOfDay) -> str {
+fn clock_text(t: std.time.TimeOfDay, day24: bool) -> str {
+    if day24 { return "${two(t.hour.to_i64())}:${two(t.minute.to_i64())}" }
     let h = t.hour.to_i64() % 12
     let shown = if h == 0 { 12 } else { h }
     "${shown}:${two(t.minute.to_i64())}"
@@ -22,7 +23,7 @@ fn date_text(d: std.time.Date) -> str {
     "${DAYS[weekday_index(d)]} ${two(d.day.to_i64())} ${MONTHS[d.month.to_u64() - 1]}"
 }
 
-fn clock_of(s: State) -> str { if s.local is .Some(dt) { clock_text(dt.time) } else { "--:--" } }
+fn clock_of(s: State) -> str { if s.local is .Some(dt) { clock_text(dt.time, s.day24) } else { "--:--" } }
 
 fn decoding(s: State) -> bool { !s.calm && s.now_ms - s.decode_ms < DECODE }
 

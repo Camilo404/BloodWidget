@@ -31,10 +31,20 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
         .Arrange => {
             s.board.editing = !s.board.editing
             s.board.held = .None
+            s.autostart = Windows.autostart()
         }
         .ToggleModule { m } => {
             s.board.shown[m] = !s.board.shown[m]
             let _ = save_board(s.board)
+        }
+        .Choose { row } => {
+            if row == START {
+                let _ = Windows.set_autostart(!s.autostart)
+                s.autostart = Windows.autostart()
+            } else {
+                choose(mut s, row)
+                let _ = save_prefs(s)
+            }
         }
         .LiftRow { m } => lift_row(mut s.board, m)
         .MoveRow { by } => move_row(mut s.board, by)

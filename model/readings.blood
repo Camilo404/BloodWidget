@@ -2,10 +2,8 @@ namespace testblood
 
 const SAMPLES: u64 = 61
 const NO_DATA: f32 = -1.0
-const HIGH: f32 = 90.0
 const SLOWEST_SCALE: f32 = 1000000.0
 const HOT_SECONDS: u64 = 5
-const HOT_TEMP: f32 = 85.0
 
 pub struct History { values: [f32; 61] = [0.0; 61], len: u64 = 0, full: f32 = 100.0 }
 
@@ -33,7 +31,11 @@ fn filled(h: History, value: f32) -> f32 { if value < 0.0 { value } else { 100.0
 
 fn percent_of(used: f32, total: f32) -> f32 { if total > 0.0 { 100.0 * used / total } else { 0.0 } }
 
+@derive(Copy)
+pub struct Limits { load: f32 = 90.0, memory: f32 = 90.0, heat: f32 = 85.0 }
+
 pub struct Vitals {
+    limits: Limits = Limits {}
     now: Sample = Sample {}
     cpu: History = History {}
     ram: History = History {}
@@ -49,7 +51,7 @@ fn record(mut v: Vitals, now: Sample) {
     push(mut v.gpu, reading(v, GPU))
     keep(mut v.net, reading(v, NET))
     v.net.full = full_scale(peak(v.net))
-    v.gpu_hot_for = if now.gpu_temp >= HOT_TEMP { v.gpu_hot_for + 1 } else { 0 }
+    v.gpu_hot_for = if v.limits.heat > 0.0 && now.gpu_temp >= v.limits.heat { v.gpu_hot_for + 1 } else { 0 }
 }
 
 fn seconds_in(ms: f64) -> u64 { (std.f64.clamp(ms, 0.0, 1000.0 * SAMPLES.to_f64()) / 1000.0 + 0.5).to_u64() }
@@ -77,15 +79,21 @@ fn reading(v: Vitals, m: u64) -> f32 {
 
 fn history(v: Vitals, m: u64) -> view History { if m == CPU { v.cpu } else if m == RAM { v.ram } else if m == GPU { v.gpu } else { v.net } }
 
-fn stays_high(h: History) -> bool {
+fn too_high(v: Vitals, m: u64, value: f32) -> bool {
+    let limit = if m == RAM { v.limits.memory } else { v.limits.load }
+    m != NET && limit > 0.0 && value >= limit
+}
+
+fn stays_high(v: Vitals, m: u64) -> bool {
+    let h = history(v, m)
     if h.len < HOT_SECONDS { return false }
-    for i in (SAMPLES - HOT_SECONDS)..SAMPLES { if h.values[i] < HIGH { return false } }
+    for i in (SAMPLES - HOT_SECONDS)..SAMPLES { if !too_high(v, m, h.values[i]) { return false } }
     true
 }
 
 fn gpu_too_hot(v: Vitals) -> bool { v.gpu_hot_for >= HOT_SECONDS }
 
-fn hot(v: Vitals, m: u64) -> bool { (m != NET && stays_high(history(v, m))) || (m == GPU && gpu_too_hot(v)) }
+fn hot(v: Vitals, m: u64) -> bool { stays_high(v, m) || (m == GPU && gpu_too_hot(v)) }
 
 fn alarmed(v: Vitals) -> bool { hot(v, CPU) || hot(v, RAM) || hot(v, GPU) }
 

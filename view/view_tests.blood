@@ -94,6 +94,7 @@ fn on_list_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds
         .LiftRow { m } => lift_row(mut s.board, m)
         .MoveRow { by } => move_row(mut s.board, by)
         .DropRow => drop_row(mut s.board)
+        .Choose { row } => choose(mut s, row)
         .DragBy { dx, .. } => s.dock.place.x += dx + 1000.0
         _ => {}
     }
@@ -126,6 +127,19 @@ test "in the list a click hides and a drag moves" {
     w.input_with(mut s, .Move { x: 100.0, y: 82.0 }, draw, on_list_only)
     w.input_with(mut s, .Up { x: 100.0, y: 82.0 }, draw, on_list_only)
     assert s.board.order == [4, 0, 1, 2, 3, 5] && s.board.shown[GPU] && s.board.held is .None && s.dock.place.x == START_X
+}
+
+test "a click under the list changes one setting" {
+    let s = State {}
+    s.board.editing = true
+    settle_board(mut s)
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let y = CHOICES_Y + 2.5 * CHOICE_H
+    w.input_with(mut s, .Down { x: 100.0, y }, draw, on_list_only)
+    w.input_with(mut s, .Up { x: 100.0, y }, draw, on_list_only)
+    assert s.vitals.limits.memory == 95.0 && s.vitals.limits.load == 90.0 && !s.day24
 }
 
 test "the lens reads the right second" {

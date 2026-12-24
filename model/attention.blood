@@ -9,14 +9,12 @@ pub struct Attention {
     touched: bool = false
     touch_ms: f64 = 0.0
     seen_ms: f64 = 0.0
-    woke_ms: f64 = -10000.0
     life: f32 = 0.0
     hand: Option<(f32, f32)> = .None
 }
 
 fn notice(mut a: Attention, now: f64, tucked: bool) {
     a.seen_ms = now
-    a.woke_ms = now
     if tucked {
         a.touched = true
         a.touch_ms = now
@@ -31,7 +29,6 @@ fn attend(mut a: Attention, now: f64, at: Pointer, here: bool) {
         } else if now - a.touch_ms >= DWELL {
             a.touched = false
             a.awake = true
-            a.woke_ms = now
         }
     }
     if unseen(a, now) { a.awake = false }

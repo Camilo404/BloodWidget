@@ -1,8 +1,10 @@
 namespace testblood
 
 test "clock uses twelve hours" {
-    assert clock_text(std.time.TimeOfDay { hour: 0, minute: 5, second: 0, nano: 0 }) == "12:05"
-    assert clock_text(std.time.TimeOfDay { hour: 17, minute: 42, second: 0, nano: 0 }) == "5:42"
+    assert clock_text(std.time.TimeOfDay { hour: 0, minute: 5, second: 0, nano: 0 }, false) == "12:05"
+    assert clock_text(std.time.TimeOfDay { hour: 17, minute: 42, second: 0, nano: 0 }, false) == "5:42"
+    assert clock_text(std.time.TimeOfDay { hour: 17, minute: 42, second: 0, nano: 0 }, true) == "17:42"
+    assert clock_text(std.time.TimeOfDay { hour: 0, minute: 5, second: 0, nano: 0 }, true) == "00:05"
 }
 
 test "date is written in Spanish" {

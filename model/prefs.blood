@@ -1,0 +1,62 @@
+namespace testblood
+
+const HOURS: u64 = 0
+const LOAD: u64 = 1
+const MEMORY: u64 = 2
+const HEAT: u64 = 3
+const START: u64 = 4
+const CHOICES: u64 = 5
+const CHOICE_KEYS: [str; 5] = ["hours", "load", "memory", "heat", "start"]
+const CHOICE_NAMES: [str; 5] = ["HORA", "CPU/GPU", "RAM", "CALOR", "INICIO"]
+const CHOICE_HINTS: [str; 5] = ["formato", "alarma de uso", "alarma de uso", "alarma de GPU", "con Windows"]
+const LEVELS: [f32; 4] = [80.0, 90.0, 95.0, 0.0]
+const HEATS: [f32; 4] = [75.0, 80.0, 85.0, 0.0]
+
+fn after(options: [f32; 4], now: f32) -> f32 {
+    for i in 0..4 { if options[i] == now { return options[(i + 1) % 4] } }
+    options[0]
+}
+
+fn choose(mut s: State, row: u64) {
+    if row == HOURS { s.day24 = !s.day24 }
+    if row == LOAD { s.vitals.limits.load = after(LEVELS, s.vitals.limits.load) }
+    if row == MEMORY { s.vitals.limits.memory = after(LEVELS, s.vitals.limits.memory) }
+    if row == HEAT {
+        s.vitals.limits.heat = after(HEATS, s.vitals.limits.heat)
+        s.vitals.gpu_hot_for = 0
+    }
+}
+
+fn choice_text(s: State, row: u64) -> str {
+    let l = s.vitals.limits
+    if row == HOURS { return if s.day24 { "24 h" } else { "12 h" } }
+    if row == START { return if s.autostart { "sí" } else { "no" } }
+    let limit = if row == LOAD { l.load } else if row == MEMORY { l.memory } else { l.heat }
+    if limit == 0.0 { "nunca" } else if row == HEAT { temp_text(limit) } else { percent_text(limit) }
+}
+
+fn prefs_text(s: State) -> str {
+    let l = s.vitals.limits
+    "hours ${if s.day24 { "24" } else { "12" }}\nload ${l.load.to_i64()}\nmemory ${l.memory.to_i64()}\nheat ${l.heat.to_i64()}\n"
+}
+
+fn read_prefs(mut s: State, text: str) {
+    for line in text.trim().split("\n") {
+        let parts = line.trim().split(" ")
+        if parts.len() != 2 { continue }
+        if parts[0] == CHOICE_KEYS[HOURS] { s.day24 = parts[1] == "24" }
+        for i in 0..4 {
+            if parts[1] == "${LEVELS[i].to_i64()}" {
+                if parts[0] == CHOICE_KEYS[LOAD] { s.vitals.limits.load = LEVELS[i] }
+                if parts[0] == CHOICE_KEYS[MEMORY] { s.vitals.limits.memory = LEVELS[i] }
+            }
+            if parts[0] == CHOICE_KEYS[HEAT] && parts[1] == "${HEATS[i].to_i64()}" { s.vitals.limits.heat = HEATS[i] }
+        }
+    }
+}
+
+fn save_prefs(s: State) -> bool needs { std.sys.Env, std.sys.Fs } { save("settings.txt", prefs_text(s)) }
+
+fn load_prefs(mut s: State) needs { std.sys.Env, std.sys.Fs } {
+    if load("settings.txt") is .Some(text) { read_prefs(mut s, text) }
+}

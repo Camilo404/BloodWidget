@@ -32,6 +32,27 @@ fn list_view(mut v: ui.View<Msg>, s: State) {
     }
     for m in 0..MODULES { if s.board.held != .Some(m) { list_row(mut v, s, m, shown) } }
     if s.board.held is .Some(m) { list_row(mut v, s, m, shown) }
+    v.row("change", room(ui.Rect.new(PAD, CHOICES_Y - 22.0, 260.0, 18.0), faint, .Start)) { mut v =>
+        v.text("mark", "▸ ", mark)
+        v.text("text", "clic cambia", bright)
+    }
+    for row in 0..CHOICES { choice_row(mut v, s, row, shown) }
+}
+
+fn choice_row(mut v: ui.View<Msg>, s: State, row: u64, shown: f32) {
+    let style = v.style(ui.Style { bg: .Some(ground()), hover_bg: .Some(gray(22)), opacity: shown })
+    let name = letters(mut v, ink(), strong(13.0))
+    let words = letters(mut v, dim(), mono())
+    let value = letters(mut v, gold(), mono())
+    let inside = ui.Box { w: .Fixed(WIDTH - 20.0), h: .Fixed(CHOICE_H), pad: ui.Insets.xy(10.0, 0.0), align: .Center, style }
+    v.row(CHOICE_KEYS[row], room(ui.Rect.new(10.0, CHOICES_Y + row.to_f32() * CHOICE_H, WIDTH - 20.0, CHOICE_H), ui.StyleId.none(), .Start)) { mut v =>
+        v.row("row", inside) { mut v =>
+            v.text_box("name", CHOICE_NAMES[row], .Fixed(78.0), .Hug, name)
+            v.text_box("hint", CHOICE_HINTS[row], .Fixed(122.0), .Hug, words)
+            v.row("end", ui.Box { w: .Fixed(60.0), h: .Fill, align: .Center, justify: .End }) { mut v => v.text("value", choice_text(s, row), value) }
+        }
+        if s.board.editing { v.on_click(.Choose { row }) }
+    }
 }
 
 fn list_row(mut v: ui.View<Msg>, s: State, m: u64, shown: f32) {

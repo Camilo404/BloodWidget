@@ -4,7 +4,6 @@ const GRAPH_W: f32 = 260.0
 const GRAPH_H: f32 = 40.0
 const SPANS: f32 = 59.0
 const STEP: f32 = GRAPH_W / SPANS
-const SWEEP: f64 = 1100.0
 
 fn graph_y(percent: f32, tall: f32) -> f32 { tall - 1.0 - percent / 100.0 * (tall - 2.0) }
 
@@ -58,24 +57,10 @@ fn past(h: History, x: f32, slide: f32) -> (i64, Option<f32>) {
     ((SAMPLES - 1 - i).to_i64(), if i >= SAMPLES - h.len && h.values[i] >= 0.0 { .Some(h.values[i]) } else { .None })
 }
 
-fn paint_scan(s: State, k: Meter, mut c: ui.canvas.Ctx) {
-    if k.lens is .Some(x) {
-        let y = level_at(k.history, x, k.slide, ui.Size { w: GRAPH_W, h: GRAPH_H })
-        line(mut c, x, 0.0, x, GRAPH_H, pen(1.0, accent(s)))
-        c.arc(ui.canvas.Pt.new(x, std.f32.min(y, GRAPH_H - 4.0)), 3.5, 0.0, 2.0 * PI, pen(2.0, accent(s)))
-        return
-    }
-    if s.calm || s.attention.life <= 0.0 { return }
-    let t = ((s.now_ms - s.attention.woke_ms) / SWEEP).to_f32()
-    if t >= 1.0 { return }
-    let head = ramp(t, 0.0, 1.0) * (GRAPH_W + 60.0)
-    for i in 0..24 {
-        let x = head - i.to_f32() * 2.0
-        if x >= 0.0 && x <= GRAPH_W {
-            let shine = (1.0 - i.to_f32() / 24.0) * (if i == 0 { 0.9 } else { 0.28 }) * s.attention.life
-            line(mut c, x, 0.0, x, GRAPH_H, pen(2.0, glow(shine)))
-        }
-    }
+fn paint_lens(k: Meter, x: f32, color: ui.Color, mut c: ui.canvas.Ctx) {
+    let y = level_at(k.history, x, k.slide, ui.Size { w: GRAPH_W, h: GRAPH_H })
+    line(mut c, x, 0.0, x, GRAPH_H, pen(1.0, color))
+    c.arc(ui.canvas.Pt.new(x, std.f32.min(y, GRAPH_H - 4.0)), 3.5, 0.0, 2.0 * PI, pen(2.0, color))
 }
 
 fn paint_bar(percent: f32, alarm: bool, up: bool, size: ui.Size, mut c: ui.canvas.Ctx) {

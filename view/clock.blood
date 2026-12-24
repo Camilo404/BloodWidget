@@ -109,6 +109,7 @@ fn beside_clock(mut v: ui.View<Msg>, s: State, dt: std.time.DateTime, faint: ui.
     v.row("moon", room(moon_spot(s), faint, .Start)) { mut v => v.memo("moon", moon_age(dt.date), moon_canvas) }
     v.row("orbit", room(moon_spot(s), faint, .Start)) { mut v => v.canvas("ink", size) { mut c, _ => paint_orbit(second, color, mut c) } }
     v.row("worn", room(ui.Rect.new(at.x + PAD, top + 7.0, PRINT.w, PRINT.h), faint, .Start)) { mut v => v.memo("worn", (), worn_canvas) }
+    if s.day24 { return }
     let after = v.measure_text(clock_of(s), ui.Font.sized(48.0, FACE_DISPLAY)) + 8.0
     v.row("half", room(ui.Rect.new(at.x + PAD + after, top + 27.0, 30.0, 18.0), faint, .Start)) { mut v =>
         v.memo("half", (dt.time.hour.to_i64() < 12, color), half_stamp)

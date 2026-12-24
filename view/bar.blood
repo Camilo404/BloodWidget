@@ -40,7 +40,7 @@ fn level_icon(mut v: ui.View<Msg>, look: (bool, ui.Color)) { v.canvas_static("in
 fn close_icon(mut v: ui.View<Msg>, _look: ()) { v.canvas_static("ink", ICON) { mut c => paint_cross(mut c) } }
 
 fn bar_text(s: State) -> str {
-    if s.board.editing { return "MÓDULOS" }
+    if s.board.editing { return "AJUSTES" }
     let .Some(dt) = s.local else { return "" }
     if !on_moon(s) { return date_text(dt.date) }
     let age = moon_age(dt.date)
@@ -63,7 +63,7 @@ fn bar_view(mut v: ui.View<Msg>, s: State) {
     v.row("buttons", room(ui.Rect.new(at.x + at.w - PAD - 154.0, at.y + BAR_Y, 160.0, BUTTON), faint, .End)) { mut v =>
         if open {
             let here = v.scope_id()
-            let word = if v.is_hovered(here.child("list")) { if editing { "LISTO " } else { "ORDENAR " } }
+            let word = if v.is_hovered(here.child("list")) { if editing { "LISTO " } else { "AJUSTES " } }
                 else if v.is_hovered(here.child("level")) { if on_top { "ENCIMA " } else { "DETRÁS " } }
                 else if v.is_hovered(here.child("close")) { "CERRAR " } else { "" }
             if word.len() > 0 { v.text("word", word, bright) }

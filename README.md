@@ -8,11 +8,12 @@ It shows the clock and the moon, what is playing, and live graphs of CPU, RAM, G
 
 ## Features
 
-- **Clock and moon:** 12-hour clock, date, and the current phase of the moon.
+- **Clock and moon:** 12-hour or 24-hour clock, date, and the current phase of the moon.
 - **Music:** cover, title, progress and sound bars for whatever is playing through the Windows media controls. Click the cover to play or pause, and scroll over it to change song. The accent color comes from the cover.
-- **Meters:** the last minute of CPU, RAM and GPU use, and of the download speed, with the upload speed beside it. The network graph adjusts its scale to the busiest second it shows. Point at a graph to read a past value. A meter turns red when its use stays at 90% or more, or when the GPU stays at 85 °C or more, for five seconds.
+- **Meters:** the last minute of CPU, RAM and GPU use, and of the download speed, with the upload speed beside it. The network graph adjusts its scale to the busiest second it shows. Point at a graph to read a past value. A meter turns red when its use stays at 90% or more, or when the GPU stays at 85 °C or more, for five seconds. Those limits can be changed.
 - **Docking:** drag or throw it to an edge or corner, and it folds into a gauge there.
 - **Modules:** reorder or hide each part from the list in the top bar.
+- **Settings:** the same list changes the clock format, the alarm limits, and whether the widget starts with Windows.
 - **Out of the way:** keep it above other windows or on the desktop. While on top, it hides when a full-screen app covers its monitor. It also follows the Windows setting for turning animations off.
 
 The interface text is in Spanish. GPU readings come from the NVIDIA driver when there is one, and from the Windows performance counters for any other card; the temperature then depends on the card's driver. With several cards, the counters follow the one with the most memory of its own. Without a GPU, its meter is left out.
@@ -34,7 +35,7 @@ The interface text is in Spanish. GPU readings come from the NVIDIA driver when 
 
 Close the widget before building again: Windows cannot replace a program that is running.
 
-To start it with Windows, or to stop doing so:
+To start it with Windows, use the list in the top bar, or run:
 
 ```powershell
 .\autostart.ps1
@@ -56,6 +57,6 @@ Tests sit next to the code they cover, in `*_tests.blood`. They replace the `Win
 
 ## Data
 
-The position and the module list are saved in `%LOCALAPPDATA%\BloodWidget`. Deleting that folder resets the widget.
+The position, the module list and the settings are saved in `%LOCALAPPDATA%\BloodWidget`. Deleting that folder resets the widget.
 
 The sound bars listen to the speakers' output, never to a microphone, and no audio is stored.
