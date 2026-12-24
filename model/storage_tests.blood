@@ -1,0 +1,42 @@
+namespace testblood
+
+test "the place survives a restart" {
+    let vars = std.sys.EnvMap.from([("LOCALAPPDATA", "C:/data")])?
+    provide { std.sys.MemFs, std.sys.Env.Fixed(move vars) } {
+        assert load_place() is .None
+        let left = Place { x: -1200.0, y: 48.0, on_top: false, dock_x: 1, dock_y: -1 }
+        assert save_place(left)
+        assert load_place() == .Some(left)
+    }
+}
+
+test "a damaged position file is ignored" {
+    assert parse_place("") is .None
+    assert parse_place("12") is .None
+    assert parse_place("a b") is .None
+}
+
+test "a file from before the on-top setting still loads" {
+    assert parse_place("2196 64") == .Some(Place { x: 2196.0, y: 64.0, on_top: true })
+}
+
+test "the modules survive a restart" {
+    let vars = std.sys.EnvMap.from([("LOCALAPPDATA", "C:/data")])?
+    provide { std.sys.MemFs, std.sys.Env.Fixed(move vars) } {
+        assert load_board().order == [0, 1, 2, 3, 4]
+        assert save_board(Board { order: [4, 0, 1, 2, 3], shown: [true, false, true, true, true] })
+        let b = load_board()
+        assert b.order == [4, 0, 1, 2, 3] && b.shown == [true, false, true, true, true]
+    }
+}
+
+test "a damaged list of modules still has each one once" {
+    for text in ["", "gpu", "gpu gpu -gpu what", "ram -clock\n", "-clock -music -cpu -ram -gpu clock"] {
+        let b = parse_board(text)
+        let seen: [bool; 5] = [false; 5]
+        for m in b.order { seen[m] = true }
+        assert seen == [true; 5]
+    }
+    let b = parse_board("ram -clock\r\n")
+    assert b.order[0] == RAM && b.order[1] == CLOCK && !b.shown[CLOCK] && b.shown[MUSIC]
+}

@@ -1,0 +1,81 @@
+/// The bar at the top of the card: the date, and the buttons.
+namespace testblood
+
+const BAR_Y: f32 = 12.0
+/// Side of a button in the corner of the card.
+const BUTTON: f32 = 20.0
+
+/// Two sheets, as large as the cross: the widget and another window. On top, the widget is the inked one
+/// in front; otherwise only its edge shows from behind the other.
+fn paint_level(on_top: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
+    let sheet = ui.canvas.StrokeStyle { width: 1.0, ink: gray(150) }
+    line(mut c, 8.0, 6.5, 14.0, 6.5, sheet)
+    line(mut c, 13.5, 7.0, 13.5, 12.0, sheet)
+    if on_top {
+        line(mut c, 8.5, 7.0, 8.5, 8.0, sheet)
+        line(mut c, 12.0, 11.5, 13.0, 11.5, sheet)
+        line(mut c, 6.0, 11.5, 11.0, 11.5, ui.canvas.StrokeStyle { width: 5.0, ink: color })
+    } else {
+        line(mut c, 8.5, 7.0, 8.5, 12.0, sheet)
+        line(mut c, 9.0, 11.5, 13.0, 11.5, sheet)
+        line(mut c, 6.5, 9.0, 6.5, 14.0, sheet)
+        line(mut c, 7.0, 13.5, 11.0, 13.5, sheet)
+    }
+}
+
+fn paint_cross(mut c: ui.canvas.Ctx) {
+    let st = ui.canvas.StrokeStyle { width: 1.5, ink: gray(150) }
+    line(mut c, 6.0, 6.0, 14.0, 14.0, st)
+    line(mut c, 14.0, 6.0, 6.0, 14.0, st)
+}
+
+/// Three strips to put in order.
+fn paint_list(on: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
+    let st = ui.canvas.StrokeStyle { width: 2.0, ink: if on { color } else { gray(150) } }
+    line(mut c, 6.0, 7.0, 14.0, 7.0, st)
+    line(mut c, 6.0, 10.0, 11.0, 10.0, st)
+    line(mut c, 6.0, 13.0, 14.0, 13.0, st)
+}
+
+/// What the bar says on the left: the date, or whatever needs explaining.
+fn bar_text(s: State) -> str {
+    if s.board.editing { return "MÓDULOS" }
+    let .Some(dt) = s.local else { return "" }
+    if on_moon(s) { "${moon_name(moon_age(dt.date))} ${percent_text(moon_lit(moon_age(dt.date)))}" } else { date_text(dt.date) }
+}
+
+fn bar_view(mut v: ui.View<Msg>, s: State) {
+    let seen = open_part(s)
+    if seen < 0.01 { return }
+    let open = shut(s) < 0.3
+    let at = card(s)
+    let color = accent(s)
+    let (on_top, editing) = (s.dock.place.on_top, s.board.editing)
+    let faint = faded(mut v, seen)
+    let bright = letters(mut v, ink(), mono())
+    let words = letters(mut v, if editing || on_moon(s) { ink() } else { dim() }, mono())
+    let button = v.style(ui.Style { hover_bg: .Some(gray(44)) })
+    let size = ui.Size { w: BUTTON, h: BUTTON }
+    let square = ui.Box { w: .Fixed(BUTTON), h: .Fixed(BUTTON), style: button }
+    v.row("today", room(ui.Rect.new(at.x + PAD, at.y + BAR_Y + 1.0, 160.0, 18.0), faint, .Start)) { mut v => v.text("text", bar_text(s), words) }
+    // The cross, not its button, lines up with the right margin.
+    v.row("buttons", room(ui.Rect.new(at.x + at.w - PAD - 154.0, at.y + BAR_Y, 160.0, BUTTON), faint, .End)) { mut v =>
+        // Each button says what it does while the pointer is on it.
+        if open {
+            let here = v.scope_id()
+            let word = if v.is_hovered(here.child("list")) { if editing { "LISTO " } else { "ORDENAR " } }
+                else if v.is_hovered(here.child("level")) { if on_top { "ENCIMA " } else { "DETRÁS " } }
+                else if v.is_hovered(here.child("close")) { "CERRAR " } else { "" }
+            if word.len() > 0 { v.text("word", word, bright) }
+        }
+        v.stack("list", square) { mut v => v.canvas_static("ink", size) { mut c => paint_list(editing, color, mut c) } }
+        if open { v.on_click(.Arrange) }
+        v.stack("level", square) { mut v => v.canvas_static("ink", size) { mut c => paint_level(on_top, color, mut c) } }
+        if open {
+            v.on_click(.ToggleOnTop)
+            v.describe_switch(on_top)
+        }
+        v.stack("close", square) { mut v => v.canvas_static("ink", size) { mut c => paint_cross(mut c) } }
+        if open { v.on_click(.Close) }
+    }
+}

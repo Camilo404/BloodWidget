@@ -1,0 +1,53 @@
+namespace testblood
+
+fn with_music() -> State {
+    let track = Track { state: 2, cover: 1, cover_w: 128, cover_h: 128, accent: 0x32c757 }
+    let s = State { player: Player { track, lively: 1.0 } }
+    settle_board(mut s)
+    glide_player(mut s, 0.05)
+    s.player.tint = 1.0
+    s
+}
+
+test "the defaults are at rest" {
+    let s = State {}
+    assert !board_moving(s) && !player_moving(s) && !moving(s)
+}
+
+test "every module at once fills the window exactly" {
+    assert with_music().board.tall == WINDOW_H && LIST_H < WINDOW_H
+}
+
+test "modules make room for the music and close the gap after it" {
+    let s = with_music()
+    assert s.board.y[MUSIC] == 110.0 && s.board.y[CPU] == 190.0 && s.board.seen[MUSIC] == 1.0
+    s.player.track.state = 0
+    assert board_moving(s)
+    for _ in 0..200 { glide_board(mut s, 0.008) }
+    assert !board_moving(s) && s.board.y[CPU] == 110.0 && s.board.tall == 354.0 && s.board.seen[MUSIC] == 0.0
+}
+
+test "a hidden module leaves no hole, and hiding all still leaves a card" {
+    let s = State {}
+    s.board.shown[CLOCK] = false
+    settle_board(mut s)
+    assert s.board.y[CPU] == TOP && s.board.tall == 354.0 - TALL[CLOCK] - GAP
+    s.board.shown = [false; 5]
+    settle_board(mut s)
+    assert s.board.tall == TOP + TALL[CLOCK] + PAD && gauge_clock(s.board)
+}
+
+test "a dragged row passes the others and stays inside the list" {
+    let b = Board {}
+    lift_row(mut b, GPU)
+    move_row(mut b, -2.0 * ROW_H)
+    assert b.order == [0, 1, 4, 2, 3]
+    move_row(mut b, -900.0)
+    assert b.order == [4, 0, 1, 2, 3] && b.row[GPU] == ROWS_Y
+    move_row(mut b, 900.0)
+    assert b.order == [0, 1, 2, 3, 4]
+    // Nothing moves without a row in hand.
+    b.held = .None
+    move_row(mut b, -900.0)
+    assert b.order == [0, 1, 2, 3, 4]
+}

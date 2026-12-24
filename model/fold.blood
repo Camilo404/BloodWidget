@@ -1,0 +1,65 @@
+/// Folding into a small gauge at an edge. The window never moves for it: its background is clear, and the
+/// card inside changes shape.
+namespace testblood
+
+/// How far the gauge swells when the pointer touches it, before it opens.
+const SWELL: f32 = 0.93
+/// Size of the gauge in a corner, at a side, or along the top or bottom.
+const CORNER_W: f32 = 164.0
+const SIDE_W: f32 = 52.0
+const SIDE_H: f32 = 232.0
+/// How far down a side the gauge is from the top of the card.
+const SIDE_Y: f32 = 60.0
+const FLAT_H: f32 = 44.0
+
+/// The gauge has a layout of its own in a corner, at a side, and along the top or bottom.
+@derive(Copy, Eq) pub enum Layout { Corner, Side, Flat }
+
+fn layout(d: Dock) -> Layout {
+    if d.side_x == 0 { .Flat } else if d.side_y == 0 { .Side } else { .Corner }
+}
+
+/// The gauge, in the window's points, against the edges it folds into. As large as what it shows.
+fn gauge(s: State) -> ui.Rect {
+    let n = meters(s.board).to_f32()
+    let clock = gauge_clock(s.board)
+    let (w, h) = match layout(s.dock) {
+        .Corner => (CORNER_W, (if clock { 45.0f32 } else { 18.0 }) + 17.0 * n),
+        .Side => (SIDE_W, if n == 0.0 { 48.0f32 } else if clock { SIDE_H } else { SIDE_H - 30.0 }),
+        .Flat => (WIDTH, FLAT_H),
+    }
+    let x = if s.dock.side_x > 0 { WIDTH - w } else { 0.0 }
+    let y = if s.dock.side_y > 0 { s.board.tall - h } else if s.dock.side_y == 0 { SIDE_Y } else { 0.0 }
+    ui.Rect.new(x, y, w, h)
+}
+
+/// From `open` to `shut`, as folded as the card is. What starts and ends inside the card stays inside.
+fn between(s: State, open: ui.Rect, shut: ui.Rect) -> ui.Rect {
+    let (x, y) = (s.dock.fold_x.x, s.dock.fold_y.x)
+    ui.Rect.new(
+        mix(open.x, shut.x, x), mix(open.y, shut.y, y),
+        std.f32.max(mix(open.w, shut.w, x), 1.0), std.f32.max(mix(open.h, shut.h, y), 1.0),
+    )
+}
+
+/// What can be seen of the widget right now, in the window's points.
+fn card(s: State) -> ui.Rect { between(s, ui.Rect.new(0.0, 0.0, WIDTH, s.board.tall), gauge(s)) }
+
+/// How folded it is overall, from 0 to 1.
+fn shut(s: State) -> f32 { ui.clamp01((s.dock.fold_x.x + s.dock.fold_y.x) * 0.5) }
+
+/// How visible the parts of only the open card are, and those of only the gauge.
+fn open_part(s: State) -> f32 { 1.0 - ramp(shut(s), 0.0, 0.4) }
+
+fn gauge_part(s: State) -> f32 { ramp(shut(s), 0.55, 0.95) }
+
+fn fold_target(s: State) -> f32 {
+    if !docked(s.dock.place) || s.attention.awake || s.board.editing { 0.0 } else if s.attention.touched { SWELL } else { 1.0 }
+}
+
+/// Folding, opening or gliding to an edge.
+fn sliding(s: State) -> bool {
+    let goal = fold_target(s)
+    let d = s.dock
+    !at_rest(d.fold_x, goal) || !at_rest(d.fold_y, goal) || !at_rest(d.slip_x, 0.0) || !at_rest(d.slip_y, 0.0)
+}

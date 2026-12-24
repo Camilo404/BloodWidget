@@ -1,0 +1,146 @@
+/// The modules of the open card: which ones show, in what order, and where each one is. The card is as
+/// tall as they need, and everything glides to its place.
+namespace testblood
+
+const MODULES: u64 = 5
+const CLOCK: u64 = 0
+const MUSIC: u64 = 1
+const CPU: u64 = 2
+const RAM: u64 = 3
+const GPU: u64 = 4
+/// Names in the file, on screen, and what each one is for.
+const KEYS: [str; 5] = ["clock", "music", "cpu", "ram", "gpu"]
+const TITLES: [str; 5] = ["RELOJ", "MÚSICA", "CPU", "RAM", "GPU"]
+const HINTS: [str; 5] = ["hora y luna", "cuando suena algo", "uso y pico", "memoria en uso", "uso y calor"]
+const TALL: [f32; 5] = [52.0, 64.0, 64.0, 64.0, 64.0]
+const WIDTH: f32 = 300.0
+/// The window fits every module at once. Below the card it is clear and lets the pointer through.
+const WINDOW_H: f32 = 434.0
+const PAD: f32 = 20.0
+/// Where the first module starts, under the bar with the date and the buttons.
+const TOP: f32 = 42.0
+const GAP: f32 = 16.0
+/// The list of modules, while arranging them.
+const ROWS_Y: f32 = 66.0
+const ROW_H: f32 = 34.0
+const LIST_H: f32 = ROWS_Y + 5.0 * ROW_H + 12.0
+
+/// The defaults are at rest, with nothing playing.
+@derive(Copy)
+pub struct Board {
+    /// From top to bottom.
+    order: [u64; 5] = [0, 1, 2, 3, 4]
+    shown: [bool; 5] = [true; 5]
+    /// Per module: its top, and how visible it is.
+    y: [f32; 5] = [42.0, 110.0, 110.0, 190.0, 270.0]
+    seen: [f32; 5] = [1.0, 0.0, 1.0, 1.0, 1.0]
+    /// Height of the open card.
+    tall: f32 = 354.0
+    /// Whether the list is open, and how far: 0 shows the modules, 1 the list.
+    editing: bool = false
+    list: f32 = 0.0
+    /// Per module: the top of its row in the list.
+    row: [f32; 5] = [66.0, 100.0, 134.0, 168.0, 202.0]
+    /// The row being moved, and where it was picked up.
+    held: Option<u64> = .None
+    held_from: f32 = 0.0
+    /// Whether it has moved since: a press that stays put is a click.
+    carried: bool = false
+}
+
+/// Music only takes room while there is some.
+fn present(s: State, m: u64) -> bool { s.board.shown[m] && (m != MUSIC || has_media(s)) }
+
+/// The board at rest. An absent module waits where it would open.
+struct Plan { y: [f32; 5], seen: [f32; 5], row: [f32; 5], tall: f32, list: f32 }
+
+fn plan(s: State) -> Plan {
+    let b = s.board
+    let p = Plan { y: [0.0; 5], seen: [0.0; 5], row: [0.0; 5], tall: LIST_H, list: level(b.editing) }
+    let next = TOP
+    for i in 0..MODULES {
+        let m = b.order[i]
+        p.y[m] = next
+        p.row[m] = ROWS_Y + i.to_f32() * ROW_H
+        p.seen[m] = level(present(s, m))
+        if present(s, m) { next += TALL[m] + GAP }
+    }
+    // With nothing to show there is still room for a line that says so.
+    if !b.editing { p.tall = if next == TOP { TOP + TALL[CLOCK] + PAD } else { next - GAP + PAD } }
+    p
+}
+
+fn glide_board(mut s: State, dt: f32) {
+    let to = plan(s)
+    for m in 0..MODULES {
+        // One that was not there opens in its place instead of flying in.
+        s.board.y[m] = if s.board.seen[m] == 0.0 { to.y[m] } else { approach(s.board.y[m], to.y[m], 16.0, 0.25, dt) }
+        s.board.seen[m] = approach(s.board.seen[m], to.seen[m], if to.seen[m] > 0.0 { 12.0 } else { 24.0 }, 0.01, dt)
+        if s.board.held != .Some(m) { s.board.row[m] = approach(s.board.row[m], to.row[m], 20.0, 0.25, dt) }
+    }
+    s.board.tall = approach(s.board.tall, to.tall, 16.0, 0.25, dt)
+    s.board.list = approach(s.board.list, to.list, 16.0, 0.01, dt)
+}
+
+/// Puts everything in its place at once.
+fn settle_board(mut s: State) { glide_board(mut s, 1000.0) }
+
+fn board_moving(s: State) -> bool {
+    let to = plan(s)
+    if s.board.held is .Some(_) || s.board.tall != to.tall || s.board.list != to.list { return true }
+    for m in 0..MODULES {
+        if s.board.seen[m] != to.seen[m] || s.board.y[m] != to.y[m] || s.board.row[m] != to.row[m] { return true }
+    }
+    false
+}
+
+fn lift_row(mut b: Board, m: u64) {
+    b.held = .Some(m)
+    b.held_from = b.row[m]
+    b.carried = false
+}
+
+/// The row follows the pointer, and the others make room as it passes them.
+fn move_row(mut b: Board, by: f32) {
+    let .Some(m) = b.held else { return }
+    if by.abs() >= 3.0 { b.carried = true }
+    if !b.carried { return }
+    b.row[m] = std.f32.clamp(b.held_from + by, ROWS_Y, ROWS_Y + 4.0 * ROW_H)
+    let to = ((b.row[m] - ROWS_Y) / ROW_H + 0.5).to_u64()
+    let at: u64 = 0
+    for i in 0..MODULES { if b.order[i] == m { at = i } }
+    while at < to {
+        b.order[at] = b.order[at + 1]
+        at += 1
+    }
+    while at > to {
+        b.order[at] = b.order[at - 1]
+        at -= 1
+    }
+    b.order[to] = m
+}
+
+/// Lets go of the row. One that was only pressed hides, or shows again.
+fn drop_row(mut b: Board) {
+    if b.held is .Some(m) && !b.carried { b.shown[m] = !b.shown[m] }
+    b.held = .None
+}
+
+/// The meters that show, for the gauge: how many, and how many come before `m`.
+fn meters(b: Board) -> u64 {
+    let n: u64 = 0
+    for m in CPU..MODULES { if b.shown[m] { n += 1 } }
+    n
+}
+
+fn rank(b: Board, m: u64) -> u64 {
+    let n: u64 = 0
+    for other in b.order {
+        if other == m { return n }
+        if other >= CPU && b.shown[other] { n += 1 }
+    }
+    n
+}
+
+/// The gauge is never empty: without meters it keeps the clock.
+fn gauge_clock(b: Board) -> bool { b.shown[CLOCK] || meters(b) == 0 }

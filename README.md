@@ -1,0 +1,59 @@
+# BloodWidget
+
+A small desktop widget for Windows, written in [Blood](https://github.com/anomalyco/blood) with a thin layer of C.
+
+It shows the clock and the moon, what is playing, and live graphs of CPU, RAM and GPU use. Leave it at a screen edge or corner and it folds into a small gauge; point at it and it opens again.
+
+## Features
+
+- **Clock and moon:** 12-hour clock, date, and the current phase of the moon.
+- **Music:** cover, title, progress and sound bars for whatever is playing through the Windows media controls. Click the cover to play or pause, and scroll over it to change song. The accent color comes from the cover.
+- **Meters:** the last minute of CPU, RAM and GPU use. Point at a graph to read a past value. A meter turns red when its use stays at 90% or more, or when the GPU stays at 85 °C or more, for five seconds.
+- **Docking:** drag or throw it to an edge or corner, and it folds into a gauge there.
+- **Modules:** reorder or hide each part from the list in the top bar.
+- **Out of the way:** keep it above other windows or on the desktop. While on top, it hides when a full-screen app covers its monitor. It also follows the Windows setting for turning animations off.
+
+The interface text is in Spanish. GPU readings need an NVIDIA card; without one, the rest still works.
+
+## Requirements
+
+- Windows, 64-bit
+- Blood 0.0.21 and Clang 16 or later, both on `PATH`
+- Visual Studio Build Tools with the C++ desktop workload
+- Windows SDK 10.0.26100, unpacked in `%LOCALAPPDATA%\Programs\WindowsSdk-10.0.26100` with `Include` and `Lib` folders. `build.ps1` looks for it there. It comes from the NuGet packages `Microsoft.Windows.SDK.CPP` and `Microsoft.Windows.SDK.CPP.x64`.
+
+## Build and run
+
+```powershell
+.\build.ps1              # run the tests and build widget.exe
+.\build.ps1 -SkipTests   # build only
+.\widget.exe
+```
+
+Close the widget before building again: Windows cannot replace a program that is running.
+
+To start it with Windows, or to stop doing so:
+
+```powershell
+.\autostart.ps1
+.\autostart.ps1 -Remove
+```
+
+## Project layout
+
+| Path | What it holds |
+|---|---|
+| `main.blood` | Opens the window and runs the event loop |
+| `state.blood` | Everything the widget knows, and the events it handles |
+| `update.blood` | What each event does |
+| `model/` | The rules of each part: docking, folding, modules, music, readings, clock, storage |
+| `view/` | How each part is drawn |
+| `native/` | The `Windows` service and the C code behind it |
+
+Tests sit next to the code they cover, in `*_tests.blood`. They replace the `Windows` service with a pretend one where they need to control the time or the pointer.
+
+## Data
+
+The position and the module list are saved in `%LOCALAPPDATA%\BloodWidget`. Deleting that folder resets the widget.
+
+The sound bars listen to the speakers' output, never to a microphone, and no audio is stored.

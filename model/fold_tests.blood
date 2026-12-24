@@ -1,0 +1,67 @@
+namespace testblood
+
+fn folded(place: Place) -> State {
+    State { dock: dock_at(place) }
+}
+
+/// Docked at `place`, but still open.
+fn unfolded(place: Place) -> State {
+    let s = folded(place)
+    s.dock.fold_x = still(0.0)
+    s.dock.fold_y = still(0.0)
+    s
+}
+
+test "it folds against its edge without ever leaving it, and comes to rest" {
+    let edges: [(i32, i32); 5] = [(-1, 0), (1, 0), (0, -1), (1, -1), (-1, 1)]
+    for (dock_x, dock_y) in edges {
+        let s = unfolded(Place { x: 0.0, y: 300.0, dock_x, dock_y })
+        for _ in 0..200 {
+            animate(mut s, 0.008)
+            let c = card(s)
+            assert c.x > -0.01 && c.y > -0.01 && c.right() < WIDTH + 0.01 && c.bottom() < WINDOW_H + 0.01
+            if dock_x < 0 { assert c.x.abs() < 0.01 }
+            if dock_x > 0 { assert (c.right() - WIDTH).abs() < 0.01 }
+            if dock_y < 0 { assert c.y.abs() < 0.01 }
+            if dock_y > 0 { assert (c.bottom() - s.board.tall).abs() < 0.01 }
+        }
+        assert shut(s) == 1.0 && card(s) == gauge(s) && !moving(s)
+        s.attention.awake = true
+        for _ in 0..200 {
+            animate(mut s, 0.008)
+            assert s.dock.fold_x.x > -0.001 && s.dock.fold_y.x > -0.001
+        }
+        assert shut(s) == 0.0 && s.attention.life == 1.0
+    }
+}
+
+test "folding looks the same at any frame rate" {
+    let a = unfolded(Place { dock_x: 1 })
+    let b = unfolded(Place { dock_x: 1 })
+    for _ in 0..10 { animate(mut a, 0.016) }
+    for _ in 0..40 { animate(mut b, 0.004) }
+    assert (a.dock.fold_x.x - b.dock.fold_x.x).abs() < 0.002 && (a.dock.fold_y.x - b.dock.fold_y.x).abs() < 0.002
+}
+
+test "the gauge fits whatever modules show" {
+    for bits in 0u64..32 {
+        for (dock_x, dock_y) in [(1i32, 0i32), (0, -1), (1, -1), (-1, 1)] {
+            let s = folded(Place { dock_x, dock_y })
+            for m in 0..MODULES { s.board.shown[m] = bits >> m & 1 == 1 }
+            settle_board(mut s)
+            let g = gauge(s)
+            assert g.x >= 0.0 && g.y >= 0.0 && g.right() <= WIDTH && g.bottom() <= WINDOW_H
+            for m in CPU..MODULES {
+                let bar = slot(s, rank(s.board, m)).bar
+                if s.board.shown[m] { assert bar.x > g.x && bar.right() < g.right() && bar.y > g.y && bar.bottom() < g.bottom() }
+            }
+        }
+    }
+}
+
+test "without animations it folds at once" {
+    let s = unfolded(Place { dock_x: 1 })
+    s.calm = true
+    animate(mut s, 0.008)
+    assert shut(s) == 1.0 && !sliding(s)
+}

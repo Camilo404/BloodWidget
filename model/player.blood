@@ -1,0 +1,97 @@
+/// What is playing: its state, its color, and the orders given to it.
+namespace testblood
+
+/// Milliseconds what is paused stays before its module goes away.
+const KEEP_COVER: f64 = 120000.0
+/// Milliseconds between two songs changed with the wheel, so one flick is one song.
+const SKIP_GAP: f64 = 450.0
+
+pub struct Player {
+    track: Track = Track {}
+    sound: Sound = Sound {}
+    /// When music was last heard playing, and when the player was last asked.
+    heard_ms: f64 = -1000000.0
+    asked_ms: f64 = 0.0
+    skip_ms: f64 = 0.0
+    /// 0 is paused and dim, 1 playing.
+    lively: f32 = 0.0
+    /// The accent goes from one color to the next as `tint` goes from 0 to 1.
+    from: ui.Color = red()
+    to: ui.Color = red()
+    tint: f32 = 1.0
+}
+
+/// Something is playing, or was a moment ago.
+fn has_media(s: State) -> bool {
+    s.player.track.state == 2 || (s.player.track.state == 1 && s.now_ms - s.player.heard_ms < KEEP_COVER)
+}
+
+fn playing(s: State) -> bool { s.player.track.state == 2 }
+
+/// The one color of the widget: from the cover of what plays, or red. An alarm is red whatever plays.
+fn accent(s: State) -> ui.Color { ui.Color.mix_srgb(s.player.from, s.player.to, s.player.tint) }
+
+fn accent_goal(s: State) -> ui.Color {
+    if s.board.shown[MUSIC] && has_media(s) && s.player.track.accent != 0 { ui.Color.from_rgb(s.player.track.accent, 1.0) } else { red() }
+}
+
+fn glide_player(mut s: State, dt: f32) {
+    let goal = accent_goal(s)
+    if goal != s.player.to {
+        s.player.from = accent(s)
+        s.player.to = goal
+        s.player.tint = 0.0
+    }
+    s.player.tint = std.f32.min(s.player.tint + dt / 0.3, 1.0)
+    s.player.lively = approach(s.player.lively, level(playing(s)), 12.0, 0.01, dt)
+}
+
+fn player_moving(s: State) -> bool {
+    s.player.tint < 1.0 || accent_goal(s) != s.player.to || s.player.lively != level(playing(s))
+}
+
+/// Whether the bars can be seen moving. Only then does anything listen.
+fn listening(s: State) -> bool {
+    playing(s) && s.board.shown[MUSIC] && !s.board.editing && !s.calm && !s.hidden && open_part(s) > 0.01
+}
+
+/// The bars still have to come down after a pause.
+fn ringing(s: State) -> bool {
+    if s.calm || s.hidden || open_part(s) < 0.01 { return false }
+    for p in s.player.sound.peak { if p > 0.0 { return true } }
+    false
+}
+
+fn hear_sound(mut s: State, dt: f32) needs { Windows } {
+    if listening(s) { s.player.sound = Windows.sound() } else { hush(mut s.player.sound, dt) }
+}
+
+fn hush(mut sound: Sound, dt: f32) {
+    for i in 0..32 {
+        sound.level[i] = std.f32.max(sound.level[i] - 3.0 * dt, 0.0)
+        sound.peak[i] = std.f32.max(sound.peak[i] - 3.0 * dt, 0.0)
+    }
+}
+
+/// Asks what is playing, but not right after an order: the player still says what it did before.
+fn hear(mut s: State, now: f64) needs { Windows } {
+    if now < s.player.asked_ms + 200.0 { return }
+    s.player.asked_ms = now
+    s.player.track = Windows.music()
+    if playing(s) { s.player.heard_ms = now }
+}
+
+fn play_pause(mut s: State, now: f64) needs { Windows } {
+    if s.player.track.state == 0 { return }
+    Windows.order_player(.PlayPause)
+    // Shown at once; the player confirms it shortly.
+    s.player.track.state = 3 - s.player.track.state
+    s.player.heard_ms = now
+    s.player.asked_ms = now + 600.0
+}
+
+fn skip(mut s: State, by: i32, now: f64) needs { Windows } {
+    if s.player.track.state == 0 || now - s.player.skip_ms <= SKIP_GAP { return }
+    Windows.order_player(if by > 0 { .Next } else { .Previous })
+    s.player.skip_ms = now
+}

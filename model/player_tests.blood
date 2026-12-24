@@ -1,0 +1,48 @@
+namespace testblood
+
+test "a paused song stays a while, dimmed, and then leaves" {
+    let s = with_music()
+    s.now_ms = 1000.0
+    s.player.heard_ms = 1000.0
+    s.player.track.state = 1
+    assert has_media(s) && player_moving(s)
+    for _ in 0..200 { glide_player(mut s, 0.008) }
+    // At rest it asks for no frames.
+    assert s.player.lively == 0.0 && !player_moving(s) && !listening(s)
+    s.now_ms = 1000.0 + KEEP_COVER
+    assert !has_media(s) && board_moving(s) && player_moving(s)
+}
+
+test "the accent comes from the cover and goes back to red" {
+    let s = with_music()
+    assert accent(s) == ui.Color.from_rgb(0x32c757, 1.0)
+    s.player.track.state = 0
+    glide_player(mut s, 0.05)
+    assert accent(s) != red() && player_moving(s)
+    for _ in 0..60 { glide_player(mut s, 0.008) }
+    assert accent(s) == red() && !player_moving(s)
+}
+
+test "hiding the music hides its color and stops listening" {
+    let s = with_music()
+    assert listening(s)
+    s.board.shown[MUSIC] = false
+    assert accent_goal(s) == red() && !listening(s)
+    s.board.shown[MUSIC] = true
+    s.calm = true
+    assert !listening(s)
+}
+
+test "the bars come down after a pause and then rest" {
+    let s = with_music()
+    s.player.sound = Sound { level: [0.8; 32], peak: [1.0; 32] }
+    assert ringing(s)
+    for _ in 0..60 { hush(mut s.player.sound, 0.033) }
+    assert !ringing(s)
+}
+
+test "the speakers can be listened to" {
+    provide { Native, Windows.Live } {
+        for level in Windows.sound().level { assert level >= 0.0 && level <= 1.0 }
+    }
+}

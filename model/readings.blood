@@ -1,0 +1,97 @@
+/// CPU, RAM and GPU: the last minute of each, and when one is worth an alarm.
+namespace testblood
+
+/// Samples kept per graph, one per second. One more than fits, so the graph can slide smoothly.
+const SAMPLES: u64 = 61
+/// From this percentage on, a reading is stamped in red.
+const HIGH: f32 = 90.0
+/// Seconds above `HIGH` before a reading raises the alarm.
+const HOT_SECONDS: u64 = 5
+/// Celsius from which the GPU is too hot, if it lasts `HOT_SECONDS`.
+const HOT_TEMP: f32 = 85.0
+
+/// The last minute of one percentage, oldest first. Only the last `len` values are real.
+pub struct History { values: [f32; 61] = [0.0; 61], len: u64 = 0 }
+
+fn push(mut h: History, value: f32) {
+    for i in 1..SAMPLES { h.values[i - 1] = h.values[i] }
+    if h.len < SAMPLES { h.len += 1 }
+    h.values[SAMPLES - 1] = if value < 0.0 { 0.0 } else if value > 100.0 { 100.0 } else { value }
+}
+
+/// The highest value kept.
+fn peak(h: History) -> f32 {
+    let top: f32 = 0.0
+    for i in (SAMPLES - h.len)..SAMPLES { top = std.f32.max(top, h.values[i]) }
+    top
+}
+
+fn percent_of(used: f32, total: f32) -> f32 { if total > 0.0 { 100.0 * used / total } else { 0.0 } }
+
+/// The system's use now, and over the last minute.
+pub struct Vitals {
+    now: Sample = Sample {}
+    cpu: History = History {}
+    ram: History = History {}
+    gpu: History = History {}
+    /// Seconds in a row the GPU has been at `HOT_TEMP` or above.
+    gpu_hot_for: u64 = 0
+}
+
+fn record(mut v: Vitals, now: Sample) {
+    v.now = now
+    push(mut v.cpu, now.cpu)
+    push(mut v.ram, percent_of(now.ram_used_gb, now.ram_total_gb))
+    push(mut v.gpu, now.gpu)
+    v.gpu_hot_for = if now.gpu_temp >= HOT_TEMP { v.gpu_hot_for + 1 } else { 0 }
+}
+
+/// Current percentage of a meter.
+fn reading(v: Vitals, m: u64) -> f32 {
+    if m == CPU { v.now.cpu } else if m == RAM { percent_of(v.now.ram_used_gb, v.now.ram_total_gb) } else { v.now.gpu }
+}
+
+fn history(v: Vitals, m: u64) -> History { if m == CPU { v.cpu } else if m == RAM { v.ram } else { v.gpu } }
+
+/// High for `HOT_SECONDS` in a row, so a brief spike raises no alarm.
+fn stays_high(h: History) -> bool {
+    if h.len < HOT_SECONDS { return false }
+    for i in (SAMPLES - HOT_SECONDS)..SAMPLES { if h.values[i] < HIGH { return false } }
+    true
+}
+
+fn gpu_too_hot(v: Vitals) -> bool { v.gpu_hot_for >= HOT_SECONDS }
+
+fn hot(v: Vitals, m: u64) -> bool { stays_high(history(v, m)) || (m == GPU && gpu_too_hot(v)) }
+
+fn alarmed(v: Vitals) -> bool { hot(v, CPU) || hot(v, RAM) || hot(v, GPU) }
+
+fn percent_text(p: f32) -> str { "${(p + 0.5).to_i64()}%" }
+
+fn temp_text(celsius: f32) -> str { if celsius > 0.0 { "${(celsius + 0.5).to_i64()}°C" } else { "--°C" } }
+
+/// One decimal, such as `11.9 / 32 GB`.
+fn gb_text(used: f32, total: f32) -> str {
+    let tenths = (used * 10.0 + 0.5).to_i64()
+    "${tenths / 10}.${tenths % 10} / ${(total + 0.5).to_i64()} GB"
+}
+
+fn ago_text(seconds: i64) -> str { if seconds == 0 { "ahora" } else { "hace ${seconds} s" } }
+
+/// What a reading says beside its name: a figure, and the words around it.
+struct Note { before: str = "", figure: str = "", after: str = "" }
+
+/// `used / total GB`, with only the first part as the figure.
+fn gb_note(used: f32, total: f32, after: str) -> Note {
+    let parts = gb_text(used, total).split(" / ")
+    Note { figure: parts[0].clone(), after: " / ${parts[1]}${after}" }
+}
+
+/// What is said beside the name of a meter.
+fn note(v: Vitals, m: u64) -> Note {
+    let n = v.now
+    if m == CPU { return Note { before: "pico ", figure: percent_text(peak(v.cpu)) } }
+    if m == RAM { return gb_note(n.ram_used_gb, n.ram_total_gb, "") }
+    if n.gpu < 0.0 { return Note { before: "no disponible" } }
+    gb_note(n.vram_used_gb, n.vram_total_gb, "  ${temp_text(n.gpu_temp)}")
+}

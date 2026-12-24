@@ -1,0 +1,80 @@
+/// The time, the date and the moon.
+namespace testblood
+
+const DAYS: [str; 7] = ["LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM"]
+const MONTHS: [str; 12] = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"]
+/// Milliseconds the clock takes to resolve from random digits.
+const DECODE: f64 = 650.0
+
+fn two(n: i64) -> str { if n < 10 { "0${n}" } else { "${n}" } }
+
+/// 12-hour clock, such as `5:07`.
+fn clock_text(t: std.time.TimeOfDay) -> str {
+    let h = t.hour.to_i64() % 12
+    let shown = if h == 0 { 12 } else { h }
+    "${shown}:${two(t.minute.to_i64())}"
+}
+
+fn weekday_index(d: std.time.Date) -> u64 {
+    match std.time.weekday(d) {
+        .Mon => 0, .Tue => 1, .Wed => 2, .Thu => 3, .Fri => 4, .Sat => 5, .Sun => 6,
+    }
+}
+
+fn date_text(d: std.time.Date) -> str {
+    "${DAYS[weekday_index(d)]} ${two(d.day.to_i64())} ${MONTHS[d.month.to_u64() - 1]}"
+}
+
+fn clock_of(s: State) -> str { if s.local is .Some(dt) { clock_text(dt.time) } else { "--:--" } }
+
+fn decoding(s: State) -> bool { !s.calm && s.now_ms - s.decode_ms < DECODE }
+
+/// `text` resolving from left to right out of random digits. `t` runs from 0 to 1.
+fn decode(text: str, t: f32, seed: i64) -> str {
+    if t >= 1.0 { return text.clone() }
+    let out = ""
+    let settled = (t * (text.len() + 1).to_f32()).to_u64()
+    for i in 0..text.len() {
+        let one = text[i..i + 1]
+        let k = i.to_i64()
+        out = if i < settled || one == ":" { "${out}${one}" } else { "${out}${(seed * 7 + k * 3 + seed / 3) % 10}" }
+    }
+    out
+}
+
+/// Age of the moon, from 0 (new) through 0.5 (full) to 1. Counts mean lunations from the new moon of
+/// 6 January 2000, so it can be off by some hours.
+fn moon_age(d: std.time.Date) -> f32 {
+    let m = (d.month.to_i64() + 9) % 12
+    let y = d.year.to_i64() - (if d.month.to_i64() < 3 { 1 } else { 0 })
+    // Days since 1 March of year 0, taken at noon.
+    let days = 365 * y + y / 4 - y / 100 + y / 400 + (m * 306 + 5) / 10 + d.day.to_i64() - 1
+    let turns = (days.to_f64() - 730430.1) / 29.530588853
+    (turns - std.f64.floor(turns)).to_f32()
+}
+
+fn moon_name(age: f32) -> str {
+    let names: [str; 8] = ["luna nueva", "luna creciente", "cuarto creciente", "gibosa creciente", "luna llena", "gibosa menguante", "cuarto menguante", "luna menguante"]
+    names[(age * 8.0 + 0.5).to_u64() % 8].clone()
+}
+
+/// How much of the moon is lit, in percent.
+fn moon_lit(age: f32) -> f32 { 50.0 * (1.0 - std.f32.cos(2.0 * PI * age)) }
+
+/// How bright the moon is at a point, 0 to 1, with its radius as 1. Lit from the right as it grows, as
+/// seen from the north.
+fn moon_light(x: f32, y: f32, age: f32) -> f32 {
+    let limb = std.f32.sqrt(std.f32.max(1.0 - x * x - y * y, 0.0))
+    let edge = std.f32.sqrt(std.f32.max(1.0 - y * y, 0.0)) * std.f32.cos(2.0 * PI * age)
+    let lit = if age < 0.5 { x > edge } else { x < 0.0 - edge }
+    if !lit { return 0.07 }
+    let light = 0.4 + 0.6 * limb
+    for (sx, sy, r) in SEAS {
+        let away = std.f32.sqrt((x - sx) * (x - sx) + (y - sy) * (y - sy))
+        if away < r { light -= 0.36 }
+    }
+    light
+}
+
+/// Dark patches on the moon: across, down and radius, with the moon's own radius as 1.
+const SEAS: [(f32, f32, f32); 5] = [(-0.35, -0.35, 0.34), (0.25, -0.45, 0.22), (0.42, 0.02, 0.26), (-0.45, 0.25, 0.2), (0.1, 0.55, 0.16)]

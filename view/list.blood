@@ -1,0 +1,72 @@
+/// The list of modules: drag a row to move it, click it to hide or show it.
+namespace testblood
+
+/// The dots that say a row can be dragged.
+fn paint_grip(held: bool, mut c: ui.canvas.Ctx) {
+    let st = ui.canvas.StrokeStyle { width: DOT, ink: if held { ink() } else { gray(96) } }
+    for row in 0..3 {
+        let y = 1.0 + row.to_f32() * 4.0
+        for x in [0.0f32, 4.0] { line(mut c, x, y, x + DOT, y, st) }
+    }
+}
+
+/// Inked in when the module shows, and only an outline when it does not.
+fn paint_switch(on: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
+    if on {
+        line(mut c, 0.0, 5.0, 10.0, 5.0, ui.canvas.StrokeStyle { width: 10.0, ink: color })
+        return
+    }
+    let st = ui.canvas.StrokeStyle { width: 1.0, ink: gray(122) }
+    line(mut c, 0.0, 0.5, 10.0, 0.5, st)
+    line(mut c, 0.0, 9.5, 10.0, 9.5, st)
+    line(mut c, 0.5, 1.0, 0.5, 9.0, st)
+    line(mut c, 9.5, 1.0, 9.5, 9.0, st)
+}
+
+fn list_view(mut v: ui.View<Msg>, s: State) {
+    let shown = s.board.list * open_part(s)
+    if shown < 0.01 { return }
+    let faint = faded(mut v, shown)
+    let mark = letters(mut v, accent(s), mono())
+    let bright = letters(mut v, ink(), mono())
+    v.row("how", room(ui.Rect.new(PAD, 40.0, 260.0, 18.0), faint, .Start)) { mut v =>
+        v.text("mark", "▸ ", mark)
+        v.text("text", "arrastra mueve · clic oculta", bright)
+    }
+    // The one being moved goes last, over the others.
+    for m in 0..MODULES { if s.board.held != .Some(m) { list_row(mut v, s, m, shown) } }
+    if s.board.held is .Some(m) { list_row(mut v, s, m, shown) }
+}
+
+fn list_row(mut v: ui.View<Msg>, s: State, m: u64, shown: f32) {
+    let held = s.board.held == .Some(m)
+    let on = s.board.shown[m]
+    let color = accent(s)
+    let row = v.style(ui.Style { bg: .Some(if held { gray(34) } else { ground() }), hover_bg: .Some(gray(if held { 34 } else { 22 })), opacity: shown })
+    let number = letters(mut v, gold(), mono())
+    let name = letters(mut v, if on { ink() } else { dim() }, strong(13.0))
+    let words = letters(mut v, dim(), mono())
+    let place = ((s.board.row[m] - ROWS_Y) / ROW_H + 1.5).to_i64()
+    let inside = ui.Box { w: .Fixed(WIDTH - 20.0), h: .Fixed(ROW_H), pad: ui.Insets.xy(10.0, 0.0), align: .Center, style: row }
+    v.row(KEYS[m], room(ui.Rect.new(10.0, s.board.row[m], WIDTH - 20.0, ROW_H), ui.StyleId.none(), .Start)) { mut v =>
+        v.row("row", inside) { mut v =>
+            v.canvas_static("grip", ui.Size { w: 16.0, h: 10.0 }) { mut c => paint_grip(held, mut c) }
+            v.text_box("number", two(place), .Fixed(26.0), .Hug, number)
+            v.text_box("name", TITLES[m], .Fixed(62.0), .Hug, name)
+            v.text_box("hint", HINTS[m], .Fixed(146.0), .Hug, words)
+            v.canvas_static("switch", ui.Size { w: 10.0, h: 10.0 }) { mut c => paint_switch(on, color, mut c) }
+        }
+        if s.board.editing {
+            // With the pointer a drag that goes nowhere is the click; this one is for the keyboard.
+            v.on_click(.ToggleModule { m })
+            v.describe_switch(on)
+            v.on_drag { ev =>
+                match ev.kind {
+                    .Start => .Some(.LiftRow { m })
+                    .Move => .Some(.MoveRow { by: ev.y - ev.start_y })
+                    _ => .Some(.DropRow)
+                }
+            }
+        }
+    }
+}

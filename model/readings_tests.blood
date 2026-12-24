@@ -1,0 +1,62 @@
+namespace testblood
+
+test "numbers are rounded for display" {
+    assert percent_text(7.6) == "8%"
+    assert gb_text(11.94, 31.9) == "11.9 / 32 GB"
+    assert percent_of(8.0, 32.0) == 25.0
+    assert percent_of(1.0, 0.0) == 0.0
+}
+
+test "history keeps the newest sample last and stays within 0 to 100" {
+    let h = History {}
+    push(mut h, 10.0)
+    push(mut h, 250.0)
+    push(mut h, -1.0)
+    assert h.values[SAMPLES - 3] == 10.0 && h.values[SAMPLES - 2] == 100.0 && h.values[SAMPLES - 1] == 0.0
+    assert h.len == 3
+    for _ in 0..SAMPLES { push(mut h, 5.0) }
+    assert h.values[0] == 5.0 && h.len == SAMPLES
+}
+
+test "Windows reports believable usage" {
+    provide { Native, Windows.Live } {
+        let a = Windows.usage()
+        assert a.ram_total_gb > 0.0 && a.ram_used_gb > 0.0 && a.ram_used_gb <= a.ram_total_gb
+        assert a.cpu >= 0.0 && a.cpu <= 100.0
+        assert a.gpu >= -1.0 && a.gpu <= 100.0
+    }
+}
+
+test "an unknown temperature is not shown as zero" {
+    assert temp_text(0.0) == "--°C" && temp_text(56.6) == "57°C"
+}
+
+test "a GPU that stays too hot raises the alarm, whatever its use" {
+    let v = Vitals {}
+    for _ in 0..4 { record(mut v, Sample { gpu: 10.0, gpu_temp: 88.0 }) }
+    assert !alarmed(v)
+    record(mut v, Sample { gpu: 10.0, gpu_temp: 88.0 })
+    assert hot(v, GPU) && !hot(v, CPU)
+    record(mut v, Sample { gpu: 10.0, gpu_temp: 70.0 })
+    assert !alarmed(v)
+}
+
+test "only a lasting high reading raises the alarm" {
+    let v = Vitals {}
+    for _ in 0..4 { push(mut v.cpu, 97.0) }
+    assert !alarmed(v)
+    push(mut v.cpu, 97.0)
+    assert hot(v, CPU) && alarmed(v) && !hot(v, RAM)
+    push(mut v.cpu, 20.0)
+    assert !alarmed(v)
+}
+
+test "a reading says its figure apart from the words" {
+    let n = gb_note(11.94, 31.9, "  45°C")
+    assert n.figure == "11.9" && n.after == " / 32 GB  45°C"
+    let h = History {}
+    assert peak(h) == 0.0
+    push(mut h, 60.0)
+    push(mut h, 20.0)
+    assert peak(h) == 60.0
+}

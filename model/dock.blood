@@ -1,0 +1,181 @@
+/// Where the widget is on the screen: dragged, thrown, and docked to an edge.
+namespace testblood
+
+/// First position on screen, in logical points. Later runs start where the widget was left.
+const START_X: f32 = 2236.0
+const START_Y: f32 = 24.0
+/// Dropping the widget this close to an edge docks it.
+const SNAP: f32 = 28.0
+/// Points per second from which letting go counts as a throw.
+const THROW: f32 = 500.0
+/// Seconds of flight a throw is worth.
+const REACH: f32 = 0.28
+/// A loose widget showing less than this, across or down, is brought back on screen.
+const GRIP: f32 = 60.0
+
+/// Where the widget was left.
+@derive(Copy, Eq, Show)
+pub struct Place {
+    x: f32 = START_X
+    y: f32 = START_Y
+    /// Above every window, or below them all.
+    on_top: bool = true
+    /// Docked edge: -1 left, 1 right, 0 neither.
+    dock_x: i32 = 0
+    /// Docked edge: -1 top, 1 bottom, 0 neither.
+    dock_y: i32 = 0
+}
+
+pub struct Dock {
+    place: Place = Place {}
+    /// Bottom of the screen: a widget docked there stands on it, however tall it is.
+    floor: f32 = 0.0
+    /// The edges it folds into. Kept while it opens after being pulled off them.
+    side_x: i32 = 0
+    side_y: i32 = 0
+    /// 0 is fully open, 1 is folded into the gauge. Width and height have a spring each, so one leads
+    /// and the other follows.
+    fold_x: ui.motion.Pose = still(0.0)
+    fold_y: ui.motion.Pose = still(0.0)
+    /// What is left of the glide to the edge after a drop.
+    slip_x: ui.motion.Pose = still(0.0)
+    slip_y: ui.motion.Pose = still(0.0)
+    dragging: bool = false
+    /// Where the last frame of a drag saw it, and how fast it goes, in points per second.
+    drag_x: f32 = 0.0
+    drag_y: f32 = 0.0
+    speed_x: f32 = 0.0
+    speed_y: f32 = 0.0
+    /// The edges it would dock to if dropped now, and how lit they are.
+    near_x: i32 = 0
+    near_y: i32 = 0
+    lit: ui.motion.Pose = still(0.0)
+}
+
+/// At rest at `place`, already folded if that is an edge.
+fn dock_at(place: Place) -> Dock {
+    let fold = still(level(docked(place)))
+    Dock { place, side_x: place.dock_x, side_y: place.dock_y, fold_x: fold, fold_y: fold }
+}
+
+fn docked(p: Place) -> bool { p.dock_x != 0 || p.dock_y != 0 }
+
+/// Whether there is a screen to compare with: before the window exists there is none.
+fn known(on: Screen) -> bool { on.right > on.left }
+
+/// Where the window is right now, in whole points. At the bottom it rises as the card grows.
+fn origin(d: Dock, tall: f32) -> (f32, f32) {
+    let y = if d.place.dock_y > 0 { d.floor - tall } else { d.place.y }
+    (std.f32.floor(d.place.x + d.slip_x.x + 0.5), std.f32.floor(y + d.slip_y.x + 0.5))
+}
+
+/// Flush against the edges it is docked to, and inside the screen along the others.
+fn flush(p: Place, on: Screen, tall: f32) -> Place {
+    if on.right - on.left < WIDTH || on.bottom - on.top < tall { return p }
+    let x = if p.dock_x < 0 { on.left } else if p.dock_x > 0 { on.right - WIDTH } else { std.f32.clamp(p.x, on.left, on.right - WIDTH) }
+    let y = if p.dock_y < 0 { on.top } else if p.dock_y > 0 { on.bottom - tall } else { std.f32.clamp(p.y, on.top, on.bottom - tall) }
+    Place { x, y, ..p }
+}
+
+/// Brings a loose widget back when its monitor is gone. Hanging partly over an edge is left alone.
+fn rescue(p: Place, on: Screen, tall: f32) -> Place {
+    if !known(on) { return p }
+    let across = std.f32.min(p.x + WIDTH, on.right) - std.f32.max(p.x, on.left)
+    let down = std.f32.min(p.y + tall, on.bottom) - std.f32.max(p.y, on.top)
+    if across >= GRIP && down >= GRIP { p } else { flush(p, on, tall) }
+}
+
+/// Docks to every free edge the widget was dropped on.
+fn dock(p: Place, on: Screen, tall: f32) -> Place {
+    if !known(on) { return p }
+    let dock_x: i32 = if on.free_left != 0 && p.x < on.left + SNAP { -1 }
+        else if on.free_right != 0 && p.x + WIDTH > on.right - SNAP { 1 } else { 0 }
+    let dock_y: i32 = if on.free_top != 0 && p.y < on.top + SNAP { -1 }
+        else if on.free_bottom != 0 && p.y + tall > on.bottom - SNAP { 1 } else { 0 }
+    let there = Place { dock_x, dock_y, ..p }
+    if docked(there) { flush(there, on, tall) } else { there }
+}
+
+/// Keeps it on the screen after the resolution, the taskbar or the monitors change.
+fn keep_on_screen(mut d: Dock, on: Screen, tall: f32) {
+    if known(on) { d.floor = on.bottom }
+    d.place = if docked(d.place) { flush(d.place, on, tall) } else { rescue(d.place, on, tall) }
+}
+
+/// Moves with the pointer. Pulled off an edge, it carries on from where it is. Returns whether the drag
+/// starts here.
+fn pull(mut d: Dock, tall: f32, dx: f32, dy: f32) -> bool {
+    let (x, y) = origin(d, tall)
+    d.place = Place { x: x + dx, y: y + dy, on_top: d.place.on_top }
+    d.slip_x = still(0.0)
+    d.slip_y = still(0.0)
+    if d.dragging { return false }
+    d.dragging = true
+    d.drag_x = d.place.x
+    d.drag_y = d.place.y
+    d.speed_x = 0.0
+    d.speed_y = 0.0
+    true
+}
+
+/// Follows a drag: its speed, and the edges it is about to dock to.
+fn follow(mut d: Dock, on: Screen, tall: f32, dt: f32) {
+    if dt > 0.0 {
+        let k = 1.0 - std.f32.exp(-dt / 0.04)
+        d.speed_x = mix(d.speed_x, (d.place.x - d.drag_x) / dt, k)
+        d.speed_y = mix(d.speed_y, (d.place.y - d.drag_y) / dt, k)
+    }
+    d.drag_x = d.place.x
+    d.drag_y = d.place.y
+    let there = dock(d.place, on, tall)
+    // Going away, the light keeps the edge it had.
+    if docked(there) || d.lit.x < 0.02 {
+        d.near_x = there.dock_x
+        d.near_y = there.dock_y
+    }
+    if !docked(there) { d.lit = spring(d.lit, 0.0, 0.2, 0.0, dt * 2.0, 0.005) }
+}
+
+/// Lands where it was dropped or, if thrown, where the throw takes it, and docks to the edges there.
+fn land(mut d: Dock, on: Screen, tall: f32) {
+    let from = d.place
+    if known(on) { d.floor = on.bottom }
+    let thrown = d.speed_x * d.speed_x + d.speed_y * d.speed_y > THROW * THROW
+    let aim = if thrown {
+        flush(Place { x: std.f32.floor(from.x + d.speed_x * REACH), y: std.f32.floor(from.y + d.speed_y * REACH), ..from }, on, tall)
+    } else { from }
+    d.place = dock(aim, on, tall)
+    if docked(d.place) {
+        d.side_x = d.place.dock_x
+        d.side_y = d.place.dock_y
+    }
+    d.slip_x = ui.motion.Pose { x: from.x - d.place.x, v: if thrown { d.speed_x } else { 0.0 } }
+    d.slip_y = ui.motion.Pose { x: from.y - d.place.y, v: if thrown { d.speed_y } else { 0.0 } }
+    d.near_x = d.place.dock_x
+    d.near_y = d.place.dock_y
+    d.lit = still(level(docked(d.place)))
+    d.dragging = false
+}
+
+fn lit_target(d: Dock) -> f32 { level(d.dragging && (d.near_x != 0 || d.near_y != 0)) }
+
+/// Moves on by `dt` seconds, folding towards `goal`. One side leads and the other follows. Folding lands
+/// with a little give; opening does not, since the card already fills the window.
+fn glide_dock(mut d: Dock, goal: f32, dt: f32, calm: bool) {
+    let folding = goal > 0.0
+    let bounce: f32 = if folding { 0.2 } else { 0.0 }
+    // Along the top or bottom the parts first line up side by side, then the height closes on them.
+    let x_first = folding == (d.side_x == 0)
+    d.fold_x = spring(d.fold_x, goal, if x_first { 0.35 } else { 0.46 }, bounce, dt, 0.001)
+    d.fold_y = spring(d.fold_y, goal, if x_first { 0.46 } else { 0.35 }, bounce, dt, 0.001)
+    // The give goes past the edge, never away from it.
+    d.slip_x = spring(d.slip_x, 0.0, 0.42, if d.place.dock_x != 0 { 0.15 } else { 0.0 }, dt, 0.3)
+    d.slip_y = spring(d.slip_y, 0.0, 0.42, if d.place.dock_y != 0 { 0.15 } else { 0.0 }, dt, 0.3)
+    d.lit = spring(d.lit, lit_target(d), if d.dragging { 0.25 } else { 0.7 }, 0.0, dt, 0.005)
+    if calm {
+        d.fold_x = still(goal)
+        d.fold_y = still(goal)
+        d.slip_x = still(0.0)
+        d.slip_y = still(0.0)
+    }
+}

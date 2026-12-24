@@ -1,0 +1,45 @@
+namespace testblood
+
+fn desk() -> Screen {
+    Screen { left: 0.0, top: 0.0, right: 2560.0, bottom: 1392.0, free_left: 1, free_top: 1, free_right: 1, free_bottom: 0 }
+}
+
+test "dropping near a corner docks to both edges and leaves the gauge in view" {
+    let p = dock(Place { x: 2250.0, y: 15.0 }, desk(), 354.0)
+    assert p == Place { x: 2260.0, y: 0.0, dock_x: 1, dock_y: -1 }
+    let s = folded(p)
+    assert origin(s.dock, s.board.tall) == (2260.0, 0.0)
+    assert card(s) == ui.Rect.new(WIDTH - CORNER_W, 0.0, CORNER_W, 96.0)
+}
+
+test "the taskbar edge and the middle of the screen do not dock" {
+    assert !docked(dock(Place { x: 900.0, y: 1392.0 - 354.0 }, desk(), 354.0))
+    assert !docked(dock(Place { x: 900.0, y: 500.0 }, desk(), 354.0))
+}
+
+test "a loose widget left off screen comes back, one hanging over an edge stays" {
+    let small = Screen { left: 0.0, top: 0.0, right: 1920.0, bottom: 1040.0 }
+    assert rescue(Place {}, small, 354.0) == Place { x: 1620.0, y: START_Y }
+    assert rescue(Place { x: -1200.0, y: 48.0 }, small, 354.0) == Place { x: 0.0, y: 48.0 }
+    let hanging = Place { x: 1800.0, y: 900.0 }
+    assert rescue(hanging, small, 354.0) == hanging
+    // Before the window exists there is no screen to compare with.
+    assert rescue(Place {}, Screen {}, 354.0) == Place {}
+}
+
+test "a throw reaches the edge, a slow drop stays put" {
+    let s = Dock { place: Place { x: 1950.0, y: 500.0 }, speed_x: 3000.0 }
+    land(mut s, desk(), 354.0)
+    assert s.place == Place { x: 2260.0, y: 500.0, dock_x: 1 } && s.side_x == 1
+    // Carries on from where the hand let go, at the speed it had.
+    assert origin(s, 354.0) == (1950.0, 500.0) && s.slip_x.v == 3000.0
+    let slow = Dock { place: Place { x: 1950.0, y: 500.0 }, speed_x: 200.0 }
+    land(mut slow, desk(), 354.0)
+    assert slow.place == Place { x: 1950.0, y: 500.0 } && at_rest(slow.slip_x, 0.0) && at_rest(slow.slip_y, 0.0)
+}
+
+test "docked at the bottom it grows upwards" {
+    let s = Dock { place: Place { x: 0.0, y: 646.0, dock_y: 1 }, floor: 1000.0 }
+    assert origin(s, 354.0) == (0.0, 646.0)
+    assert origin(s, 434.0) == (0.0, 566.0)
+}

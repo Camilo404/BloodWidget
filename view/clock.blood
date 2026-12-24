@@ -1,0 +1,112 @@
+/// The clock, which shrinks into the gauge, and the moon beside it.
+namespace testblood
+
+/// The moon and the path of the seconds around it.
+const MOON_BOX: f32 = 52.0
+const MOON_R: f32 = 17.0
+const ORBIT_R: f32 = 23.0
+
+/// The moon as rows of dithered dots, neighbours joined into one stroke, with dust around it.
+fn paint_moon(age: f32, mut c: ui.canvas.Ctx) {
+    let st = ui.canvas.StrokeStyle { width: DOT, ink: gray(214) }
+    let mid = MOON_BOX * 0.5
+    let side = (MOON_BOX / DOT).to_u64()
+    for row in 0..side {
+        let y = (row.to_f32() + 0.5) * DOT
+        let from: Option<f32> = .None
+        for col in 0..(side + 1) {
+            let x = (col.to_f32() + 0.5) * DOT
+            let (ux, uy) = ((x - mid) / MOON_R, (y - mid) / MOON_R)
+            let on = ux * ux + uy * uy <= 1.0 && moon_light(ux, uy, age) * 16.0 > BAYER[row % 4 * 4 + col % 4].to_f32() + 0.5
+            if on && from is .None { from = .Some(x - 0.5 * DOT) }
+            if !on && from is .Some(a) {
+                line(mut c, a, y, x - 0.5 * DOT, y, st)
+                from = .None
+            }
+        }
+    }
+    let dust = ui.canvas.StrokeStyle { width: 1.0, ink: gray(96) }
+    let specks: [(f32, f32); 6] = [(3.0, 8.5), (9.0, 1.5), (46.0, 3.5), (50.0, 41.5), (5.0, 45.5), (40.0, 50.5)]
+    for (x, y) in specks { line(mut c, x, y, x + 1.0, y, dust) }
+}
+
+/// The path of the seconds: twelve marks, and a dot trailing the last few seconds.
+fn paint_orbit(second: f32, color: ui.Color, mut c: ui.canvas.Ctx) {
+    let mid = ui.canvas.Pt.new(MOON_BOX * 0.5, MOON_BOX * 0.5)
+    let mark = ui.canvas.StrokeStyle { width: 1.0, ink: gray(84) }
+    for i in 0..12 {
+        let a = i.to_f32() * PI / 6.0
+        let (x, y) = (std.f32.cos(a), std.f32.sin(a))
+        line(mut c, mid.x + x * (ORBIT_R - 1.0), mid.y + y * (ORBIT_R - 1.0), mid.x + x * (ORBIT_R + 1.0), mid.y + y * (ORBIT_R + 1.0), mark)
+    }
+    let a = second / 60.0 * 2.0 * PI - 0.5 * PI
+    for i in 0..5 {
+        let back = a - i.to_f32() * 0.1
+        c.arc(mid, ORBIT_R, back - 0.1, back, ui.canvas.StrokeStyle { width: 1.5, ink: color.with_alpha(0.8 - i.to_f32() * 0.16) })
+    }
+    let (x, y) = (mid.x + std.f32.cos(a) * ORBIT_R, mid.y + std.f32.sin(a) * ORBIT_R)
+    line(mut c, x - 0.01, y, x + 0.01, y, ui.canvas.StrokeStyle { width: 5.0, ink: color, caps: ui.CAP_ROUND })
+}
+
+fn moon_spot(s: State) -> ui.Rect {
+    let at = card(s)
+    ui.Rect.new(at.x + at.w - PAD - MOON_BOX * 0.5 - ORBIT_R - 1.0, at.y + s.board.y[CLOCK], MOON_BOX, MOON_BOX)
+}
+
+fn on_moon(s: State) -> bool {
+    if s.attention.hand is .Some((x, y)) { present(s, CLOCK) && s.board.list == 0.0 && moon_spot(s).contains(x, y) } else { false }
+}
+
+fn clock_view(mut v: ui.View<Msg>, s: State) {
+    let q = shut(s)
+    let g = gauge(s)
+    let side = layout(s.dock) == .Side
+    let top = s.board.y[CLOCK]
+    let here = s.board.seen[CLOCK] * (1.0 - s.board.list)
+    // In the gauge the clock may stay although its module is hidden.
+    let shown = if gauge_clock(s.board) { std.f32.max(here, gauge_part(s)) } else { here }
+    if shown > 0.01 {
+        let small: f32 = if side { 18.0 } else { 26.0 }
+        let time = if s.calm { clock_of(s) } else { decode(clock_of(s), ((s.now_ms - s.decode_ms) / DECODE).to_f32(), (s.now_ms / 45.0).to_i64()) }
+        let to = if side { ui.Rect.new(g.x + (SIDE_W - v.measure_text(time, ui.Font.sized(small, FACE_DISPLAY))) * 0.5, g.y + 12.0, 50.0, 24.0) }
+            else if s.dock.side_x != 0 { ui.Rect.new(g.x + 12.0, g.y + 8.0, 70.0, 28.0) }
+            else { ui.Rect.new(g.x + 14.0, g.y + 8.0, 70.0, 28.0) }
+        // Half-point steps: every size in between has to be drawn once.
+        let points = std.f32.floor(mix(48.0, small, q) * 2.0 + 0.5) * 0.5
+        let face = v.style(ui.Style { color: .Some(accent(s)), font: ui.Font.sized(points, FACE_DISPLAY), opacity: shown })
+        v.row("clock", room(between(s, ui.Rect.new(PAD, top, 130.0, 52.0), to), ui.StyleId.none(), .Start)) { mut v => v.text("time", time, face) }
+    }
+    if s.local is .Some(dt) {
+        let open = open_part(s) * here
+        if open > 0.01 { beside_clock(mut v, s, dt, faded(mut v, open)) }
+        let folded = gauge_part(s)
+        if folded > 0.01 && layout(s.dock) == .Corner && gauge_clock(s.board) {
+            let faint = faded(mut v, folded)
+            let calm = letters(mut v, dim(), ui.Font.sized(11.0, ui.FACE_TABULAR_MONO))
+            v.row("day", room(ui.Rect.new(g.x + 92.0, g.y + 8.0, 60.0, 28.0), faint, .End)) { mut v =>
+                v.text("text", "${DAYS[weekday_index(dt.date)]} ${two(dt.date.day.to_i64())}", calm)
+            }
+        }
+    }
+}
+
+/// AM or PM, the moon, and the seconds going around it.
+fn beside_clock(mut v: ui.View<Msg>, s: State, dt: std.time.DateTime, faint: ui.StyleId) {
+    let at = card(s)
+    let top = at.y + s.board.y[CLOCK]
+    let color = accent(s)
+    let age = moon_age(dt.date)
+    // Glides while awake; at rest it steps once a second.
+    let second = dt.time.second.to_f32() - 1.0 + slide_of(s)
+    let size = ui.Size { w: MOON_BOX, h: MOON_BOX }
+    v.row("moon", room(moon_spot(s), faint, .Start)) { mut v => v.canvas_static("ink", size) { mut c => paint_moon(age, mut c) } }
+    v.row("orbit", room(moon_spot(s), faint, .Start)) { mut v => v.canvas("ink", size) { mut c, _ => paint_orbit(second, color, mut c) } }
+    let print = ui.Size { w: 104.0, h: 38.0 }
+    v.row("worn", room(ui.Rect.new(at.x + PAD, top + 7.0, print.w, print.h), faint, .Start)) { mut v =>
+        v.canvas_static("ink", print) { mut c => paint_worn(print, 1.0, mut c) }
+    }
+    let after = v.measure_text(clock_of(s), ui.Font.sized(48.0, FACE_DISPLAY)) + 8.0
+    v.row("half", room(ui.Rect.new(at.x + PAD + after, top + 27.0, 30.0, 18.0), faint, .Start)) { mut v =>
+        stamp(mut v, "half", if dt.time.hour.to_i64() < 12 { "AM" } else { "PM" }, color)
+    }
+}

@@ -1,0 +1,67 @@
+/// A small desktop widget: clock and moon, what is playing, and graphs of CPU, RAM and GPU use. Left at a
+/// screen edge or corner it folds into a small live gauge; the pointer opens it again.
+///
+/// The look follows blood-lang.org: near-black ground, one accent, stamped labels, dithered drawings, inked
+/// bars on hatched tracks. Gold is only for figures. The accent is red, or comes from the cover of what
+/// plays; an alarm is always red.
+///
+/// `state` is what it knows and `update` how that changes. `model/` holds the rules of each part, `view/`
+/// draws them, and `native/` asks Windows.
+namespace testblood
+
+fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    let (x, y) = origin(s.dock, s.board.tall)
+    sh.window_with(ui.app.MAIN, "Widget", ui.app.WindowSpec {
+        kind: .FloatingPanel {
+            size: ui.app.Size.new(WIDTH, WINDOW_H)
+            origin: .Some(ui.app.Point.new(x, y))
+            close: .Close
+            visible: !s.hidden
+        }
+    })
+    sh.every("tick", std.time.seconds(1), .Tick)
+    // Asleep and in silence there are no frames at all.
+    if moving(s) {
+        sh.every("frame", std.time.millis(if sliding(s) || s.dock.dragging { 4 } else { 8 }), .Frame)
+    } else if listening(s) || ringing(s) {
+        sh.every("frame", std.time.millis(33), .Frame)
+    }
+}
+
+/// Hands the cover to the renderer. Returns whether it took it.
+fn send_cover(mut r: ui.app.Runner<ui.app.Main, Msg>, track: Track) -> bool needs { Windows, ui.WindowHost } {
+    let .Some(slot) = ui.ExternalSlot.new(COVER_SLOT) else { return false }
+    // Room for the largest one, 228 by 128 pixels: `Cover` in `cover.h`.
+    let pixels = [0u8; 116736]
+    if !Windows.cover(mut pixels) { return false }
+    let (w, h) = (track.cover_w.to_u64(), track.cover_h.to_u64())
+    let done = false
+    let _ = r.with_window(ui.app.MAIN) { mut sh => done = sh.upload_external(slot, pixels[0..w * h * 4], w, h, .Rgba8) }
+    r.invalidate(ui.app.MAIN)
+    done
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Native, Windows.Live, ui.WindowHost } {
+        if !Windows.first_instance() { return 0 }
+        let s = fresh(load_place() ?? Place {}, load_board())
+        let boot = ui.Cmds.new<Msg>()
+        update(mut s, .Tick, mut boot)
+        let r = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer r.close()
+        r.font(FACE_DISPLAY, "Impact")
+        r.font(FACE_STRONG, "Cascadia Mono", 2)
+        let sent: u32 = 0
+        while r.next(
+            mut s,
+            shell,
+            { _w, s, mut v => draw(s, mut v) },
+            { mut s, move msg, mut cmds => update(mut s, move msg, mut cmds) },
+        ) {
+            if r.has_open_error(ui.app.MAIN) { return 2 }
+            let track = s.player.track
+            if track.cover != sent && track.cover_w > 0 && send_cover(mut r, track) { sent = track.cover }
+        }
+        0
+    }
+}

@@ -1,0 +1,59 @@
+/// The card: its face, the modules, and the light at the edge it is about to dock to.
+namespace testblood
+
+/// The edge it is about to dock to lights up from its middle, and fades once it has landed.
+fn paint_edge(s: State, mut c: ui.canvas.Ctx) {
+    let at = card(s)
+    let st = ui.canvas.StrokeStyle { width: 3.0, ink: glow(s.dock.lit.x) }
+    let reach = 0.5 * ui.clamp01(s.dock.lit.x * 1.4)
+    if s.dock.near_x != 0 {
+        let x = if s.dock.near_x > 0 { at.x + at.w - 1.5 } else { at.x + 1.5 }
+        let mid = at.y + at.h * 0.5
+        line(mut c, x, mid - at.h * reach, x, mid + at.h * reach, st)
+    }
+    if s.dock.near_y != 0 {
+        let y = if s.dock.near_y > 0 { at.y + at.h - 1.5 } else { at.y + 1.5 }
+        let mid = at.x + at.w * 0.5
+        line(mut c, mid - at.w * reach, y, mid + at.w * reach, y, st)
+    }
+}
+
+/// With every module hidden, the way back.
+fn empty_view(mut v: ui.View<Msg>, s: State) {
+    let seen = open_part(s) * (1.0 - s.board.list)
+    for m in 0..MODULES { if present(s, m) || s.board.seen[m] > 0.0 { return } }
+    let words = v.style(ui.Style { color: .Some(dim()), font: mono(), opacity: seen })
+    let mark = v.style(ui.Style { color: .Some(accent(s)), font: mono(), opacity: seen })
+    let bright = v.style(ui.Style { color: .Some(ink()), font: mono(), opacity: seen })
+    v.row("empty", room(ui.Rect.new(PAD, TOP + 16.0, 260.0, 18.0), ui.StyleId.none(), .Start)) { mut v =>
+        v.text("text", "nada a la vista. ", words)
+        v.text("mark", "▸ ", mark)
+        v.text("do", "abre la lista", bright)
+    }
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let at = card(s)
+    let face = v.style(ui.Style { bg: .Some(ground()), border_w: 1.0, border: .Some(if alarmed(s.vitals) { red() } else { gray(42) }) })
+    v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.on_drag { ev =>
+            // Coordinates are relative to the window, which follows the pointer.
+            match ev.kind {
+                .Move => .Some(.DragBy { dx: ev.dx, dy: ev.dy })
+                .End => .Some(.Dropped)
+                _ => .None
+            }
+        }
+        v.row("card", room(at, ui.StyleId.none(), .Start)) { mut v => v.rect("face", ui.Box { w: .Fixed(at.w), h: .Fixed(at.h), style: face }) }
+        v.stack("clock", ui.Box { w: .Fill, h: .Fill }) { mut v => clock_view(mut v, s) }
+        v.stack("player", ui.Box { w: .Fill, h: .Fill }) { mut v => player_view(mut v, s) }
+        for m in CPU..MODULES { v.stack(KEYS[m], ui.Box { w: .Fill, h: .Fill }) { mut v => meter(mut v, s, m) } }
+        v.stack("empty", ui.Box { w: .Fill, h: .Fill }) { mut v => empty_view(mut v, s) }
+        v.stack("list", ui.Box { w: .Fill, h: .Fill }) { mut v => list_view(mut v, s) }
+        v.stack("bar", ui.Box { w: .Fill, h: .Fill }) { mut v => bar_view(mut v, s) }
+        if s.dock.lit.x > 0.0 { v.canvas("edge", ui.Size { w: WIDTH, h: WINDOW_H }) { mut c, _ => paint_edge(s, mut c) } }
+    }
+    v.on_input { move e =>
+        if e.kind is .Move && !s.attention.awake && !s.attention.touched && at.contains(e.x, e.y) { .Send(.Wake) } else { .Pass }
+    }
+}

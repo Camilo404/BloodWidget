@@ -1,0 +1,60 @@
+/// Whether somebody is looking: the pointer arrives, stays, points at something, and leaves.
+namespace testblood
+
+/// Milliseconds without the pointer before going back to sleep.
+const LINGER: f64 = 450.0
+/// Milliseconds the pointer must stay on a tucked widget to open it, so passing by does nothing.
+const DWELL: f64 = 90.0
+
+pub struct Attention {
+    /// The pointer is here, or was a moment ago.
+    awake: bool = false
+    /// The pointer touched the tucked widget and has not stayed long enough yet.
+    touched: bool = false
+    touch_ms: f64 = 0.0
+    seen_ms: f64 = 0.0
+    woke_ms: f64 = -10000.0
+    /// Follows `awake` smoothly: how present the moving details are.
+    life: f32 = 0.0
+    /// Where the pointer is on the open card.
+    hand: Option<(f32, f32)> = .None
+}
+
+/// The pointer arrived. A tucked widget waits to see whether it stays.
+fn notice(mut a: Attention, now: f64, tucked: bool) {
+    a.seen_ms = now
+    a.woke_ms = now
+    if tucked {
+        a.touched = true
+        a.touch_ms = now
+    } else { a.awake = true }
+}
+
+/// Follows the pointer: `here` is whether it is on the card.
+fn attend(mut a: Attention, now: f64, at: Pointer, here: bool) {
+    if here || at.down != 0 { a.seen_ms = now }
+    if a.touched {
+        if !here {
+            a.touched = false
+        } else if now - a.touch_ms >= DWELL {
+            a.touched = false
+            a.awake = true
+            a.woke_ms = now
+        }
+    }
+    if unseen(a, now) { a.awake = false }
+}
+
+/// The pointer has been away for a while.
+fn unseen(a: Attention, now: f64) -> bool { now - a.seen_ms > LINGER }
+
+fn ignore(mut a: Attention) {
+    a.awake = false
+    a.touched = false
+}
+
+fn glide_life(mut a: Attention, dt: f32, calm: bool) {
+    let goal = level(a.awake)
+    a.life = if calm { goal } else { goal + (a.life - goal) * std.f32.exp(-9.0 * dt) }
+    if (a.life - goal).abs() < 0.01 { a.life = goal }
+}

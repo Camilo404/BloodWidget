@@ -1,0 +1,106 @@
+/// What each event does: asks Windows, and applies the rules of each part.
+namespace testblood
+
+fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, Windows } {
+    match move msg {
+        .Tick => on_tick(mut s)
+        .Frame => on_frame(mut s)
+        .Close => cmds.quit()
+        .Wake => {
+            s.now_ms = Windows.now_ms()
+            notice(mut s.attention, s.now_ms, docked(s.dock.place) && shut(s) > 0.5)
+            fit_shape(mut s, false)
+        }
+        .DragBy { dx, dy } => {
+            if pull(mut s.dock, s.board.tall, dx, dy) { s.now_ms = Windows.now_ms() }
+            fit_shape(mut s, false)
+        }
+        .Dropped => {
+            land(mut s.dock, Windows.screen(), s.board.tall)
+            let _ = save_place(s.dock.place)
+        }
+        .ToggleOnTop => {
+            s.dock.place.on_top = !s.dock.place.on_top
+            Windows.set_on_top(s.dock.place.on_top)
+            let _ = save_place(s.dock.place)
+        }
+        .PlayPause => {
+            s.now_ms = Windows.now_ms()
+            play_pause(mut s, s.now_ms)
+        }
+        .Skip { by } => skip(mut s, by, Windows.now_ms())
+        .Arrange => {
+            s.board.editing = !s.board.editing
+            s.board.held = .None
+        }
+        .ToggleModule { m } => {
+            s.board.shown[m] = !s.board.shown[m]
+            let _ = save_board(s.board)
+        }
+        .LiftRow { m } => lift_row(mut s.board, m)
+        .MoveRow { by } => move_row(mut s.board, by)
+        .DropRow => {
+            drop_row(mut s.board)
+            let _ = save_board(s.board)
+        }
+    }
+}
+
+/// Once a second: new readings, and whatever may have changed around the widget.
+fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
+    s.now_ms = Windows.now_ms()
+    s.tick_ms = s.now_ms
+    tell_time(mut s)
+    record(mut s.vitals, Windows.usage())
+    s.calm = Windows.calm()
+    hear(mut s, s.now_ms)
+    s.hidden = s.dock.place.on_top && Windows.covered()
+    if s.hidden { ignore(mut s.attention) }
+    if Windows.pointer().down == 0 && !s.dock.dragging && !sliding(s) { keep_on_screen(mut s.dock, Windows.screen(), s.board.tall) }
+    Windows.set_on_top(s.dock.place.on_top)
+    fit_shape(mut s, true)
+}
+
+/// One animation step.
+fn on_frame(mut s: State) needs { Windows } {
+    let now = Windows.now_ms()
+    let dt = ((now - s.now_ms) / 1000.0).to_f32()
+    s.now_ms = now
+    let at = Windows.pointer()
+    let here = at.inside != 0 && card(s).contains(at.x, at.y)
+    attend(mut s.attention, now, at, here)
+    // Docked, it folds once the pointer leaves. Loose, the list stays until it is closed.
+    if docked(s.dock.place) && unseen(s.attention, now) { s.board.editing = false }
+    s.attention.hand = if s.attention.awake && here && at.down == 0 && shut(s) < 0.05 { .Some((at.x, at.y)) } else { .None }
+    if s.dock.dragging && at.down != 0 { follow(mut s.dock, Windows.screen(), s.board.tall, dt) }
+    animate(mut s, dt)
+    hear(mut s, now)
+    let step = if s.calm { 1000.0 } else { std.f32.clamp(dt, 0.0, LONGEST_STEP) }
+    hear_sound(mut s, step)
+    glide_board(mut s, step)
+    glide_player(mut s, step)
+    fit_shape(mut s, false)
+}
+
+/// Folds or opens, and wakes up or falls asleep, by `dt` seconds.
+fn animate(mut s: State, dt: f32) {
+    let step = std.f32.clamp(dt, 0.0, LONGEST_STEP)
+    glide_dock(mut s.dock, fold_target(s), step, s.calm)
+    glide_life(mut s.attention, step, s.calm)
+}
+
+/// The clock resolves again from random digits when the minute changes.
+fn tell_time(mut s: State) needs { std.sys.Clock } {
+    let was = clock_of(s)
+    s.local = try { .Some(std.time.local(std.sys.Clock.wall())?) } catch { std.sys.IoError { .. } => .None }
+    if clock_of(s) != was { s.decode_ms = s.now_ms }
+}
+
+/// What is clear must not get in the way of what is behind it. While it changes shape, though, the whole
+/// window takes the pointer.
+fn fit_shape(mut s: State, again: bool) needs { Windows } {
+    let still = !sliding(s) && !board_moving(s) && !s.dock.dragging
+    let want = if still { card(s) } else { ui.Rect.zero() }
+    if want == s.shape && !again { return }
+    if Windows.shape(want) { s.shape = want }
+}
