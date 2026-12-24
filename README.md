@@ -2,7 +2,7 @@
 
 A small desktop widget for Windows, written in [Blood](https://github.com/anomalyco/blood) with a thin layer of C.
 
-It shows the clock and the moon, what is playing, and live graphs of CPU, RAM and GPU use. Leave it at a screen edge or corner and it folds into a small gauge; point at it and it opens again.
+It shows the clock and the moon, what is playing, and live graphs of CPU, RAM, GPU and network use. Leave it at a screen edge or corner and it folds into a small gauge; point at it and it opens again.
 
 ![The open widget, and the gauges it folds into along the top or bottom edge, in a corner, and at a side](docs/preview.png)
 
@@ -10,7 +10,7 @@ It shows the clock and the moon, what is playing, and live graphs of CPU, RAM an
 
 - **Clock and moon:** 12-hour clock, date, and the current phase of the moon.
 - **Music:** cover, title, progress and sound bars for whatever is playing through the Windows media controls. Click the cover to play or pause, and scroll over it to change song. The accent color comes from the cover.
-- **Meters:** the last minute of CPU, RAM and GPU use. Point at a graph to read a past value. A meter turns red when its use stays at 90% or more, or when the GPU stays at 85 °C or more, for five seconds.
+- **Meters:** the last minute of CPU, RAM and GPU use, and of the download speed, with the upload speed beside it. The network graph adjusts its scale to the busiest second it shows. Point at a graph to read a past value. A meter turns red when its use stays at 90% or more, or when the GPU stays at 85 °C or more, for five seconds.
 - **Docking:** drag or throw it to an edge or corner, and it folds into a gauge there.
 - **Modules:** reorder or hide each part from the list in the top bar.
 - **Out of the way:** keep it above other windows or on the desktop. While on top, it hides when a full-screen app covers its monitor. It also follows the Windows setting for turning animations off.

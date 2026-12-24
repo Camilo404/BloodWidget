@@ -119,13 +119,13 @@ test "in the list a click hides and a drag moves" {
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     w.input_with(mut s, .Down { x: 100.0, y: 150.0 }, draw, on_list_only)
     w.input_with(mut s, .Up { x: 100.0, y: 150.0 }, draw, on_list_only)
-    assert !s.board.shown[CPU] && s.board.held is .None && s.board.order == [0, 1, 2, 3, 4]
+    assert !s.board.shown[CPU] && s.board.held is .None && s.board.order == [0, 1, 2, 3, 4, 5]
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     w.input_with(mut s, .Down { x: 100.0, y: 218.0 }, draw, on_list_only)
     w.input_with(mut s, .Move { x: 100.0, y: 190.0 }, draw, on_list_only)
     w.input_with(mut s, .Move { x: 100.0, y: 82.0 }, draw, on_list_only)
     w.input_with(mut s, .Up { x: 100.0, y: 82.0 }, draw, on_list_only)
-    assert s.board.order == [4, 0, 1, 2, 3] && s.board.shown[GPU] && s.board.held is .None && s.dock.place.x == START_X
+    assert s.board.order == [4, 0, 1, 2, 3, 5] && s.board.shown[GPU] && s.board.held is .None && s.dock.place.x == START_X
 }
 
 test "the lens reads the right second" {

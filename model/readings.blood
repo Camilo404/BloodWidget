@@ -3,15 +3,18 @@ namespace testblood
 const SAMPLES: u64 = 61
 const NO_DATA: f32 = -1.0
 const HIGH: f32 = 90.0
+const SLOWEST_SCALE: f32 = 1000000.0
 const HOT_SECONDS: u64 = 5
 const HOT_TEMP: f32 = 85.0
 
-pub struct History { values: [f32; 61] = [0.0; 61], len: u64 = 0 }
+pub struct History { values: [f32; 61] = [0.0; 61], len: u64 = 0, full: f32 = 100.0 }
 
-fn push(mut h: History, value: f32) {
+fn push(mut h: History, value: f32) { keep(mut h, std.f32.min(value, 100.0)) }
+
+fn keep(mut h: History, value: f32) {
     for i in 1..SAMPLES { h.values[i - 1] = h.values[i] }
     if h.len < SAMPLES { h.len += 1 }
-    h.values[SAMPLES - 1] = if value < 0.0 { NO_DATA } else { std.f32.min(value, 100.0) }
+    h.values[SAMPLES - 1] = if value < 0.0 { NO_DATA } else { value }
 }
 
 fn peak(h: History) -> f32 {
@@ -20,6 +23,14 @@ fn peak(h: History) -> f32 {
     top
 }
 
+fn full_scale(top: f32) -> f32 {
+    let full = SLOWEST_SCALE
+    while full < top { full *= 2.0 }
+    full
+}
+
+fn filled(h: History, value: f32) -> f32 { if value < 0.0 { value } else { 100.0 * value / h.full } }
+
 fn percent_of(used: f32, total: f32) -> f32 { if total > 0.0 { 100.0 * used / total } else { 0.0 } }
 
 pub struct Vitals {
@@ -27,6 +38,7 @@ pub struct Vitals {
     cpu: History = History {}
     ram: History = History {}
     gpu: History = History {}
+    net: History = History { full: SLOWEST_SCALE }
     gpu_hot_for: u64 = 0
 }
 
@@ -35,6 +47,8 @@ fn record(mut v: Vitals, now: Sample) {
     push(mut v.cpu, reading(v, CPU))
     push(mut v.ram, reading(v, RAM))
     push(mut v.gpu, reading(v, GPU))
+    keep(mut v.net, reading(v, NET))
+    v.net.full = full_scale(peak(v.net))
     v.gpu_hot_for = if now.gpu_temp >= HOT_TEMP { v.gpu_hot_for + 1 } else { 0 }
 }
 
@@ -46,6 +60,7 @@ fn record_after(mut v: Vitals, now: Sample, seconds: u64) {
             push(mut v.cpu, NO_DATA)
             push(mut v.ram, NO_DATA)
             push(mut v.gpu, NO_DATA)
+            push(mut v.net, NO_DATA)
         }
         v.gpu_hot_for = 0
     }
@@ -56,10 +71,11 @@ fn reading(v: Vitals, m: u64) -> f32 {
     let n = v.now
     if m == CPU { return n.cpu }
     if m == GPU { return n.gpu }
+    if m == NET { return n.net_down }
     if n.ram_total_gb > 0.0 { percent_of(n.ram_used_gb, n.ram_total_gb) } else { NO_DATA }
 }
 
-fn history(v: Vitals, m: u64) -> view History { if m == CPU { v.cpu } else if m == RAM { v.ram } else { v.gpu } }
+fn history(v: Vitals, m: u64) -> view History { if m == CPU { v.cpu } else if m == RAM { v.ram } else if m == GPU { v.gpu } else { v.net } }
 
 fn stays_high(h: History) -> bool {
     if h.len < HOT_SECONDS { return false }
@@ -69,11 +85,28 @@ fn stays_high(h: History) -> bool {
 
 fn gpu_too_hot(v: Vitals) -> bool { v.gpu_hot_for >= HOT_SECONDS }
 
-fn hot(v: Vitals, m: u64) -> bool { stays_high(history(v, m)) || (m == GPU && gpu_too_hot(v)) }
+fn hot(v: Vitals, m: u64) -> bool { (m != NET && stays_high(history(v, m))) || (m == GPU && gpu_too_hot(v)) }
 
 fn alarmed(v: Vitals) -> bool { hot(v, CPU) || hot(v, RAM) || hot(v, GPU) }
 
 fn percent_text(p: f32) -> str { "${(p + 0.5).to_i64()}%" }
+
+fn amount_text(bytes: f32) -> (str, str) {
+    if bytes < 999500.0 { return ("${(bytes / 1000.0 + 0.5).to_i64()}", "K") }
+    if bytes >= 9950000.0 { return ("${(bytes / 1000000.0 + 0.5).to_i64()}", "M") }
+    let tenths = (bytes / 100000.0 + 0.5).to_i64()
+    ("${tenths / 10}.${tenths % 10}", "M")
+}
+
+fn rate_text(bytes: f32) -> str {
+    let (amount, unit) = amount_text(bytes)
+    "${amount} ${unit}B/s"
+}
+
+fn short_rate(bytes: f32) -> str {
+    let (amount, unit) = amount_text(bytes)
+    "${amount}${unit}"
+}
 
 fn temp_text(celsius: f32) -> str { if celsius > 0.0 { "${(celsius + 0.5).to_i64()}°C" } else { "--°C" } }
 
@@ -95,6 +128,9 @@ fn note(v: Vitals, m: u64) -> Note {
     let n = v.now
     if m == CPU { return Note { before: "pico ", figure: percent_text(peak(v.cpu)) } }
     if m == RAM { return gb_note(n.ram_used_gb, n.ram_total_gb, "") }
+    if m == NET {
+        return if n.net_up < 0.0 { Note { before: "sin conexión" } } else { Note { before: "subida ", figure: rate_text(n.net_up) } }
+    }
     if n.gpu < 0.0 { return Note { before: "no disponible" } }
     gb_note(n.vram_used_gb, n.vram_total_gb, "  ${temp_text(n.gpu_temp)}")
 }

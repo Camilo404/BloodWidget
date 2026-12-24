@@ -24,15 +24,15 @@ test "modules make room for the music and close the gap after it" {
     s.player.track.state = 0
     assert board_moving(s)
     for _ in 0..200 { glide_board(mut s, 0.008) }
-    assert !board_moving(s) && s.board.y[CPU] == 110.0 && s.board.tall == 354.0 && s.board.seen[MUSIC] == 0.0
+    assert !board_moving(s) && s.board.y[CPU] == 110.0 && s.board.tall == 434.0 && s.board.seen[MUSIC] == 0.0
 }
 
 test "a hidden module leaves no hole, and hiding all still leaves a card" {
     let s = State {}
     s.board.shown[CLOCK] = false
     settle_board(mut s)
-    assert s.board.y[CPU] == TOP && s.board.tall == 354.0 - TALL[CLOCK] - GAP
-    s.board.shown = [false; 5]
+    assert s.board.y[CPU] == TOP && s.board.tall == 434.0 - TALL[CLOCK] - GAP
+    s.board.shown = [false; 6]
     settle_board(mut s)
     assert s.board.tall == TOP + TALL[CLOCK] + PAD && gauge_clock(s.board)
 }
@@ -41,25 +41,25 @@ test "without a GPU its meter leaves no hole and stays chosen for later" {
     let s = State {}
     s.board.no_gpu = true
     settle_board(mut s)
-    assert s.board.tall == 354.0 - TALL[GPU] - GAP && s.board.seen[GPU] == 0.0
-    assert meters(s.board) == 2 && s.board.shown[GPU] && parse_board(board_text(s.board)).shown[GPU]
-    s.board.order = [4, 0, 1, 2, 3]
+    assert s.board.tall == 434.0 - TALL[GPU] - GAP && s.board.seen[GPU] == 0.0
+    assert meters(s.board) == 3 && s.board.shown[GPU] && parse_board(board_text(s.board)).shown[GPU]
+    s.board.order = [4, 0, 1, 2, 3, 5]
     assert rank(s.board, CPU) == 0 && rank(s.board, RAM) == 1
     s.board.no_gpu = false
     settle_board(mut s)
-    assert s.board.tall == 354.0 && meters(s.board) == 3
+    assert s.board.tall == 434.0 && meters(s.board) == 4
 }
 
 test "a dragged row passes the others and stays inside the list" {
     let b = Board {}
     lift_row(mut b, GPU)
     move_row(mut b, -2.0 * ROW_H)
-    assert b.order == [0, 1, 4, 2, 3]
+    assert b.order == [0, 1, 4, 2, 3, 5]
     move_row(mut b, -900.0)
-    assert b.order == [4, 0, 1, 2, 3] && b.row[GPU] == ROWS_Y
+    assert b.order == [4, 0, 1, 2, 3, 5] && b.row[GPU] == ROWS_Y
     move_row(mut b, 900.0)
-    assert b.order == [0, 1, 2, 3, 4]
+    assert b.order == [0, 1, 2, 3, 5, 4]
     b.held = .None
     move_row(mut b, -900.0)
-    assert b.order == [0, 1, 2, 3, 4]
+    assert b.order == [0, 1, 2, 3, 5, 4]
 }

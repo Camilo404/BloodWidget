@@ -9,7 +9,7 @@ test "dropping near a corner docks to both edges and leaves the gauge in view" {
     assert p == Place { x: 2260.0, y: 0.0, dock_x: 1, dock_y: -1 }
     let s = folded(p)
     assert origin(s.dock, s.board.tall) == (2260.0, 0.0)
-    assert card(s) == ui.Rect.new(WIDTH - CORNER_W, 0.0, CORNER_W, 96.0)
+    assert card(s) == ui.Rect.new(WIDTH - CORNER_W, 0.0, CORNER_W, 113.0)
 }
 
 test "the taskbar edge and the middle of the screen do not dock" {

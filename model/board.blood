@@ -1,34 +1,36 @@
 namespace testblood
 
-const MODULES: u64 = 5
+const MODULES: u64 = 6
 const CLOCK: u64 = 0
 const MUSIC: u64 = 1
 const CPU: u64 = 2
 const RAM: u64 = 3
 const GPU: u64 = 4
-const KEYS: [str; 5] = ["clock", "music", "cpu", "ram", "gpu"]
-const TITLES: [str; 5] = ["RELOJ", "MÚSICA", "CPU", "RAM", "GPU"]
-const HINTS: [str; 5] = ["hora y luna", "cuando suena algo", "uso y pico", "memoria en uso", "uso y calor"]
-const TALL: [f32; 5] = [52.0, 64.0, 64.0, 64.0, 64.0]
+const NET: u64 = 5
+const KEYS: [str; 6] = ["clock", "music", "cpu", "ram", "gpu", "net"]
+const TITLES: [str; 6] = ["RELOJ", "MÚSICA", "CPU", "RAM", "GPU", "RED"]
+const LETTERS: [str; 6] = ["", "", "C", "R", "G", "↓"]
+const HINTS: [str; 6] = ["hora y luna", "cuando suena algo", "uso y pico", "memoria en uso", "uso y calor", "bajada y subida"]
+const TALL: [f32; 6] = [52.0, 64.0, 64.0, 64.0, 64.0, 64.0]
 const WIDTH: f32 = 300.0
-const WINDOW_H: f32 = 434.0
+const WINDOW_H: f32 = 514.0
 const PAD: f32 = 20.0
 const TOP: f32 = 42.0
 const GAP: f32 = 16.0
 const ROWS_Y: f32 = 66.0
 const ROW_H: f32 = 34.0
-const LIST_H: f32 = ROWS_Y + 5.0 * ROW_H + 12.0
+const LIST_H: f32 = ROWS_Y + 6.0 * ROW_H + 12.0
 
 @derive(Copy)
 pub struct Board {
-    order: [u64; 5] = [0, 1, 2, 3, 4]
-    shown: [bool; 5] = [true; 5]
-    y: [f32; 5] = [42.0, 110.0, 110.0, 190.0, 270.0]
-    seen: [f32; 5] = [1.0, 0.0, 1.0, 1.0, 1.0]
-    tall: f32 = 354.0
+    order: [u64; 6] = [0, 1, 2, 3, 4, 5]
+    shown: [bool; 6] = [true; 6]
+    y: [f32; 6] = [42.0, 110.0, 110.0, 190.0, 270.0, 350.0]
+    seen: [f32; 6] = [1.0, 0.0, 1.0, 1.0, 1.0, 1.0]
+    tall: f32 = 434.0
     editing: bool = false
     list: f32 = 0.0
-    row: [f32; 5] = [66.0, 100.0, 134.0, 168.0, 202.0]
+    row: [f32; 6] = [66.0, 100.0, 134.0, 168.0, 202.0, 236.0]
     held: Option<u64> = .None
     held_from: f32 = 0.0
     carried: bool = false
@@ -39,11 +41,11 @@ fn chosen(b: Board, m: u64) -> bool { b.shown[m] && !(m == GPU && b.no_gpu) }
 
 fn present(s: State, m: u64) -> bool { chosen(s.board, m) && (m != MUSIC || has_media(s)) }
 
-struct Plan { y: [f32; 5], seen: [f32; 5], row: [f32; 5], tall: f32, list: f32 }
+struct Plan { y: [f32; 6], seen: [f32; 6], row: [f32; 6], tall: f32, list: f32 }
 
 fn plan(s: State) -> Plan {
     let b = s.board
-    let p = Plan { y: [0.0; 5], seen: [0.0; 5], row: [0.0; 5], tall: LIST_H, list: level(b.editing) }
+    let p = Plan { y: [0.0; 6], seen: [0.0; 6], row: [0.0; 6], tall: LIST_H, list: level(b.editing) }
     let next = TOP
     for i in 0..MODULES {
         let m = b.order[i]
@@ -89,7 +91,7 @@ fn move_row(mut b: Board, by: f32) {
     let .Some(m) = b.held else { return }
     if by.abs() >= 3.0 { b.carried = true }
     if !b.carried { return }
-    b.row[m] = std.f32.clamp(b.held_from + by, ROWS_Y, ROWS_Y + 4.0 * ROW_H)
+    b.row[m] = std.f32.clamp(b.held_from + by, ROWS_Y, ROWS_Y + 5.0 * ROW_H)
     let to = ((b.row[m] - ROWS_Y) / ROW_H + 0.5).to_u64()
     let at: u64 = 0
     for i in 0..MODULES { if b.order[i] == m { at = i } }

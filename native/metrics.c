@@ -1,5 +1,6 @@
 #include <windows.h>
 #include "gpu.h"
+#include "network.h"
 
 typedef struct {
     float cpu;
@@ -8,6 +9,7 @@ typedef struct {
     float vram_used_gb, vram_total_gb;
     float gpu_temp;
     int no_gpu;
+    float net_down, net_up;
 } MetricsSample;
 
 typedef struct { unsigned int gpu, memory; } NvUtil;
@@ -103,4 +105,5 @@ void metrics_read(MetricsSample *out) {
         out->ram_used_gb = (float)(mem.ullTotalPhys - mem.ullAvailPhys) / GB;
     }
     read_gpu(out);
+    if (!network_read(&out->net_down, &out->net_up)) out->net_down = out->net_up = NO_READING;
 }

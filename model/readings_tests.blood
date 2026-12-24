@@ -24,7 +24,25 @@ test "Windows reports believable usage" {
         assert a.ram_total_gb > 0.0 && a.ram_used_gb > 0.0 && a.ram_used_gb <= a.ram_total_gb
         assert a.cpu >= NO_DATA && a.cpu <= 100.0
         assert a.gpu >= -1.0 && a.gpu <= 100.0
+        assert a.net_down >= NO_DATA && a.net_up >= NO_DATA
     }
+}
+
+test "speeds are written in the unit that fits" {
+    assert rate_text(0.0) == "0 KB/s" && rate_text(340200.0) == "340 KB/s" && rate_text(999600.0) == "1.0 MB/s"
+    assert rate_text(1240000.0) == "1.2 MB/s" && rate_text(9960000.0) == "10 MB/s" && short_rate(48000000.0) == "48M"
+}
+
+test "the network graph fits its busiest second and raises no alarm" {
+    let v = Vitals {}
+    record(mut v, Sample { net_down: 200000.0 })
+    assert v.net.full == SLOWEST_SCALE && filled(v.net, 200000.0) == 20.0
+    for _ in 0..HOT_SECONDS { record(mut v, Sample { net_down: 3000000.0 }) }
+    assert v.net.full == 4000000.0 && filled(v.net, reading(v, NET)) == 75.0 && !alarmed(v)
+    for _ in 0..SAMPLES { record(mut v, Sample {}) }
+    assert v.net.full == SLOWEST_SCALE
+    record(mut v, Sample { net_down: NO_DATA, net_up: NO_DATA })
+    assert note(v, NET).before == "sin conexión" && filled(v.net, reading(v, NET)) < 0.0
 }
 
 test "a missing reading leaves a gap, not a zero" {
