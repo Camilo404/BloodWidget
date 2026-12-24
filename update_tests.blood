@@ -16,7 +16,8 @@ layer PretendWindows(now: f64, at: Pointer, hidden: bool): Windows {
     fn sound() -> Sound { Sound {} }
     fn seek(_part: f32) {}
     fn release() -> Release { Release { major: 9, minor: 0, patch: 0 } }
-    fn open_release() {}
+    fn install_release() {}
+    fn arriving() -> i32 { if now > 5000.0 { 40 } else { 0 } }
     fn volume(by: f32) -> f32 { 0.5 + by }
     fn english() -> bool { false }
     fn busiest() -> Busy { Busy { cpu: 12.0 } }

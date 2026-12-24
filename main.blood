@@ -6,7 +6,7 @@ const SOUND_FRAME: i64 = 33
 
 fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
     let (x, y) = origin(s.dock, s.board.tall)
-    sh.window_with(ui.app.MAIN, "Widget", ui.app.WindowSpec {
+    sh.window_with(ui.app.MAIN, "BloodWidget", ui.app.WindowSpec {
         kind: .FloatingPanel {
             size: ui.app.Size.new(WIDTH, WINDOW_H)
             origin: .Some(ui.app.Point.new(x, y))

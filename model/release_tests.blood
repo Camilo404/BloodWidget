@@ -20,3 +20,13 @@ test "GitHub is asked only if the user wants to know" {
         assert !newer(s.newest)
     }
 }
+
+test "an update shows how much has arrived" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        let s = fresh(Place { x: 900.0, y: 300.0 }, Board {})
+        send(mut s, .Tick, 1000.0, AWAY)
+        assert s.arriving == 0
+        send(mut s, .InstallRelease, 6000.0, AWAY)
+        assert s.arriving == 40
+    }
+}

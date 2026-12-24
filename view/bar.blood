@@ -73,7 +73,8 @@ fn bar_view(mut v: ui.View<Msg>, s: State) {
     v.row("buttons", room(ui.Rect.new(at.x + at.w - PAD - 154.0, at.y + BAR_Y, 160.0, BUTTON), faint, .End)) { mut v =>
         if open {
             let here = v.scope_id()
-            let word = if v.is_hovered(here.child("new")) { "${release_text(s.newest)} " }
+            let word = if s.arriving > 0 { "${s.arriving}% " }
+                else if v.is_hovered(here.child("new")) { "${release_text(s.newest)} " }
                 else if v.is_hovered(here.child("list")) { if editing { say(s.english, "LISTO ", "DONE ") } else { say(s.english, "AJUSTES ", "SETTINGS ") } }
                 else if v.is_hovered(here.child("level")) { if on_top { say(s.english, "ENCIMA ", "ON TOP ") } else { say(s.english, "DETRÁS ", "BEHIND ") } }
                 else if v.is_hovered(here.child("close")) { say(s.english, "CERRAR ", "CLOSE ") } else { "" }
@@ -81,7 +82,7 @@ fn bar_view(mut v: ui.View<Msg>, s: State) {
         }
         if newer(s.newest) {
             v.stack("new", square) { mut v => v.memo("icon", color, arrival_icon) }
-            if open { v.on_click(.OpenRelease) }
+            if open { v.on_click(.InstallRelease) }
         }
         v.stack("list", square) { mut v => v.memo("icon", (editing, color), list_icon) }
         if open { v.on_click(.Arrange) }

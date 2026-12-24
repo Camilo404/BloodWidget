@@ -42,7 +42,7 @@ test "the pointer wakes it when tucked away" {
 }
 
 fn on_buttons_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
-    if msg is .OpenRelease { s.updates = true }
+    if msg is .InstallRelease { s.updates = true }
     if msg is .ToggleOnTop { s.dock.place.on_top = !s.dock.place.on_top }
     move cmds
 }

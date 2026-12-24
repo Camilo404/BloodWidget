@@ -81,7 +81,8 @@ pub service Windows {
     fn volume(by: f32) -> f32
     fn english() -> bool
     fn release() -> Release
-    fn open_release()
+    fn install_release()
+    fn arriving() -> i32
     fn busiest() -> Busy
     fn autostart() -> bool
     fn set_autostart(on: bool) -> bool
@@ -124,7 +125,8 @@ layer Windows.Live: Windows needs { Native } {
         Native.release(mut out)
         out
     }
-    fn open_release() { Native.open_release() }
+    fn install_release() { Native.install_release() }
+    fn arriving() -> i32 { Native.arriving() }
     fn busiest() -> Busy {
         let out = Busy {}
         Native.busiest(mut out)
@@ -157,7 +159,8 @@ extern service Native {
     fn volume(by: f32) -> f32 = "widget_volume"
     fn english() -> i32 = "widget_english"
     fn release(mut out: Release) = "widget_release"
-    fn open_release() = "widget_open_release"
+    fn install_release() = "widget_install_release"
+    fn arriving() -> i32 = "widget_arriving"
     fn busiest(mut out: Busy) = "widget_busiest"
     fn autostart() -> i32 = "widget_autostart"
     fn set_autostart(on: i32) -> i32 = "widget_set_autostart"

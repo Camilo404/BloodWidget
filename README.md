@@ -1,4 +1,4 @@
-# BloodWidget
+# <img src="docs/icon.png" width="40" alt=""> BloodWidget
 
 A small desktop widget for Windows, written in [Blood](https://github.com/anomalyco/blood) with a thin layer of C.
 
@@ -20,7 +20,11 @@ The interface is in Spanish or English, following Windows; the settings can chan
 
 ## Download
 
-Get `widget.exe` from the [latest release](https://github.com/Camilo404/BloodWidget/releases/latest) and run it; there is nothing to install. It needs 64-bit Windows 10 or 11. The program is not signed, so Windows may show a warning the first time.
+Get `BloodWidget-Setup.exe` from the [latest release](https://github.com/Camilo404/BloodWidget/releases/latest) and run it. It installs the widget for your user, without administrator rights, and adds it to the Start menu and to the installed apps of Windows. It needs 64-bit Windows 10 or 11. It is not signed, so Windows may show a warning the first time.
+
+When there is a new version, an arrow appears in the top bar: click it and the widget downloads it, installs it and opens again.
+
+To use it without installing, get `widget.exe` instead. There the arrow opens the download page.
 
 ## Requirements to build
 
@@ -35,6 +39,7 @@ Get `widget.exe` from the [latest release](https://github.com/Camilo404/BloodWid
 blood pkg fetch          # the first time: download the packages
 .\build.ps1              # run the tests and build widget.exe
 .\build.ps1 -SkipTests   # build only
+.\build.ps1 -Installer   # also make BloodWidget-Setup.exe; needs Inno Setup 6
 .\widget.exe
 ```
 
@@ -49,7 +54,7 @@ To start it with Windows, use the list in the top bar, or run:
 
 ## Releases
 
-GitHub builds and tests every change to `main`. To publish a version, change it in `package.blood` and `model/release.blood`, and push a tag with the same number, such as `v0.2.0`: the release is created with its `widget.exe`.
+GitHub builds and tests every change to `main`. To publish a version, change it in `package.blood` and `model/release.blood`, and push a tag with the same number, such as `v0.2.0`: the release is created with its installer and its `widget.exe`. Keep the name `BloodWidget-Setup.exe`: installed widgets look for it to update.
 
 ## Project layout
 
@@ -61,6 +66,7 @@ GitHub builds and tests every change to `main`. To publish a version, change it 
 | `model/` | The rules of each part: docking, folding, modules, music, readings, clock, storage |
 | `view/` | How each part is drawn |
 | `native/` | The `Windows` service and the C code behind it |
+| `installer/` | The Inno Setup installer, and the icon with the script that draws it |
 
 Tests sit next to the code they cover, in `*_tests.blood`, and in `native/tests.c` for the C code. They replace the `Windows` service with a pretend one where they need to control the time or the pointer.
 
@@ -68,7 +74,7 @@ Tests sit next to the code they cover, in `*_tests.blood`, and in `native/tests.
 
 The position, the module list and the settings are saved in `%LOCALAPPDATA%\BloodWidget`. Deleting that folder resets the widget.
 
-The widget only uses the internet if you turn on the notice of new versions, which is off at first. It then asks GitHub once a day for the number of the latest release.
+The widget only uses the internet for new versions. The installer offers that notice, and the settings can turn it on or off; without the installer it is off at first. While it is on, the widget asks GitHub once a day for the number of the latest release. It downloads the new version only when you click the arrow.
 
 The sound bars listen to the speakers' output, never to a microphone, and no audio is stored.
 

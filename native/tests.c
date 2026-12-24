@@ -186,6 +186,9 @@ static void a_release_is_read_from_its_address(void) {
     CHECK(!release_in(L"https://github.com/Camilo404/BloodWidget/releases", &n));
     CHECK(!release_in(L"https://github.com/x/y/releases/tag/v2.0", &n) && !release_in(L"https://github.com/x/y/releases/tag/v2.0.0-beta", &n));
     CHECK(!release_in(L"https://github.com/x/y/releases/tag/v2.-1.0", &n) && !release_in(L"", &n) && n.major == 1);
+    CHECK(percent_of(0, 1000) == 1 && percent_of(500, 1000) == 50 && percent_of(1000, 1000) == 99);
+    CHECK(percent_of(SETUP_LIMIT - 1, SETUP_LIMIT) == 99 && percent_of(5, 0) == 1);
+    CHECK(!is_installed());
 }
 
 int main(void) {

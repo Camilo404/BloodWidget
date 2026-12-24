@@ -50,12 +50,23 @@ jobs:
         run: blood pkg fetch
 
       - name: Test and build
-        run: ./build.ps1
+        run: ./build.ps1 -Installer
+
+      - name: Install and uninstall
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\BloodWidget"
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          $setup = Start-Process ./BloodWidget-Setup.exe -ArgumentList $quiet -PassThru -Wait
+          if ($setup.ExitCode -or -not (Test-Path "$app\BloodWidget.exe")) { throw "The installer failed: $($setup.ExitCode)." }
+          $remove = Start-Process "$app\unins000.exe" -ArgumentList $quiet -PassThru -Wait
+          if ($remove.ExitCode -or (Test-Path "$app\BloodWidget.exe")) { throw "The uninstaller failed: $($remove.ExitCode)." }
 
       - uses: actions/upload-artifact@v7
         with:
           name: widget
-          path: widget.exe
+          path: |
+            widget.exe
+            BloodWidget-Setup.exe
           if-no-files-found: error
 
   release:
@@ -75,10 +86,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           {
-            echo 'Download `widget.exe` and run it: there is nothing to install. It needs 64-bit Windows 10 or 11.'
+            echo 'Download `BloodWidget-Setup.exe` to install the widget, or `widget.exe` to run it without installing. It needs 64-bit Windows 10 or 11.'
             echo
-            echo 'The program is not signed, so Windows may show a SmartScreen warning the first time.'
+            echo 'The programs are not signed, so Windows may show a SmartScreen warning the first time.'
             echo
-            echo "SHA-256 of \`widget.exe\`: \`$(sha256sum widget.exe | cut -d' ' -f1)\`"
+            echo 'SHA-256:'
+            echo '```'
+            sha256sum BloodWidget-Setup.exe widget.exe
+            echo '```'
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" widget.exe --verify-tag --title "BloodWidget ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes
+          gh release create "$GITHUB_REF_NAME" BloodWidget-Setup.exe widget.exe --verify-tag --title "BloodWidget ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes

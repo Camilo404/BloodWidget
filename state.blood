@@ -14,7 +14,7 @@ namespace testblood
     Choose { row: u64 }
     PlayPause
     Seek
-    OpenRelease
+    InstallRelease
     Volume { by: f32 }
     Skip { by: i32 }
     Wake
@@ -37,6 +37,7 @@ pub struct State {
     tongue_chosen: bool = false
     updates: bool = false
     newest: Release = Release {}
+    arriving: i32 = 0
     autostart: bool = false
     shape: ui.Rect = ui.Rect.zero()
     now_ms: f64 = 0.0
