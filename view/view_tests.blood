@@ -214,19 +214,13 @@ test "a restless graph still fits in one canvas" {
     let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, GRAPH_W, GRAPH_H), 0)
     for i in 0..5 {
         c.begin()
-        paint_graph(h, false, i.to_f32() / 4.0, ui.Size { w: GRAPH_W, h: GRAPH_H }, mut c)
+        paint_graph(h, false, i.to_f32() / 4.0, (1.0, 1.0), ui.Size { w: GRAPH_W, h: GRAPH_H }, mut c)
         assert c.len() < ui.canvas.CTX_STROKES
     }
 }
 
 test "the drawings fit in one canvas each" {
-    let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, MOON_BOX, MOON_BOX), 0)
-    for i in 0..30 {
-        c.begin()
-        paint_moon(i.to_f32() / 30.0, mut c)
-        paint_marks(mut c)
-        assert c.len() < ui.canvas.CTX_STROKES
-    }
+    let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, SKY.w, SKY.h), 0)
     for up in [false, true] {
         c.begin()
         paint_bar(60.0, false, up, ui.Size { w: 80.0, h: 196.0 }, mut c)
@@ -237,7 +231,7 @@ test "the drawings fit in one canvas each" {
     assert c.len() < ui.canvas.CTX_STROKES
     for w in [100.0f32, 134.0, 184.0] {
         c.begin()
-        paint_sound(Sound { level: [1.0; 32], peak: [1.0; 32] }, 0.5, .Some(0.5), red(), ui.Size { w, h: BARS_H + 4.0 }, mut c)
+        paint_sound(Sound { level: [1.0; 32], peak: [1.0; 32] }, 0.5, .Some(0.5), (1.0, 1.0), red(), ui.Size { w, h: BARS_H + 4.0 }, mut c)
         assert c.len() < ui.canvas.CTX_STROKES
     }
     c.begin()

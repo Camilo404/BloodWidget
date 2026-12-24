@@ -17,13 +17,6 @@ test "the clock resolves to the real time" {
     assert decode("6:29", 0.0, 5).len() == 4
 }
 
-test "the moon follows the calendar" {
-    let fresh = moon_age(std.time.date(2000, 1, 6)?)
-    assert fresh < 0.03 || fresh > 0.97
-    assert (moon_age(std.time.date(2026, 12, 24)?) - 0.5).abs() < 0.04
-    assert (moon_age(std.time.date(2026, 12, 17)?) - 0.25).abs() < 0.04
-}
-
 test "the moon is lit from the right as it grows and from the left as it shrinks" {
     assert moon_light(0.8, 0.0, 0.25) > 0.5 && moon_light(-0.8, 0.0, 0.25) < 0.1
     assert moon_light(0.8, 0.0, 0.75) < 0.1 && moon_light(-0.8, 0.0, 0.75) > 0.5
@@ -31,6 +24,6 @@ test "the moon is lit from the right as it grows and from the left as it shrinks
 }
 
 test "the moon is called by its name" {
-    assert moon_name(0.0, false) == "luna nueva" && moon_name(0.98, false) == "luna nueva" && moon_name(0.5, false) == "luna llena"
-    assert moon_name(0.25, false) == "cuarto creciente" && moon_name(0.75, true) == "last quarter" && moon_lit(0.5) > 99.0 && moon_lit(0.0) < 1.0
+    assert moon_name(0.0, false) == "nueva" && moon_name(0.98, false) == "nueva" && moon_name(0.5, false) == "luna"
+    assert moon_name(0.25, false) == "cuarto" && moon_name(0.9, false) == "menguante" && moon_name(0.7, true) == "quarter" && moon_lit(0.5) > 99.0 && moon_lit(0.0) < 1.0
 }

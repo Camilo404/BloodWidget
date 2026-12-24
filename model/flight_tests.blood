@@ -1,0 +1,96 @@
+namespace testblood
+
+fn thrown(x: f32, y: f32, speed_x: f32, speed_y: f32) -> State {
+    let s = State { dock: Dock { place: Place { x, y }, speed_x, speed_y } }
+    land(mut s.dock, desk(), s.board.tall)
+    s
+}
+
+test "thrown at an edge it bounces lower each time, folds only at the end and stays docked" {
+    let s = thrown(1950.0, 300.0, 3000.0, 0.0)
+    assert s.dock.place.dock_x == 1 && flying(s.dock) && s.dock.lit.x == 0.0
+    let hits: u64 = 0
+    let high: f32 = 0.0
+    let last: f32 = 100000.0
+    let way = s.dock.slip_x.v
+    for _ in 0..1500 {
+        animate(mut s, 0.004)
+        assert s.dock.slip_x.x <= 0.0
+        if flying(s.dock) { assert shut(s) == 0.0 }
+        if way > 0.0 && s.dock.slip_x.v <= 0.0 {
+            hits += 1
+            assert hits == 1 || high < last
+            if hits > 1 { last = high }
+            high = 0.0
+        }
+        if hits > 0 { high = std.f32.max(high, s.dock.slip_x.x.abs()) }
+        way = s.dock.slip_x.v
+    }
+    assert hits >= 3 && hits < 7
+    assert shut(s) == 1.0 && !moving(s) && origin(s.dock, s.board.tall) == (2260.0, 300.0)
+}
+
+test "an edge where it cannot dock sends it back" {
+    let s = thrown(900.0, 700.0, 0.0, 3000.0)
+    let floor = desk().bottom - s.board.tall
+    assert !docked(s.dock.place) && s.dock.place.y < floor - 50.0
+    let lowest: f32 = 0.0
+    for _ in 0..1500 {
+        animate(mut s, 0.004)
+        let (_, y) = origin(s.dock, s.board.tall)
+        assert y <= floor + 1.0
+        lowest = std.f32.max(lowest, y)
+    }
+    assert lowest > floor - 15.0 && !moving(s) && origin(s.dock, s.board.tall) == (s.dock.place.x, s.dock.place.y)
+}
+
+test "a throw ends in the same place at any frame rate, and in time" {
+    for dt in [0.004f32, 0.008, 0.016, 0.05] {
+        for (x, y) in [(3000.0f32, 0.0f32), (-6000.0, -4000.0), (1500.0, 5000.0), (0.0, 9000.0)] {
+            let s = thrown(1200.0, 400.0, x, y)
+            let steps: u64 = 0
+            while (flying(s.dock) || shaking(s.dock) || sliding(s)) && steps < 5000 {
+                animate(mut s, dt)
+                steps += 1
+            }
+            assert steps.to_f32() * dt < 4.5
+            assert origin(s.dock, s.board.tall) == (s.dock.place.x, if s.dock.place.dock_y > 0 { s.dock.floor - s.board.tall } else { s.dock.place.y })
+        }
+    }
+}
+
+test "a hit shakes the bars and a slow drop does not" {
+    let s = thrown(2100.0, 300.0, 3000.0, 0.0)
+    let most: f32 = 0.0
+    for _ in 0..500 {
+        animate(mut s, 0.004)
+        most = std.f32.max(most, s.dock.shake_x.x.abs())
+    }
+    assert most > 0.4 && most < 2.0
+    let slow = thrown(2245.0, 300.0, 100.0, 0.0)
+    for _ in 0..100 {
+        animate(mut slow, 0.004)
+        assert !shaking(slow.dock) && !flying(slow.dock)
+    }
+}
+
+test "caught in the air it stops, and without animations it does not fly" {
+    let s = thrown(1950.0, 300.0, 3000.0, 0.0)
+    animate(mut s, 0.03)
+    let (x, y) = origin(s.dock, s.board.tall)
+    assert pull(mut s.dock, s.board.tall, 0.0, 0.0) && !flying(s.dock) && origin(s.dock, s.board.tall) == (x, y)
+    let calm = thrown(1950.0, 300.0, 3000.0, 0.0)
+    calm.calm = true
+    animate(mut calm, 0.004)
+    assert !flying(calm.dock) && !shaking(calm.dock) && origin(calm.dock, calm.board.tall) == (2260.0, 300.0)
+}
+
+test "water piles up against the side that was hit and never leaves the graph" {
+    let size = ui.Size { w: GRAPH_W, h: GRAPH_H }
+    assert swash((1.0, 0.0), 1.0) > 5.0 && swash((1.0, 0.0), 0.0) < -5.0 && swash((0.0, 0.0), 0.3) == 0.0
+    for x in [0.0f32, 130.0, 260.0] {
+        let y = swashed(20.0, x, (2.0, -2.0), size)
+        assert y >= 1.0 && y <= GRAPH_H - 1.0
+    }
+    assert swashed(GRAPH_H, 200.0, (1.0, 1.0), size) == GRAPH_H
+}

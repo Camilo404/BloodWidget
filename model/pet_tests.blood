@@ -1,0 +1,153 @@
+namespace testblood
+
+fn at_hour(hour: std.time.Hour) -> State {
+    let s = State { local: .Some(std.time.DateTime { date: std.time.Date { year: 2026, month: 12, day: 23 }, time: std.time.TimeOfDay { hour, minute: 0, second: 0, nano: 0 } }) }
+    s.now_ms = 1000.0
+    for _ in 0..SAMPLES { record(mut s.vitals, Sample { cpu: 50.0, gpu_temp: 40.0 }) }
+    s
+}
+
+fn live(mut s: State, seconds: f64) {
+    let end = s.now_ms + seconds * 1000.0
+    while s.now_ms < end {
+        s.now_ms += 80.0
+        tend_pet(mut s)
+    }
+}
+
+test "by day the cat walks and rests on top of the CPU, inside the graph" {
+    let s = at_hour(12)
+    let (walked, sat) = (false, false)
+    for _ in 0..2000 {
+        live(mut s, 0.08)
+        if s.pet.mood == .Walk { walked = true } else if s.pet.mood == .Sit || s.pet.mood == .Wash { sat = true } else { assert false }
+        assert s.pet.x >= PET_EDGE && s.pet.x <= GRAPH_W - PET_EDGE
+    }
+    assert walked && sat && (s.pet.y - graph_y(50.0, GRAPH_H)).abs() < 1.0
+}
+
+test "it sleeps by night, unless there is music or heat" {
+    let s = at_hour(2)
+    live(mut s, 1.0)
+    assert s.pet.mood == .Sleep && !pet_busy(s)
+    s.vitals.now.gpu_temp = 76.0
+    live(mut s, 1.0)
+    assert pet_hot(s) && s.pet.mood != .Sleep && pet_busy(s)
+    s.vitals.now.gpu_temp = 40.0
+    s.player.track.state = PLAYING
+    live(mut s, 1.0)
+    assert s.pet.mood == .Dance
+    s.player.track.state = PAUSED
+    live(mut s, 1.0)
+    assert s.pet.mood == .Sleep
+}
+
+test "it follows the heat limit that was chosen" {
+    let s = at_hour(12)
+    s.vitals.now.gpu_temp = 70.0
+    assert !pet_hot(s)
+    s.vitals.limits.heat = 75.0
+    assert pet_hot(s)
+    s.vitals.limits.heat = 0.0
+    assert !pet_hot(s)
+}
+
+test "it dances on the beat" {
+    let p = Pet {}
+    for i in 0..300 { pet_dance(mut p, if i % 25 < 4 { 0.8 } else { 0.2 }, 10000.0 + i.to_f64() * 20.0) }
+    assert p.step >= 11 && p.step <= 14
+}
+
+test "it moves to another graph, and leaves when it is not wanted" {
+    let s = at_hour(12)
+    assert pet_home(s) == .Some(CPU)
+    s.board.shown[CPU] = false
+    assert pet_home(s) == .Some(RAM)
+    s.pet_on = false
+    assert !pet_seen(s) && !pet_busy(s)
+}
+
+test "without animations it keeps still" {
+    let s = at_hour(12)
+    s.calm = true
+    live(mut s, 30.0)
+    assert s.pet.mood == .Sit && s.pet.x == 60.0 && !pet_busy(s)
+}
+
+test "waking up it stretches first" {
+    let s = at_hour(2)
+    live(mut s, 1.0)
+    s.vitals.now.gpu_temp = 76.0
+    live(mut s, 0.2)
+    assert s.pet.mood == .Stretch
+    live(mut s, 2.0)
+    assert s.pet.mood != .Stretch && s.pet.mood != .Sleep
+}
+
+test "a hit scares it for a moment" {
+    let s = at_hour(2)
+    live(mut s, 1.0)
+    s.dock.shake_x = still(0.8)
+    live(mut s, 0.1)
+    assert s.pet.mood == .Fright && pet_hop(s.pet, s.pet.until_ms - SCARED_MS + 175.0) > 4.0
+    s.dock.shake_x = still(0.0)
+    live(mut s, 1.2)
+    assert s.pet.mood == .Sleep
+}
+
+test "stroked it sits still and the graph shows no lens, and asleep it stays asleep" {
+    for hour in [std.time.Hour(12), std.time.Hour(2)] {
+        let s = at_hour(hour)
+        live(mut s, 1.0)
+        let x = s.pet.x
+        s.attention.hand = .Some((PAD + x, s.board.y[CPU] + 24.0 + s.pet.y - 8.0))
+        assert on_pet(s) && lens(s) is .None
+        live(mut s, 3.0)
+        assert s.pet.x == x && s.pet.mood == (if hour == std.time.Hour(12) { Mood.Petted } else { .Sleep })
+        s.attention.hand = .Some((PAD + 200.0, s.board.y[CPU] + 60.0))
+        assert !on_pet(s) && lens(s) is .Some(_)
+    }
+}
+
+test "sitting it looks at the pointer, on either side" {
+    let s = at_hour(12)
+    s.calm = true
+    live(mut s, 1.0)
+    for x in [20.0f32, 220.0] {
+        s.attention.hand = .Some((PAD + x, 10.0))
+        live(mut s, 0.1)
+        assert s.pet.left == (x < 60.0) && pet_look(s) == (1.0, -1.0)
+    }
+}
+
+test "every foot on the ground touches the slope under it" {
+    let relief = [0.0f32; 44]
+    for i in 0..44 { relief[i] = (i.to_f32() - RELIEF_MID) * 0.3 }
+    // The near hind foot is down at half a stride, seven cells behind, and the near front one at none, three ahead.
+    let hind = walking(PI, 0.0, relief, .Open)
+    assert fur_at(hind, 13, 32) != NONE && fur_at(hind, 13, 33) == NONE
+    let front = walking(0.0, 0.0, relief, .Open)
+    assert fur_at(front, 23, 35) != NONE
+}
+
+test "every pose fits in its canvases, whatever is around it" {
+    let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, GRAPH_W, GRAPH_H + PET_ROOM), 0)
+    for mood in [Mood.Sit, .Walk, .Wash, .Dance, .Sleep, .Stretch, .Fright, .Petted] {
+        for step in 0..12 {
+            let s = at_hour(12)
+            s.vitals.now.gpu_temp = 90.0
+            s.now_ms = 3000.0 + step.to_f64() * 310.0
+            s.pet = Pet { mood, step, x: 60.0 + step.to_f32(), y: 20.0, left: step % 3 == 0 }
+            if step % 2 == 0 { s.attention.hand = .Some((PAD + s.pet.x, s.board.y[CPU] + 36.0)) }
+            let f = pet_fur(s, CPU)
+            for limit in 0..2 {
+                c.begin()
+                if limit == 0 { paint_body_fur(f, s.pet.left, 60.0, 48.0, mut c) } else {
+                    paint_marks_fur(f, s.pet.left, 60.0, 48.0, red(), mut c)
+                    paint_around(s, f, 60.0, 48.0, red(), mut c)
+                }
+                assert c.len() > 10 && c.len() < ui.canvas.CTX_STROKES
+            }
+        }
+    }
+}

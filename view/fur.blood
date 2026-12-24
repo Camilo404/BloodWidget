@@ -1,0 +1,232 @@
+namespace testblood
+
+// The cat is put together from ovals, limbs and a head on a small grid, one cell for each pixel, looking to the
+// right. The middle of its feet is at (0, 0) and up is negative. The poses are written in units of `SIZE` cells.
+
+const FUR_W: u64 = 44
+const FUR_H: u64 = 36
+const SIZE: f32 = 0.8
+const FEET_X: f32 = 20.0
+const FEET_Y: f32 = 34.0
+const NONE: u8 = 0
+const WHITE: u8 = 1
+const SHADE: u8 = 2
+const DARK: u8 = 3
+const HOLE: u8 = 4
+const COLLAR: u8 = 5
+
+const HEAD_COLS: u64 = 11
+const HEAD_ROWS: u64 = 9
+const HEAD: [str; 9] = [
+    ".#.......#.",
+    ".##.....##.",
+    ".#s##s##s#.",
+    ".####s####.",
+    "###########",
+    "###########",
+    "###########",
+    "#####n#####",
+    "..#######..",
+]
+
+@derive(Copy, Eq) pub enum Eyes { Open, Shut, Happy, Wide }
+
+/// `head` is where its middle is, for the drops, the hearts and the snores.
+pub struct Fur { cells: [u8; 1584], head: (f32, f32) }
+
+fn bare() -> Fur { Fur { cells: [0; 1584], head: (0.0, 0.0) } }
+
+fn dab(mut f: Fur, x: f32, y: f32, kind: u8) {
+    let (col, row) = (std.f32.floor(x + FEET_X + 0.5), std.f32.floor(y + FEET_Y + 0.5))
+    if col < 0.0 || row < 0.0 || col >= FUR_W.to_f32() || row >= FUR_H.to_f32() { return }
+    f.cells[row.to_u64() * FUR_W + col.to_u64()] = kind
+}
+
+/// One cell of a pose.
+fn spot(mut f: Fur, x: f32, y: f32, kind: u8) { dab(mut f, x * SIZE, y * SIZE, kind) }
+
+fn oval(mut f: Fur, x: f32, y: f32, rx: f32, ry: f32, tilt: f32, kind: u8) {
+    for row in 0..FUR_H {
+        for col in 0..FUR_W {
+            let dx = (col.to_f32() - FEET_X) / SIZE - x
+            let dy = (row.to_f32() - FEET_Y) / SIZE - y - dx * tilt
+            if dx * dx / (rx * rx) + dy * dy / (ry * ry) <= 1.0 { f.cells[row * FUR_W + col] = kind }
+        }
+    }
+}
+
+/// A leg two pixels wide.
+fn limb(mut f: Fur, x0: f32, y0: f32, x1: f32, y1: f32, kind: u8) {
+    let n = std.f32.max((x1 - x0).abs(), (y1 - y0).abs()).to_u64() + 1
+    for i in 0..(n + 1) {
+        let t = i.to_f32() / n.to_f32()
+        let (x, y) = (mix(x0, x1, t) * SIZE, mix(y0, y1, t) * SIZE)
+        dab(mut f, x, y, kind)
+        dab(mut f, x + 1.0, y, kind)
+    }
+}
+
+/// A bent tail with a gray tip.
+fn tail(mut f: Fur, a: (f32, f32), b: (f32, f32), c: (f32, f32), wide: u64) {
+    for i in 0..25 {
+        let t = i.to_f32() / 24.0
+        let x = mix(mix(a.0, b.0, t), mix(b.0, c.0, t), t) * SIZE
+        let y = mix(mix(a.1, b.1, t), mix(b.1, c.1, t), t) * SIZE
+        for q in 0..wide { for r in 0..wide { dab(mut f, x + q.to_f32(), y + r.to_f32(), if t > 0.8 { SHADE } else { WHITE }) } }
+    }
+}
+
+fn stripes(mut f: Fur, xs: [f32], y: f32) {
+    for x in xs {
+        for i in 0..3 {
+            let (col, row) = ((x * SIZE + FEET_X + 0.5).to_u64(), std.f32.floor(y * SIZE + FEET_Y + 0.5).to_u64() + i)
+            if row < FUR_H && f.cells[row * FUR_W + col] == WHITE { f.cells[row * FUR_W + col] = SHADE }
+        }
+    }
+}
+
+fn collar(mut f: Fur, x0: f32, x1: f32, y: f32) {
+    let x = x0 * SIZE
+    while x <= x1 * SIZE {
+        dab(mut f, x, y * SIZE, COLLAR)
+        x += 1.0
+    }
+}
+
+fn face(mut f: Fur, at_x: f32, at_y: f32, eyes: Eyes, look: (f32, f32)) {
+    let (x, y) = (std.f32.floor(at_x * SIZE + 0.5), std.f32.floor(at_y * SIZE + 0.5))
+    f.head = (x, y)
+    for row in 0..HEAD_ROWS {
+        let cells = std.bytes.of_str(HEAD[row])
+        for col in 0..HEAD_COLS {
+            let c = cells[col]
+            if c != '.' { dab(mut f, x - 5.0 + col.to_f32(), y - 4.0 + row.to_f32(), if c == '#' { WHITE } else if c == 's' { SHADE } else { DARK }) }
+        }
+    }
+    for at in [-3.0f32, 2.0] {
+        let e = x + at
+        let near = if at > 0.0 { e - 1.0 } else { e }
+        match eyes {
+            .Open => {
+                for i in 0..6 { dab(mut f, e + (i % 2).to_f32() + look.0, y + (i / 2).to_f32() + look.1, HOLE) }
+                dab(mut f, e + look.0 + (if look.0 >= 0.0 { 1.0 } else { 0.0 }), y + look.1, WHITE)
+            }
+            .Shut => for i in 0..3 { dab(mut f, near + i.to_f32(), y + 1.0, DARK) }
+            .Happy => {
+                dab(mut f, near, y + 2.0, HOLE)
+                dab(mut f, near + 1.0, y + 1.0, HOLE)
+                dab(mut f, near + 2.0, y + 2.0, HOLE)
+            }
+            .Wide => {
+                for i in 0..9 { dab(mut f, near + (i % 3).to_f32(), y + (i / 3).to_f32(), HOLE) }
+                dab(mut f, near + 1.0, y + 1.0, WHITE)
+            }
+        }
+    }
+}
+
+fn below(relief: [f32; 44], x: f32) -> f32 { relief[std.f32.clamp(x * SIZE + FEET_X + 0.5, 0.0, 43.0).to_u64()] / SIZE }
+
+/// Every foot stays on the ground while it goes back and lifts while it goes forward.
+fn paw(mut f: Fur, hip: (f32, f32), phase: f32, relief: [f32; 44], kind: u8) {
+    let x = hip.0 + 3.5 * std.f32.sin(phase)
+    limb(mut f, hip.0, hip.1, x, below(relief, x) - 2.0 * std.f32.max(std.f32.cos(phase), 0.0), kind)
+}
+
+fn walking(phase: f32, sway: f32, relief: [f32; 44], eyes: Eyes) -> Fur {
+    let f = bare()
+    let tilt = std.f32.clamp((below(relief, 7.0) - below(relief, -8.0)) / 15.0, -0.4, 0.4)
+    let bob = std.f32.sin(phase).abs()
+    let (back, front) = (-8.0 * tilt, 6.0 * tilt)
+    tail(mut f, (-10.0, -10.0 + back), (-17.0, -10.0 + back), (-15.0 + 2.0 * sway, -20.0 + back), 2)
+    paw(mut f, (-6.0, -7.0 + back), phase + PI, relief, SHADE)
+    paw(mut f, (6.0, -7.0 + front), phase, relief, SHADE)
+    oval(mut f, -1.0, -9.0 - bob, 10.0, 4.6, tilt, WHITE)
+    oval(mut f, 6.0, -11.0 - bob + front, 4.5, 4.5, 0.0, WHITE)
+    paw(mut f, (-9.0, -8.0 + back), phase, relief, WHITE)
+    paw(mut f, (4.0, -8.0 + front), phase + PI, relief, WHITE)
+    stripes(mut f, [-6.0, -3.0, 0.0], -13.0 - bob - 3.0 * tilt)
+    collar(mut f, 5.0, 11.0, -11.0 + std.f32.floor(front + 0.5))
+    face(mut f, 9.0, -17.0 + std.f32.floor(front + 0.5), eyes, (1.0, 0.0))
+    f
+}
+
+/// `lick` is how high the paw is while it washes its face.
+fn sitting(sway: f32, eyes: Eyes, look: (f32, f32), lick: Option<f32>) -> Fur {
+    let f = bare()
+    tail(mut f, (-6.0, -2.0), (-16.0, 0.0), (-15.0, -7.0 - 2.0 * sway), 2)
+    oval(mut f, -2.0, -6.0, 7.0, 6.3, 0.0, WHITE)
+    oval(mut f, 1.0, -9.0, 5.0, 6.0, 0.0, WHITE)
+    limb(mut f, 1.0, -7.0, 1.0, 0.0, WHITE)
+    limb(mut f, 5.0, -7.0, 5.0, 0.0, WHITE)
+    for y in [-3.0f32, -2.0, -1.0] { spot(mut f, 3.0, y, SHADE) }
+    stripes(mut f, [-7.0, -5.0], -9.0)
+    collar(mut f, -2.0, 5.0, -11.0)
+    face(mut f, 2.0, -18.0 + (if lick is .Some(_) { 1.0 } else { 0.0 }), eyes, look)
+    if lick is .Some(high) {
+        limb(mut f, 6.0, -8.0, 9.0, -11.0, WHITE)
+        limb(mut f, 9.0, -11.0, 7.0, -13.0 - high, WHITE)
+        spot(mut f, 6.0, -13.0 - high, SHADE)
+    }
+    f
+}
+
+fn sleeping(breath: f32, eyes: Eyes) -> Fur {
+    let f = bare()
+    oval(mut f, -1.0, -5.0 - breath * 0.5, 12.0, 5.6 + breath * 0.5, 0.0, WHITE)
+    stripes(mut f, [-7.0, -4.0, -1.0], -10.0 - breath)
+    oval(mut f, 6.0, -3.0, 7.0, 5.0, 0.0, SHADE)
+    face(mut f, 8.0, -5.0, eyes, (0.0, 0.0))
+    tail(mut f, (-12.0, -3.0), (-6.0, 3.0), (4.0, -1.0), 2)
+    f
+}
+
+fn dancing(side: f32) -> Fur {
+    let f = bare()
+    tail(mut f, (-4.0, -3.0), (-14.0 * side - 2.0, -1.0), (-12.0 * side, -12.0), 2)
+    for x in [-5.0f32, 3.0] {
+        limb(mut f, x, -4.0, x, 0.0, WHITE)
+        limb(mut f, x + 1.25, -4.0, x + 1.25, 0.0, WHITE)
+    }
+    oval(mut f, side, -8.0, 5.4, 7.0, 0.0, WHITE)
+    oval(mut f, side, -6.0, 2.6, 4.0, 0.0, SHADE)
+    let (a, b) = (-14.0 - 4.0 * side, -14.0 + 4.0 * side)
+    for low in [0.0f32, 1.0] {
+        limb(mut f, -4.0, -11.0 + low, -10.0, a + low, WHITE)
+        limb(mut f, 4.0, -11.0 + low, 10.0, b + low, WHITE)
+    }
+    collar(mut f, -3.0 + side, 3.0 + side, -14.0)
+    face(mut f, side, -20.0, .Happy, (0.0, 0.0))
+    f
+}
+
+fn stretching() -> Fur {
+    let f = bare()
+    tail(mut f, (-9.0, -13.0), (-15.0, -14.0), (-13.0, -24.0), 2)
+    limb(mut f, -6.0, -9.0, -6.0, 0.0, SHADE)
+    limb(mut f, 5.0, -3.0, 13.0, 0.0, SHADE)
+    oval(mut f, -1.0, -8.0, 11.0, 4.2, 0.42, WHITE)
+    limb(mut f, -9.0, -10.0, -9.0, 0.0, WHITE)
+    limb(mut f, 6.0, -3.0, 16.0, 0.0, WHITE)
+    stripes(mut f, [-6.0, -3.0], -13.0)
+    face(mut f, 10.0, -9.0, .Shut, (0.0, 0.0))
+    collar(mut f, 7.0, 12.0, -3.0)
+    f
+}
+
+fn frightened() -> Fur {
+    let f = bare()
+    tail(mut f, (-9.0, -12.0), (-13.0, -14.0), (-12.0, -26.0), 3)
+    limb(mut f, -6.0, -8.0, -9.0, 0.0, SHADE)
+    limb(mut f, 4.0, -8.0, 7.0, 0.0, SHADE)
+    oval(mut f, -1.0, -12.0, 9.5, 4.8, 0.0, WHITE)
+    oval(mut f, -1.0, -15.0, 6.0, 4.0, 0.0, WHITE)
+    oval(mut f, 6.0, -13.0, 4.5, 4.0, 0.0, WHITE)
+    limb(mut f, -9.0, -9.0, -12.0, 0.0, WHITE)
+    limb(mut f, 6.0, -9.0, 10.0, 0.0, WHITE)
+    for x in [-6.0f32, -4.0, -2.0, 0.0, 2.0] { spot(mut f, x, -20.0 + (x + 2.0).abs() * 0.5, WHITE) }
+    stripes(mut f, [-5.0, -2.0, 1.0], -18.0)
+    collar(mut f, 5.0, 11.0, -11.0)
+    face(mut f, 9.0, -17.0, .Wide, (0.0, 0.0))
+    f
+}

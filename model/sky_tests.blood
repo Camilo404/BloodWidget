@@ -1,0 +1,48 @@
+namespace testblood
+
+test "the sun rises at the left, stands high at noon and sets at the right" {
+    let (dawn, noon, evening) = (heavens(6 * 60), heavens(12 * 60), heavens(18 * 60 - 1))
+    assert dawn.sunny && noon.sunny && evening.sunny
+    assert dawn.x < noon.x && noon.x < evening.x && noon.y < dawn.y && noon.y < evening.y
+    assert noon.day == 1.0 && noon.dusk == 0.0 && dawn.dusk == 1.0
+}
+
+test "the moon crosses the sky by night" {
+    let (early, middle, late) = (heavens(18 * 60), heavens(0), heavens(6 * 60 - 1))
+    assert !early.sunny && !middle.sunny && !late.sunny
+    assert early.x < middle.x && middle.x < late.x && middle.y < early.y && middle.y < late.y
+    assert middle.day == 0.0 && middle.dusk == 0.0
+}
+
+test "the sky is still when animations are off, but the hour goes on" {
+    let at = std.time.date(2026, 12, 23)?
+    let a = State { calm: true, local: .Some(std.time.DateTime { date: at, time: std.time.TimeOfDay { hour: 21, minute: 5, second: 2, nano: 0 } }) }
+    let b = State { calm: true, local: .Some(std.time.DateTime { date: at, time: std.time.TimeOfDay { hour: 21, minute: 5, second: 40, nano: 0 } }) }
+    assert sky_look(a) == sky_look(b)
+    a.calm = false
+    b.calm = false
+    assert sky_look(a) != sky_look(b)
+}
+
+fn ink_in(d: [u8], x0: u64, x1: u64, y0: u64, y1: u64) -> u64 {
+    let n: u64 = 0
+    for y in y0..y1 { for x in x0..x1 { if d[(y * 2 * SKY_W * 2 + x * 2) * 4] > 60 { n += 1 } } }
+    n
+}
+
+test "a full moon is much brighter than a new one" {
+    let full = std.bytes.Bytes.zeroed(SKY_BYTES)
+    let fresh = std.bytes.Bytes.zeroed(SKY_BYTES)
+    paint_sky(Look { minute: 0, beat: 0, age: 0.5, glow: RED }, mut full.slice_mut(0, SKY_BYTES))
+    paint_sky(Look { minute: 0, beat: 0, age: 0.0, glow: RED }, mut fresh.slice_mut(0, SKY_BYTES))
+    let (a, b) = (ink_in(full.view_of(), 184, 226, 7, 49), ink_in(fresh.view_of(), 184, 226, 7, 49))
+    assert a > 1000 && b > 20 && a > b * 3
+}
+
+test "the sky stays dark behind the hour" {
+    let d = std.bytes.Bytes.zeroed(SKY_BYTES)
+    for minute in [0i64, 360, 720, 1079] {
+        paint_sky(Look { minute, beat: 0, age: 0.5, glow: RED }, mut d.slice_mut(0, SKY_BYTES))
+        assert ink_in(d.view_of(), 0, 100, 0, 50) < 40
+    }
+}

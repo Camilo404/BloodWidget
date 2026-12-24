@@ -8,10 +8,11 @@ It shows the clock and the moon, what is playing, and live graphs of CPU, RAM, G
 
 ## Features
 
-- **Clock and moon:** 12-hour or 24-hour clock, date, and the current phase of the moon.
+- **Clock and sky:** 12-hour or 24-hour clock and date, under a sky that follows the hour. The sun crosses it by day and the moon by night, in its current phase; point at it to read the phase and the days left until it is full. Eclipses of the moon darken it minute by minute, and turn it red while they are total. Shooting stars fall now and then at night, and more often during the main meteor showers; point at the sky on those days to read which one it is. All of it is worked out without the internet. Sunrise and sunset are always drawn at 6:00 and 18:00, and an eclipse is announced if it falls in those hours of the night: the widget does not know where you are.
 - **Music:** cover, title, progress and sound bars for whatever is playing through the Windows media controls. Click the cover to play or pause, and scroll over it to change song, or hold Ctrl while scrolling to change the volume. Click the bar under the sound to jump to another moment, if the player allows it. The accent color comes from the cover.
 - **Meters:** the last minute of CPU, RAM and GPU use, and of the download speed, with the upload speed beside it. The network graph adjusts its scale to the busiest second it shows. Point at a graph to read a past value, or at the title of CPU or RAM to see which program uses the most; a red meter shows it while the pointer is on the widget. A meter turns red when its use stays at 90% or more, or when the GPU stays at 85 °C or more, for five seconds. Those limits can be changed.
-- **Docking:** drag or throw it to an edge or corner, and it folds into a gauge there.
+- **Cat:** a small cat walks along the CPU graph. It sweats when the GPU is close to its heat limit, dances to the music and sleeps from 23:00 to 6:00. Sitting, it looks at the pointer; hold the pointer over it to stroke it. A hit on the widget scares it. The settings can send it away.
+- **Docking:** drag or throw it to an edge or corner, and it folds into a gauge there. Thrown, it bounces off the edges of the screen, and each hit shakes the bars.
 - **Modules:** reorder or hide each part from the list in the top bar.
 - **Settings:** the same list changes the clock format, the alarm limits, the language, whether the widget starts with Windows, and whether it tells you about new versions.
 - **Out of the way:** keep it above other windows or on the desktop. While on top, it hides when a full-screen app covers its monitor. It also follows the Windows setting for turning animations off.

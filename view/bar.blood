@@ -52,9 +52,7 @@ fn close_icon(mut v: ui.View<Msg>, _look: ()) { v.canvas_static("ink", ICON) { m
 fn bar_text(s: State) -> str {
     if s.board.editing { return say(s.english, "AJUSTES", "SETTINGS") }
     let .Some(dt) = s.local else { return "" }
-    if !on_moon(s) { return date_text(dt.date, s.english) }
-    let age = moon_age(dt.date)
-    "${moon_name(age, s.english)} ${percent_text(moon_lit(age))}"
+    sky_note(s) ?? date_text(dt.date, s.english)
 }
 
 fn bar_view(mut v: ui.View<Msg>, s: State) {
@@ -66,10 +64,10 @@ fn bar_view(mut v: ui.View<Msg>, s: State) {
     let (on_top, editing) = (s.dock.place.on_top, s.board.editing)
     let faint = faded(mut v, seen)
     let bright = letters(mut v, ink(), mono())
-    let words = letters(mut v, if editing || on_moon(s) { ink() } else { dim() }, mono())
+    let words = letters(mut v, if editing || sky_note(s) is .Some(_) { ink() } else { dim() }, mono())
     let button = v.style(ui.Style { hover_bg: .Some(gray(44)) })
     let square = ui.Box { w: .Fixed(BUTTON), h: .Fixed(BUTTON), style: button }
-    v.row("today", room(ui.Rect.new(at.x + PAD, at.y + BAR_Y + 1.0, 160.0, 18.0), faint, .Start)) { mut v => v.text("text", bar_text(s), words) }
+    v.row("today", room(ui.Rect.new(at.x + PAD, at.y + BAR_Y + 1.0, 206.0, 18.0), faint, .Start)) { mut v => v.text("text", bar_text(s), words) }
     v.row("buttons", room(ui.Rect.new(at.x + at.w - PAD - 154.0, at.y + BAR_Y, 160.0, BUTTON), faint, .End)) { mut v =>
         if open {
             let here = v.scope_id()

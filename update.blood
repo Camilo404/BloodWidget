@@ -80,6 +80,8 @@ fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
     hear(mut s, s.now_ms)
     s.hidden = s.dock.place.on_top && Windows.covered()
     if s.hidden { ignore(mut s.attention) }
+    watch_meteors(mut s)
+    tend_pet(mut s)
     if Windows.pointer().down == 0 && !s.dock.dragging && !sliding(s) { keep_on_screen(mut s.dock, Windows.screen(), s.board.tall) }
     Windows.set_on_top(s.dock.place.on_top)
     fit_shape(mut s, true)
@@ -102,6 +104,7 @@ fn on_frame(mut s: State) needs { Windows } {
     hear_sound(mut s, step)
     glide_board(mut s, step)
     glide_player(mut s, step)
+    tend_pet(mut s)
     fit_shape(mut s, false)
 }
 
@@ -120,6 +123,11 @@ fn animate(mut s: State, dt: f32) {
 fn tell_time(mut s: State) needs { std.sys.Clock } {
     let was = clock_of(s)
     s.local = try { .Some(std.time.local(std.sys.Clock.wall())?) } catch { std.sys.IoError { .. } => .None }
+    let utc = std.f64.floor(std.time.wall_ns().to_f64() / 60000000000.0) / 1440.0
+    if utc != s.utc || s.moon.full == 0.0 {
+        s.utc = utc
+        s.moon = moon_at(utc)
+    }
     if clock_of(s) != was { s.decode_ms = s.now_ms }
 }
 

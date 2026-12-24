@@ -1,0 +1,121 @@
+namespace testblood
+
+fn day(year: i32, month: std.time.Month, d: std.time.Day, hour: f64) -> f64 { std.time.days_from_civil(std.time.Date { year, month, day: d }).to_f64() + hour / 24.0 }
+
+const MINUTES: f64 = 1.0 / 1440.0
+
+test "new and full moons come at their real time" {
+    assert (phase_time(0.0) - day(2000, 1, 6, 18.0 + 14.0 / 60.0)).abs() < 5.0 * MINUTES
+    assert (moon_at(day(2025, 3, 10, 0.0)).full - day(2025, 3, 14, 6.0 + 55.0 / 60.0)).abs() < 5.0 * MINUTES
+    assert (moon_at(day(2026, 3, 1, 0.0)).full - day(2026, 3, 3, 11.0 + 38.0 / 60.0)).abs() < 5.0 * MINUTES
+}
+
+test "the age goes from one new moon to the next" {
+    let m = moon_at(day(2025, 3, 14, 6.9))
+    assert (m.age - 0.5).abs() < 0.001
+    let last: f32 = 0.0
+    for i in 0..28 {
+        let age = moon_at(phase_time(300.0) + 0.5 + i.to_f64()).age
+        assert age > last && age < 1.0
+        last = age
+    }
+}
+
+test "eclipses of the moon are the real ones" {
+    let real: [(f64, f64, f64); 3] = [
+        (day(2025, 3, 14, 6.0 + 59.0 / 60.0), 0.3485, 65.0),
+        (day(2025, 9, 7, 18.0 + 12.0 / 60.0), -0.2752, 82.0),
+        (day(2026, 3, 3, 11.0 + 34.0 / 60.0), -0.3765, 58.0),
+    ]
+    for (peak, gamma, total) in real {
+        let .Some(e) = moon_at(peak - 2.0).eclipse else { assert false; return }
+        assert (e.peak - peak).abs() < 5.0 * MINUTES
+        assert (e.gamma - gamma).abs() < 0.01
+        assert (e.total * 120.0 - total).abs() < 4.0
+    }
+    let .Some(part) = moon_at(day(2026, 8, 27, 0.0)).eclipse else { assert false; return }
+    assert part.total == 0.0 && (part.peak - day(2026, 8, 28, 4.0 + 13.0 / 60.0)).abs() < 5.0 * MINUTES
+}
+
+test "a year whose full moons only touch the faint shadow has no eclipse" {
+    let at = day(2027, 1, 1, 0.0)
+    while at < day(2027, 12, 12, 0.0) {
+        assert moon_at(at).eclipse is .None
+        at += 10.0
+    }
+}
+
+test "the shadow comes in from the left, covers the moon and leaves by the right" {
+    let m = moon_at(day(2025, 3, 13, 0.0))
+    let .Some(e) = m.eclipse else { assert false; return }
+    let .Some(first) = shade_at(m, e.peak - 1.2 / 24.0) else { assert false; return }
+    let .Some(middle) = shade_at(m, e.peak) else { assert false; return }
+    let .Some(last) = shade_at(m, e.peak + 1.2 / 24.0) else { assert false; return }
+    assert first.x < -1.0 && last.x > 1.0 && !first.total && middle.total && !last.total
+    assert middle.r > 1.0 + middle.y.abs()
+    assert shade_at(m, e.peak + 4.0 / 24.0) is .None
+}
+
+test "days are counted by the calendar of the user" {
+    assert days_until(10.1, 10.0, 0.95) == 1 && days_until(10.1, 10.0, 0.5) == 0 && days_until(9.9, 10.0, 0.05) == -1
+    assert (part_at(10.25, 10.0, 0.9) - 0.15).abs() < 0.0001
+}
+
+test "showers come back every year, also around the new year" {
+    let .Some(peak) = shower_on(std.time.date(2027, 8, 12)?) else { assert false; return }
+    assert shower_text(peak, false) == "perseidas · máximo hoy" && peak.power == 1.0
+    let .Some(before) = shower_on(std.time.date(2026, 12, 31)?) else { assert false; return }
+    assert shower_text(before, false) == "cuadrántidas · máx en 3 d"
+    let .Some(after) = shower_on(std.time.date(2026, 12, 23)?) else { assert false; return }
+    assert shower_text(after, true) == "ursids · ends in 4 d"
+    assert shower_on(std.time.date(2027, 3, 1)?) is .None
+}
+
+fn night(calm: bool, hour: std.time.Hour) -> State {
+    let s = State { calm, local: .Some(std.time.DateTime { date: std.time.Date { year: 2026, month: 12, day: 14 }, time: std.time.TimeOfDay { hour, minute: 0, second: 0, nano: 0 } }) }
+    settle_board(mut s)
+    s
+}
+
+fn meteors_in(mut s: State, seconds: u64) -> u64 {
+    let n: u64 = 0
+    for i in 0..seconds {
+        s.now_ms = 1000.0 * (i + 100).to_f64()
+        watch_meteors(mut s)
+        if s.meteor.born_ms == s.now_ms { n += 1 }
+    }
+    n
+}
+
+test "meteors fall by night, and never with animations off" {
+    let (dark, noon, calm) = (night(false, 23), night(false, 12), night(true, 23))
+    let n = meteors_in(mut dark, 3600)
+    assert n > 120 && n < 260
+    assert meteors_in(mut noon, 600) == 0 && meteors_in(mut calm, 600) == 0
+}
+
+test "every note about the sky fits beside the buttons" {
+    for english in [false, true] {
+        for which in 0..8 { for days in [-3i64, 0, 4] { assert letters_in(shower_text(Falling { which, days, power: 1.0 }, english)) <= 28 } }
+    }
+}
+
+test "the moon tells how long until it is full, and of an eclipse that is near" {
+    let s = night(false, 0)
+    let .Some(dt) = s.local else { assert false; return }
+    s.utc = day(2025, 3, 11, 0.0)
+    s.moon = moon_at(s.utc)
+    assert moon_note(s, dt) == "gibosa 87% · eclipse en 3 d"
+    s.utc = day(2025, 4, 10, 0.0)
+    s.moon = moon_at(s.utc)
+    assert moon_note(s, dt) == "gibosa 90% · llena en 3 d"
+    s.utc = day(2025, 3, 14, 7.0)
+    s.moon = moon_at(s.utc)
+    assert moon_note(s, dt).starts_with("eclipse total · ")
+}
+
+fn letters_in(text: str) -> u64 {
+    let n: u64 = 0
+    for b in std.bytes.of_str(text) { if b < 128 || b >= 192 { n += 1 } }
+    n
+}

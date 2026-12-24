@@ -4,7 +4,7 @@ const HEAD_H: f32 = 20.0
 
 fn lens(s: State) -> Option<f32> {
     let .Some((x, y)) = s.attention.hand else { return .None }
-    if s.board.list > 0.0 || x < PAD || x > PAD + GRAPH_W { return .None }
+    if on_pet(s) || s.board.list > 0.0 || x < PAD || x > PAD + GRAPH_W { return .None }
     for m in CPU..MODULES {
         if present(s, m) && y >= s.board.y[m] + HEAD_H && y < s.board.y[m] + TALL[m] { return .Some(x - PAD) }
     }
@@ -72,6 +72,7 @@ struct Meter {
     alarm: bool
     slide: f32
     lens: Option<f32>
+    shake: (f32, f32)
 }
 
 fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
@@ -81,7 +82,7 @@ fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
     let pitch = std.f32.min(90.0, (WIDTH - PAD) / std.f32.max(meters(s.board).to_f32(), 1.0))
     let k = Meter {
         m, i, to: slot(s, i), layout: layout(s.dock), top: s.board.y[m], shown, q: shut(s)
-        history: history(s.vitals, m), column: ui.Rect.new(PAD + i.to_f32() * pitch, TOP, pitch - 10.0, std.f32.max(s.board.tall - TOP - 48.0, 20.0)), live: reading(s.vitals, m), alarm: hot(s.vitals, m), slide: slide_of(s), lens: lens(s)
+        history: history(s.vitals, m), column: ui.Rect.new(PAD + i.to_f32() * pitch, TOP, pitch - 10.0, std.f32.max(s.board.tall - TOP - 48.0, 20.0)), live: reading(s.vitals, m), alarm: hot(s.vitals, m), slide: slide_of(s), lens: lens(s), shake: (s.dock.shake_x.x, s.dock.shake_y.x)
     }
     let ago = ""
     let value: Option<f32> = if k.live >= 0.0 { .Some(k.live) } else { .None }
@@ -184,7 +185,7 @@ fn meter_graph(mut v: ui.View<Msg>, k: Meter, at: ui.Rect) {
         v.canvas_styled("ink", size, plot) { mut c, _ =>
             c.set_alpha(seen)
             if drawn < 1.0 { c.set_clip(ui.Rect.new(0.0, 0.0, size.w * drawn, size.h)) }
-            if drawn > 0.0 { paint_graph(k.history, k.alarm, k.slide, size, mut c) }
+            if drawn > 0.0 { paint_graph(k.history, k.alarm, k.slide, k.shake, size, mut c) }
         }
     }
 }

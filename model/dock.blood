@@ -33,6 +33,10 @@ pub struct Dock {
     near_x: i32 = 0
     near_y: i32 = 0
     lit: ui.motion.Pose = still(0.0)
+    fly_x: Flight = Flight {}
+    fly_y: Flight = Flight {}
+    shake_x: ui.motion.Pose = still(0.0)
+    shake_y: ui.motion.Pose = still(0.0)
 }
 
 fn dock_at(place: Place) -> Dock {
@@ -83,6 +87,8 @@ fn pull(mut d: Dock, tall: f32, dx: f32, dy: f32) -> bool {
     d.place = Place { x: x + dx, y: y + dy, on_top: d.place.on_top }
     d.slip_x = still(0.0)
     d.slip_y = still(0.0)
+    d.fly_x = Flight {}
+    d.fly_y = Flight {}
     if d.dragging { return false }
     d.dragging = true
     d.drag_x = d.place.x
@@ -113,7 +119,9 @@ fn land(mut d: Dock, on: Screen, tall: f32) {
     if known(on) { d.floor = on.bottom }
     let thrown = d.speed_x * d.speed_x + d.speed_y * d.speed_y > THROW * THROW
     let aim = if thrown {
-        flush(Place { x: std.f32.floor(from.x + d.speed_x * REACH), y: std.f32.floor(from.y + d.speed_y * REACH), ..from }, on, tall)
+        let x = bounced(from.x + d.speed_x * REACH, on.left, on.right - WIDTH, on.free_left != 0, on.free_right != 0)
+        let y = bounced(from.y + d.speed_y * REACH, on.top, on.bottom - tall, on.free_top != 0, on.free_bottom != 0)
+        flush(Place { x: std.f32.floor(x), y: std.f32.floor(y), ..from }, on, tall)
     } else { from }
     d.place = dock(aim, on, tall)
     if docked(d.place) {
@@ -122,9 +130,14 @@ fn land(mut d: Dock, on: Screen, tall: f32) {
     }
     d.slip_x = ui.motion.Pose { x: from.x - d.place.x, v: if thrown { d.speed_x } else { 0.0 } }
     d.slip_y = ui.motion.Pose { x: from.y - d.place.y, v: if thrown { d.speed_y } else { 0.0 } }
-    d.near_x = d.place.dock_x
-    d.near_y = d.place.dock_y
-    d.lit = still(level(docked(d.place)))
+    if thrown && known(on) {
+        d.fly_x = flight(d.slip_x, d.place.dock_x, on.left - d.place.x, on.right - WIDTH - d.place.x)
+        d.fly_y = flight(d.slip_y, d.place.dock_y, on.top - d.place.y, on.bottom - tall - d.place.y)
+    }
+    let flies = flying(d)
+    d.near_x = if flies { 0 } else { d.place.dock_x }
+    d.near_y = if flies { 0 } else { d.place.dock_y }
+    d.lit = still(level(docked(d.place) && !flies))
     d.dragging = false
 }
 
@@ -136,13 +149,31 @@ fn glide_dock(mut d: Dock, goal: f32, dt: f32, calm: bool) {
     let x_first = folding == (d.side_x == 0)
     d.fold_x = spring(d.fold_x, goal, if x_first { 0.35 } else { 0.46 }, bounce, dt, 0.001)
     d.fold_y = spring(d.fold_y, goal, if x_first { 0.46 } else { 0.35 }, bounce, dt, 0.001)
-    d.slip_x = spring(d.slip_x, 0.0, 0.42, if d.place.dock_x != 0 { 0.15 } else { 0.0 }, dt, 0.3)
-    d.slip_y = spring(d.slip_y, 0.0, 0.42, if d.place.dock_y != 0 { 0.15 } else { 0.0 }, dt, 0.3)
+    if d.fly_x.on {
+        let hit = fly(mut d.slip_x, mut d.fly_x, d.place.dock_x, dt)
+        if hit != 0.0 {
+            d.shake_x.v += knock(hit)
+            strike(mut d, side_of(hit), 0, hit)
+        }
+    } else { d.slip_x = spring(d.slip_x, 0.0, 0.42, if d.place.dock_x != 0 { 0.15 } else { 0.0 }, dt, 0.3) }
+    if d.fly_y.on {
+        let hit = fly(mut d.slip_y, mut d.fly_y, d.place.dock_y, dt)
+        if hit != 0.0 {
+            d.shake_y.v += knock(hit)
+            strike(mut d, 0, side_of(hit), hit)
+        }
+    } else { d.slip_y = spring(d.slip_y, 0.0, 0.42, if d.place.dock_y != 0 { 0.15 } else { 0.0 }, dt, 0.3) }
+    d.shake_x = spring(d.shake_x, 0.0, 0.42, 0.75, dt, 0.02)
+    d.shake_y = spring(d.shake_y, 0.0, 0.3, 0.75, dt, 0.02)
     d.lit = spring(d.lit, lit_target(d), if d.dragging { 0.25 } else { 0.7 }, 0.0, dt, 0.005)
     if calm {
         d.fold_x = still(goal)
         d.fold_y = still(goal)
         d.slip_x = still(0.0)
         d.slip_y = still(0.0)
+        d.fly_x = Flight {}
+        d.fly_y = Flight {}
+        d.shake_x = still(0.0)
+        d.shake_y = still(0.0)
     }
 }

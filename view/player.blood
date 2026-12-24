@@ -20,7 +20,7 @@ fn wheel_hint(s: State, wide: bool) -> str {
     if wide { say(s.english, "rueda: otra · ctrl: vol", "wheel: skip · ctrl: vol") } else { say(s.english, "rueda: otra", "wheel: skip") }
 }
 
-fn paint_sound(sound: Sound, progress: f32, aim: Option<f32>, color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_sound(sound: Sound, progress: f32, aim: Option<f32>, shake: (f32, f32), color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
     let base = size.h - 4.0
     let solid = pen(DOT, gray(168))
     let half = dotted(solid)
@@ -28,7 +28,8 @@ fn paint_sound(sound: Sound, progress: f32, aim: Option<f32>, color: ui.Color, s
     for i in 0..count {
         let band = i * 32 / count
         let x = i.to_f32() * BAR_STEP
-        let rows = (sound.level[band] * BARS_H / DOT + 0.5).to_i64()
+        let rise = if sound.level[band] > 0.0 { swash(shake, x / size.w) * 0.7 } else { 0.0 }
+        let rows = (std.f32.clamp(sound.level[band] * BARS_H + rise, 0.0, BARS_H) / DOT + 0.5).to_i64()
         for col in 0..2 {
             let at = x + (col.to_f32() + 0.5) * DOT
             let from = base - (if col == 0 { 0.0 } else { DOT })
@@ -152,6 +153,6 @@ fn player_view(mut v: ui.View<Msg>, s: State) {
         } else { v.text_box("text", artist, .Fixed(size.w), .Hug, words) }
     }
     v.row("sound", room(ui.Rect.new(left, spot.y + COVER_H - size.h, size.w, size.h), faint, .Start)) { mut v =>
-        v.canvas("ink", size) { mut c, _ => paint_sound(s.player.sound, track.progress, aim, color, size, mut c) }
+        v.canvas("ink", size) { mut c, _ => paint_sound(s.player.sound, track.progress, aim, (s.dock.shake_x.x, s.dock.shake_y.x), color, size, mut c) }
     }
 }

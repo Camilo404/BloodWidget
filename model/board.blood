@@ -9,25 +9,25 @@ const GPU: u64 = 4
 const NET: u64 = 5
 const KEYS: [str; 6] = ["clock", "music", "cpu", "ram", "gpu", "net"]
 const LETTERS: [str; 6] = ["", "", "C", "R", "G", "↓"]
-const TALL: [f32; 6] = [52.0, 64.0, 64.0, 64.0, 64.0, 64.0]
+const TALL: [f32; 6] = [66.0, 64.0, 64.0, 64.0, 64.0, 64.0]
 const WIDTH: f32 = 300.0
-const WINDOW_H: f32 = 514.0
+const WINDOW_H: f32 = 528.0
 const PAD: f32 = 20.0
 const TOP: f32 = 42.0
 const GAP: f32 = 16.0
 const ROWS_Y: f32 = 66.0
 const ROW_H: f32 = 34.0
 const CHOICES_Y: f32 = ROWS_Y + 6.0 * ROW_H + 30.0
-const CHOICE_H: f32 = 28.0
-const LIST_H: f32 = CHOICES_Y + 7.0 * CHOICE_H + 12.0
+const CHOICE_H: f32 = 26.0
+const LIST_H: f32 = CHOICES_Y + 8.0 * CHOICE_H + 12.0
 
 @derive(Copy)
 pub struct Board {
     order: [u64; 6] = [0, 1, 2, 3, 4, 5]
     shown: [bool; 6] = [true; 6]
-    y: [f32; 6] = [42.0, 110.0, 110.0, 190.0, 270.0, 350.0]
+    y: [f32; 6] = [42.0, 124.0, 124.0, 204.0, 284.0, 364.0]
     seen: [f32; 6] = [1.0, 0.0, 1.0, 1.0, 1.0, 1.0]
-    tall: f32 = 434.0
+    tall: f32 = 448.0
     editing: bool = false
     list: f32 = 0.0
     row: [f32; 6] = [66.0, 100.0, 134.0, 168.0, 202.0, 236.0]

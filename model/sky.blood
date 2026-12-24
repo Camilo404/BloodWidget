@@ -1,0 +1,50 @@
+namespace testblood
+
+const SKY_W: u64 = 260
+const SKY_H: u64 = 66
+const HORIZON: u64 = 64
+const BODY_X: f32 = 205.0
+const SWING: f32 = 30.0
+const CLIMB: f32 = 36.0
+const SUN_R: f32 = 17.0
+const MOON_R: f32 = 21.0
+
+/// What the sky shows. Two equal looks paint the same picture.
+@derive(Copy, Eq)
+pub struct Look { minute: i64, beat: i64, age: f32, glow: u32, shade: Option<Shade> = .None }
+
+fn sky_look(s: State) -> Option<Look> {
+    let .Some(dt) = s.local else { return .None }
+    let minute = minute_of(dt.time)
+    let beat = if s.calm { 0 } else { minute * 30 + dt.time.second.to_i64() / 2 }
+    .Some(Look { minute, beat, age: s.moon.age, glow: accent_rgb(s), shade: shade_at(s.moon, s.utc) })
+}
+
+fn sky_seen(s: State) -> bool { !s.hidden && open_part(s) > 0.01 && s.board.seen[CLOCK] * (1.0 - s.board.list) > 0.01 }
+
+@derive(Copy)
+struct Heavens { sunny: bool, x: f32, y: f32, day: f32, dusk: f32 }
+
+/// The sun is up from 6:00 to 18:00 and the moon the rest of the time, wherever the user is.
+fn heavens(minute: i64) -> Heavens {
+    let hour = minute.to_f32() / 60.0
+    let sunny = hour >= 6.0 && hour < 18.0
+    let since = if hour >= 18.0 { hour - 18.0 } else if sunny { hour - 6.0 } else { hour + 6.0 }
+    let turn = PI * since / 12.0
+    let height = std.f32.sin(PI * (hour - 6.0) / 12.0)
+    Heavens {
+        sunny
+        x: BODY_X - std.f32.cos(turn) * SWING
+        y: HORIZON.to_f32() - std.f32.sin(turn) * CLIMB
+        day: ramp(height, -0.08, 0.35)
+        dusk: 1.0 - ramp(height.abs(), 0.02, 0.42)
+    }
+}
+
+@overflow(wrap)
+fn chance(n: u64) -> f32 {
+    let x = (n + 1) * 2654435761 % 4294967296
+    x = (x ^ (x >> 15)) * 2246822519 % 4294967296
+    x = (x ^ (x >> 13)) * 3266489917 % 4294967296
+    ((x ^ (x >> 16)) % 65536).to_f32() / 65536.0
+}

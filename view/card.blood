@@ -44,6 +44,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         v.stack("clock", whole()) { mut v => clock_view(mut v, s) }
         v.stack("player", whole()) { mut v => player_view(mut v, s) }
         for m in CPU..MODULES { v.stack(KEYS[m], whole()) { mut v => meter(mut v, s, m) } }
+        v.stack("pet", whole()) { mut v => pet_view(mut v, s) }
         v.stack("empty", whole()) { mut v => empty_view(mut v, s) }
         v.stack("list", whole()) { mut v => list_view(mut v, s) }
         v.stack("bar", whole()) { mut v => bar_view(mut v, s) }

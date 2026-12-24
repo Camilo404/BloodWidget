@@ -1,72 +1,61 @@
 namespace testblood
 
-const MOON_BOX: f32 = 52.0
-const MOON_R: f32 = 17.0
-const ORBIT_R: f32 = 23.0
 const PRINT: ui.Size = ui.Size { w: 104.0, h: 38.0 }
-
-fn paint_moon(age: f32, mut c: ui.canvas.Ctx) {
-    let st = pen(DOT, gray(214))
-    let mid = MOON_BOX * 0.5
-    let side = (MOON_BOX / DOT).to_u64()
-    for row in 0..side {
-        let y = (row.to_f32() + 0.5) * DOT
-        let from: Option<f32> = .None
-        for col in 0..(side + 1) {
-            let x = (col.to_f32() + 0.5) * DOT
-            let (ux, uy) = ((x - mid) / MOON_R, (y - mid) / MOON_R)
-            let on = ux * ux + uy * uy <= 1.0 && moon_light(ux, uy, age) * 16.0 > threshold(row, col) + 0.5
-            if on && from is .None { from = .Some(x - 0.5 * DOT) }
-            if !on && from is .Some(a) {
-                line(mut c, a, y, x - 0.5 * DOT, y, st)
-                from = .None
-            }
-        }
-    }
-    let dust = pen(1.0, gray(96))
-    let specks: [(f32, f32); 6] = [(3.0, 8.5), (9.0, 1.5), (46.0, 3.5), (50.0, 41.5), (5.0, 45.5), (40.0, 50.5)]
-    for (x, y) in specks { line(mut c, x, y, x + 1.0, y, dust) }
-}
-
-fn paint_marks(mut c: ui.canvas.Ctx) {
-    let mid = MOON_BOX * 0.5
-    let mark = pen(1.0, gray(84))
-    for i in 0..12 {
-        let a = i.to_f32() * PI / 6.0
-        let (x, y) = (std.f32.cos(a), std.f32.sin(a))
-        line(mut c, mid + x * (ORBIT_R - 1.0), mid + y * (ORBIT_R - 1.0), mid + x * (ORBIT_R + 1.0), mid + y * (ORBIT_R + 1.0), mark)
-    }
-}
-
-fn moon_canvas(mut v: ui.View<Msg>, age: f32) {
-    v.canvas_static("ink", ui.Size { w: MOON_BOX, h: MOON_BOX }) { mut c =>
-        paint_moon(age, mut c)
-        paint_marks(mut c)
-    }
-}
+const HOUR_Y: f32 = 6.0
+const SKY: ui.Size = ui.Size { w: 260.0, h: 66.0 }
 
 fn worn_canvas(mut v: ui.View<Msg>, _look: ()) { v.canvas_static("ink", PRINT) { mut c => paint_worn(PRINT, 1.0, mut c) } }
 
 fn half_stamp(mut v: ui.View<Msg>, look: (bool, ui.Color)) { stamp(mut v, "half", if look.0 { "AM" } else { "PM" }, look.1) }
 
-fn paint_orbit(second: f32, color: ui.Color, mut c: ui.canvas.Ctx) {
-    let mid = ui.canvas.Pt.new(MOON_BOX * 0.5, MOON_BOX * 0.5)
-    let a = second / 60.0 * 2.0 * PI - 0.5 * PI
-    for i in 0..5 {
-        let back = a - i.to_f32() * 0.1
-        c.arc(mid, ORBIT_R, back - 0.1, back, pen(1.5, color.with_alpha(0.8 - i.to_f32() * 0.16)))
-    }
-    let (x, y) = (mid.x + std.f32.cos(a) * ORBIT_R, mid.y + std.f32.sin(a) * ORBIT_R)
-    line(mut c, x - 0.01, y, x + 0.01, y, ui.canvas.StrokeStyle { width: 5.0, ink: color, caps: ui.CAP_ROUND })
-}
-
-fn moon_spot(s: State) -> ui.Rect {
+fn sky_spot(s: State) -> ui.Rect {
     let at = card(s)
-    ui.Rect.new(at.x + at.w - PAD - MOON_BOX * 0.5 - ORBIT_R - 1.0, at.y + s.board.y[CLOCK], MOON_BOX, MOON_BOX)
+    ui.Rect.new(at.x + PAD, at.y + s.board.y[CLOCK], SKY.w, SKY.h)
 }
 
-fn on_moon(s: State) -> bool {
-    if s.attention.hand is .Some((x, y)) { present(s, CLOCK) && s.board.list == 0.0 && moon_spot(s).contains(x, y) } else { false }
+fn moon_note(s: State, dt: std.time.DateTime) -> str {
+    let part = minute_of(dt.time).to_f64() / 1440.0
+    let days = days_until(s.moon.full, s.utc, part)
+    let seen = "${moon_name(s.moon.age, s.english)} ${percent_text(moon_lit(s.moon.age))} · "
+    if s.moon.eclipse is .Some(e) && eclipse_by_night(e, s.utc, part) && s.utc < e.peak + e.half / 24.0 {
+        let left = days_until(e.peak, s.utc, part)
+        let minute = std.num.min((part_at(e.peak, s.utc, part) * 1440.0 + 0.5).to_i64(), 1439)
+        let peak = clock_text(std.time.TimeOfDay { hour: std.time.Hour((minute / 60).to_u8()), minute: std.time.Minute((minute % 60).to_u8()), second: 0, nano: 0 }, s.day24)
+        if shade_at(s.moon, s.utc) is .Some(shade) {
+            return "${say(s.english, if shade.total { "eclipse total" } else { "eclipse parcial" }, if shade.total { "total eclipse" } else { "partial eclipse" })} · ${peak}"
+        }
+        if left <= 0 { return "${seen}eclipse ${peak}" }
+        if left <= 7 { return "${seen}eclipse ${say(s.english, "en", "in")} ${left} d" }
+    }
+    if days == 0 { return "${seen}${say(s.english, "llena hoy", "full today")}" }
+    let wait = if days > 0 { days } else { days_until(s.moon.next, s.utc, part) }
+    "${seen}${say(s.english, "llena en", "full in")} ${wait} d"
+}
+
+/// What the sky says under the pointer: the shower of these days, or the moon.
+fn sky_note(s: State) -> Option<str> {
+    let .Some((x, y)) = s.attention.hand else { return .None }
+    let .Some(dt) = s.local else { return .None }
+    let sky = sky_spot(s)
+    if !present(s, CLOCK) || s.board.list > 0.0 || !sky.contains(x, y) { return .None }
+    let h = heavens(minute_of(dt.time))
+    let (dx, dy) = (x - sky.x - h.x, y - sky.y - h.y)
+    let on_body = dx * dx + dy * dy <= MOON_R * MOON_R
+    if !on_body && shower_on(dt.date) is .Some(f) { return .Some(shower_text(f, s.english)) }
+    if on_body || x > sky.x + BODY_X - SWING - MOON_R { .Some(moon_note(s, dt)) } else { .None }
+}
+
+/// A short trail that burns out from its tail.
+fn paint_meteor(m: Meteor, now: f64, mut c: ui.canvas.Ctx) {
+    let t = ((now - m.born_ms) / METEOR_MS).to_f32()
+    if t < 0.0 || t >= 1.0 { return }
+    let fade = 1.0 - ramp(t, 0.55, 1.0)
+    for i in 0..18 {
+        let back = t - i.to_f32() * 0.016
+        if back < 0.0 { return }
+        let (x, y) = (std.f32.floor(m.x + m.dx * back), std.f32.floor(m.y + m.dy * back) + 0.5)
+        line(mut c, x, y, x + (if i < 2 { 2.0 } else { 1.0 }), y, pen(1.0, glow(fade * (1.0 - i.to_f32() / 18.0))))
+    }
 }
 
 fn clock_view(mut v: ui.View<Msg>, s: State) {
@@ -75,6 +64,12 @@ fn clock_view(mut v: ui.View<Msg>, s: State) {
     let side = layout(s.dock) == .Side
     let top = s.board.y[CLOCK]
     let here = s.board.seen[CLOCK] * (1.0 - s.board.list)
+    if s.local is .Some(_) && open_part(s) * here > 0.01 && ui.ExternalSlot.new(SKY_SLOT) is .Some(slot) {
+        v.row("sky", room(sky_spot(s), faded(mut v, open_part(s) * here), .Start)) { mut v => v.image("picture", SKY, ui.ImageId.external(slot)) }
+        if meteor_falls(s) {
+            v.row("meteor", room(sky_spot(s), faded(mut v, open_part(s) * here), .Start)) { mut v => v.canvas("ink", SKY) { mut c, _ => paint_meteor(s.meteor, s.now_ms, mut c) } }
+        }
+    }
     let shown = if gauge_clock(s.board) { std.f32.max(here, gauge_part(s)) } else { here }
     if shown > 0.01 {
         let small: f32 = if side { 18.0 } else { 26.0 }
@@ -84,7 +79,7 @@ fn clock_view(mut v: ui.View<Msg>, s: State) {
             else { ui.Rect.new(g.x + 14.0, g.y + 8.0, 70.0, 28.0) }
         let points = std.f32.floor(mix(48.0, small, q) * 2.0 + 0.5) * 0.5
         let face = v.style(ui.Style { color: .Some(accent(s)), font: ui.Font.sized(points, FACE_DISPLAY), opacity: shown })
-        v.row("clock", room(between(s, ui.Rect.new(PAD, top, 130.0, 52.0), to), ui.StyleId.none(), .Start)) { mut v => v.text("time", time, face) }
+        v.row("clock", room(between(s, ui.Rect.new(PAD, top + HOUR_Y, 130.0, 52.0), to), ui.StyleId.none(), .Start)) { mut v => v.text("time", time, face) }
     }
     if s.local is .Some(dt) {
         let open = open_part(s) * here
@@ -104,14 +99,10 @@ fn beside_clock(mut v: ui.View<Msg>, s: State, dt: std.time.DateTime, faint: ui.
     let at = card(s)
     let top = at.y + s.board.y[CLOCK]
     let color = accent(s)
-    let second = dt.time.second.to_f32() - 1.0 + slide_of(s)
-    let size = ui.Size { w: MOON_BOX, h: MOON_BOX }
-    v.row("moon", room(moon_spot(s), faint, .Start)) { mut v => v.memo("moon", moon_age(dt.date), moon_canvas) }
-    v.row("orbit", room(moon_spot(s), faint, .Start)) { mut v => v.canvas("ink", size) { mut c, _ => paint_orbit(second, color, mut c) } }
-    v.row("worn", room(ui.Rect.new(at.x + PAD, top + 7.0, PRINT.w, PRINT.h), faint, .Start)) { mut v => v.memo("worn", (), worn_canvas) }
+    v.row("worn", room(ui.Rect.new(at.x + PAD, top + HOUR_Y + 7.0, PRINT.w, PRINT.h), faint, .Start)) { mut v => v.memo("worn", (), worn_canvas) }
     if s.day24 { return }
     let after = v.measure_text(clock_of(s), ui.Font.sized(48.0, FACE_DISPLAY)) + 8.0
-    v.row("half", room(ui.Rect.new(at.x + PAD + after, top + 27.0, 30.0, 18.0), faint, .Start)) { mut v =>
+    v.row("half", room(ui.Rect.new(at.x + PAD + after, top + HOUR_Y + 27.0, 30.0, 18.0), faint, .Start)) { mut v =>
         v.memo("half", (dt.time.hour.to_i64() < 12, color), half_stamp)
     }
 }

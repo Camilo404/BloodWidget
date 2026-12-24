@@ -23,6 +23,11 @@ namespace testblood
 
 pub struct State {
     local: Option<std.time.DateTime> = .None
+    utc: f64 = 0.0
+    moon: Moon = Moon {}
+    meteor: Meteor = Meteor {}
+    pet: Pet = Pet {}
+    pet_on: bool = true
     vitals: Vitals = Vitals {}
     player: Player = Player {}
     board: Board = Board {}
@@ -56,5 +61,5 @@ fn moving(s: State) -> bool {
     let a = s.attention
     if s.hidden { return false }
     a.awake || a.touched || a.life > 0.0 || s.dock.dragging || sliding(s) || !at_rest(s.dock.lit, lit_target(s.dock))
-        || decoding(s) || board_moving(s) || player_moving(s)
+        || decoding(s) || board_moving(s) || player_moving(s) || meteor_falls(s) || shaking(s.dock)
 }

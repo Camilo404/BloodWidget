@@ -1,0 +1,67 @@
+namespace testblood
+
+const PULL: f32 = 6000.0
+const LIVELY: f32 = 0.45
+const MOST_BACK: f32 = 1100.0
+const LEAST_BACK: f32 = 130.0
+const SLOW: f32 = 300.0
+const HARD: f32 = 2500.0
+
+/// A throw along one axis, until it slows down. `lo` and `hi` are the edges, measured from where it will rest.
+@derive(Copy)
+pub struct Flight { on: bool = false, lo: f32 = 0.0, hi: f32 = 0.0 }
+
+fn flying(d: Dock) -> bool { d.fly_x.on || d.fly_y.on }
+
+fn shaking(d: Dock) -> bool { !at_rest(d.shake_x, 0.0) || !at_rest(d.shake_y, 0.0) }
+
+fn side_of(speed: f32) -> i32 { if speed < 0.0 { -1 } else { 1 } }
+
+/// Where a throw ends. It stays at an edge where it can dock and comes back from any other.
+fn bounced(to: f32, lo: f32, hi: f32, holds_lo: bool, holds_hi: bool) -> f32 {
+    if hi <= lo { return to }
+    if to < lo { return if holds_lo { lo } else { std.f32.min(lo + (lo - to) * LIVELY, hi) } }
+    if to > hi { return if holds_hi { hi } else { std.f32.max(hi - (to - hi) * LIVELY, lo) } }
+    to
+}
+
+fn flight(from: ui.motion.Pose, side: i32, lo: f32, hi: f32) -> Flight {
+    // One let go beyond the edge is brought back by its spring.
+    let on = if side != 0 { from.x * side.to_f32() < 0.0 } else { from.v.abs() > SLOW && from.x >= lo && from.x <= hi }
+    Flight { on, lo, hi }
+}
+
+/// Moves one step and returns the speed of the hit, or 0. An edge that docks pulls it like the ground pulls a ball.
+fn fly(mut p: ui.motion.Pose, mut f: Flight, side: i32, dt: f32) -> f32 {
+    if side != 0 {
+        let toward = side.to_f32()
+        let x = p.x + p.v * dt + 0.5 * toward * PULL * dt * dt
+        let v = p.v + toward * PULL * dt
+        if x * toward < 0.0 {
+            p = ui.motion.Pose { x, v }
+            return 0.0
+        }
+        let back = std.f32.min(v.abs() * LIVELY, MOST_BACK)
+        if back < LEAST_BACK {
+            p = still(0.0)
+            f.on = false
+        } else { p = ui.motion.Pose { x: 0.0, v: 0.0 - toward * back } }
+        return v
+    }
+    let k = std.f32.exp(0.0 - dt / REACH)
+    let (x, v) = (p.x + p.v * REACH * (1.0 - k), p.v * k)
+    let edge = std.f32.clamp(x, f.lo, f.hi)
+    let hit = x != edge
+    p = if hit { ui.motion.Pose { x: edge + (edge - x) * LIVELY, v: 0.0 - v * LIVELY } } else { ui.motion.Pose { x, v } }
+    if p.v.abs() < SLOW { f.on = false }
+    if hit { v } else { 0.0 }
+}
+
+fn knock(speed: f32) -> f32 { std.f32.clamp(speed / HARD, -1.0, 1.0) * 15.0 }
+
+/// Lights up the edge that was hit.
+fn strike(mut d: Dock, x: i32, y: i32, speed: f32) {
+    d.near_x = x
+    d.near_y = y
+    d.lit = still(std.f32.max(d.lit.x, ui.clamp01(speed.abs() / HARD)))
+}

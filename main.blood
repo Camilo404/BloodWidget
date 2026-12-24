@@ -19,6 +19,8 @@ fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
         sh.every("frame", std.time.millis(if sliding(s) || s.dock.dragging { SLIDE_FRAME } else { AWAKE_FRAME }), .Frame)
     } else if listening(s) || ringing(s) {
         sh.every("frame", std.time.millis(SOUND_FRAME), .Frame)
+    } else if pet_busy(s) {
+        sh.every("frame", std.time.millis(PET_FRAME), .Frame)
     }
 }
 
@@ -29,6 +31,15 @@ fn send_cover(mut r: ui.app.Runner<ui.app.Main, Msg>, track: Track) -> bool need
     if !Windows.cover(mut pixels) { return false }
     let done = false
     let _ = r.with_window(ui.app.MAIN) { mut sh => done = sh.upload_external(slot, pixels[0..w * h * 4], w, h, .Rgba8) }
+    r.invalidate(ui.app.MAIN)
+    done
+}
+
+fn send_sky(mut r: ui.app.Runner<ui.app.Main, Msg>, look: Look, mut pixels: std.bytes.Bytes) -> bool needs { ui.WindowHost } {
+    let .Some(slot) = ui.ExternalSlot.new(SKY_SLOT) else { return false }
+    paint_sky(look, mut pixels.slice_mut(0, SKY_BYTES))
+    let done = false
+    let _ = r.with_window(ui.app.MAIN) { mut sh => done = sh.upload_external(slot, pixels.view_of(), SKY_W * TEXELS, SKY_H * TEXELS, .Rgba8) }
     r.invalidate(ui.app.MAIN)
     done
 }
@@ -46,6 +57,8 @@ pub fn main() -> u8 {
         r.font(FACE_DISPLAY, "Impact")
         r.font(FACE_STRONG, "Cascadia Mono", 2)
         let sent: u32 = 0
+        let sky = std.bytes.Bytes.zeroed(SKY_BYTES)
+        let above: Option<Look> = .None
         while r.next(
             mut s,
             shell,
@@ -55,6 +68,7 @@ pub fn main() -> u8 {
             if r.has_open_error(ui.app.MAIN) { return 2 }
             let track = s.player.track
             if track.cover != sent && track.cover_w > 0 && send_cover(mut r, track) { sent = track.cover }
+            if sky_seen(s) && sky_look(s) is .Some(look) && above != .Some(look) && send_sky(mut r, look, mut sky) { above = .Some(look) }
         }
         0
     }

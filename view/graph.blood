@@ -19,6 +19,17 @@ fn level_at(h: History, x: f32, slide: f32, size: ui.Size) -> f32 {
     graph_y(from * (1.0 - f) + to * f, size.h)
 }
 
+/// How far the bars rise at `part` of the width. They move like water in a box: a hit from the side
+/// piles them up against that side, and one from above or below makes waves.
+fn swash(shake: (f32, f32), part: f32) -> f32 {
+    shake.0 * (2.0 * part - 1.0) * 14.0 - shake.1 * (5.0 + 5.0 * std.f32.cos(6.0 * PI * part))
+}
+
+fn swashed(y: f32, x: f32, shake: (f32, f32), size: ui.Size) -> f32 {
+    if y >= size.h || (shake.0 == 0.0 && shake.1 == 0.0) { return y }
+    std.f32.clamp(y - swash(shake, x / size.w), 1.0, size.h - 1.0)
+}
+
 fn paint_track(size: ui.Size, mut c: ui.canvas.Ctx) {
     let dots = ui.canvas.StrokeStyle { width: DOT, ink: gray(48), dash_period: 10.0, dash_duty: 0.2, caps: ui.CAP_DASH }
     let y: f32 = 1.0
@@ -29,7 +40,7 @@ fn paint_track(size: ui.Size, mut c: ui.canvas.Ctx) {
     line(mut c, 0.0, size.h - 0.5, size.w, size.h - 0.5, pen(1.0, gray(70)))
 }
 
-fn paint_graph(h: History, alarm: bool, slide: f32, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_graph(h: History, alarm: bool, slide: f32, shake: (f32, f32), size: ui.Size, mut c: ui.canvas.Ctx) {
     let step = size.w / SPANS
     let edge = ui.canvas.StrokeStyle { width: 1.5, ink: if alarm { red() } else { ink() }, caps: ui.CAP_ROUND }
     let solid = pen(DOT, if alarm { red() } else { gray(168) })
@@ -37,7 +48,7 @@ fn paint_graph(h: History, alarm: bool, slide: f32, size: ui.Size, mut c: ui.can
     let rows = (size.h / DOT).to_i64()
     for col in 0..std.num.min((size.w / DOT).to_u64(), 130) {
         let x = (col.to_f32() + 0.5) * DOT
-        let top = (level_at(h, x, slide, size) / DOT + 0.5).to_i64()
+        let top = (swashed(level_at(h, x, slide, size), x, shake, size) / DOT + 0.5).to_i64()
         if top >= rows { continue }
         let even = col % 2 == 0
         let from = if (top % 2 == 0) == even { top } else { top + 1 }
@@ -48,7 +59,8 @@ fn paint_graph(h: History, alarm: bool, slide: f32, size: ui.Size, mut c: ui.can
     for i in (SAMPLES - h.len + 1)..SAMPLES {
         if h.values[i - 1] < 0.0 || h.values[i] < 0.0 { continue }
         let x = (i.to_f32() - slide) * step
-        line(mut c, (i.to_f32() - 1.0 - slide) * step, graph_y(filled(h, h.values[i - 1]), size.h), x, graph_y(filled(h, h.values[i]), size.h), edge)
+        let before = x - step
+        line(mut c, before, swashed(graph_y(filled(h, h.values[i - 1]), size.h), before, shake, size), x, swashed(graph_y(filled(h, h.values[i]), size.h), x, shake, size), edge)
     }
 }
 

@@ -1,0 +1,149 @@
+namespace testblood
+
+const HEART: [str; 4] = ["#.#", "###", "###", ".#."]
+
+/// Where the pointer makes it look, in its own direction.
+fn pet_look(s: State) -> (f32, f32) {
+    let .Some((x, y)) = pet_hand(s) else { return (0.0, 0.0) }
+    let far = if s.pet.left { 0.0 - x } else { x }
+    (if far > 10.0 { 1.0 } else if far < -8.0 { -1.0 } else { 0.0 }, if y < -34.0 { -1.0 } else if y > 4.0 { 1.0 } else { 0.0 })
+}
+
+fn pet_fur(s: State, m: u64) -> Fur {
+    let p = s.pet
+    let now = if s.calm { 1000.0 } else { s.now_ms }
+    let blink = (now / 1000.0).to_u64() % 5 == 0 && !s.calm
+    let eyes: Eyes = if blink { .Shut } else { .Open }
+    // Small numbers, since the clock counts from when Windows started.
+    let sway = std.f32.sin((now % 6283185.0 / 450.0).to_f32())
+    match p.mood {
+        .Walk => walking((if p.left { 0.0 - p.x } else { p.x }) * 0.56, sway, pet_relief(s, m), eyes)
+        .Sit => sitting(sway, eyes, pet_look(s), .None)
+        .Wash => sitting(sway, .Shut, (0.0, 0.0), .Some(std.f32.floor(2.0 + 2.0 * std.f32.sin((now % 6283185.0 / 110.0).to_f32()))))
+        .Petted => sitting(sway, .Happy, (0.0, 0.0), .None)
+        .Sleep => sleeping(if (now / 1000.0).to_u64() % 2 == 0 { 1.0 } else { 0.0 }, if on_pet(s) { .Happy } else { .Shut })
+        .Dance => dancing(if p.step % 2 == 0 { 1.0 } else { -1.0 })
+        .Stretch => stretching()
+        .Fright => frightened()
+    }
+}
+
+fn fur_at(f: Fur, col: i64, row: i64) -> u8 {
+    if col < 0 || row < 0 || col >= FUR_W.to_i64() || row >= FUR_H.to_i64() { NONE } else { f.cells[row.to_u64() * FUR_W + col.to_u64()] }
+}
+
+fn fur_edge(f: Fur, col: i64, row: i64) -> bool {
+    fur_at(f, col, row) != NONE || fur_at(f, col - 1, row) != NONE || fur_at(f, col + 1, row) != NONE || fur_at(f, col, row - 1) != NONE || fur_at(f, col, row + 1) != NONE
+}
+
+fn fur_line(left: bool, x: f32, y: f32, row: i64, from: i64, to: i64, color: ui.Color, mut c: ui.canvas.Ctx) {
+    let (a, b) = (from.to_f32() - FEET_X, to.to_f32() - FEET_X)
+    let mid = y - FEET_Y + row.to_f32() + 0.5
+    if left { line(mut c, x - b + 1.0, mid, x - a + 1.0, mid, pen(1.0, color)) } else { line(mut c, x + a, mid, x + b, mid, pen(1.0, color)) }
+}
+
+/// The body in white over a dark edge that separates it from the graph.
+fn paint_body_fur(f: Fur, left: bool, x: f32, y: f32, mut c: ui.canvas.Ctx) {
+    for row in -1..FUR_H.to_i64() {
+        for edge in [true, false] {
+            let from: Option<i64> = .None
+            for col in -1..(FUR_W.to_i64() + 2) {
+                let on = if edge { fur_edge(f, col, row) } else { fur_at(f, col, row) != NONE }
+                if on && from is .None { from = .Some(col) }
+                if !on && from is .Some(a) {
+                    fur_line(left, x, y, row, a, col, if edge { ground() } else { ink() }, mut c)
+                    from = .None
+                }
+            }
+        }
+    }
+}
+
+fn paint_marks_fur(f: Fur, left: bool, x: f32, y: f32, color: ui.Color, mut c: ui.canvas.Ctx) {
+    for row in 0..FUR_H.to_i64() {
+        let col: i64 = 0
+        while col < FUR_W.to_i64() {
+            let (from, kind) = (col, fur_at(f, col, row))
+            while col < FUR_W.to_i64() && fur_at(f, col, row) == kind { col += 1 }
+            if kind == NONE || kind == WHITE { continue }
+            fur_line(left, x, y, row, from, col, if kind == COLLAR { color } else if kind == SHADE { gray(150) } else if kind == DARK { gray(96) } else { gray(20) }, mut c)
+        }
+    }
+}
+
+fn paint_snore(x: f32, y: f32, puff: u64, mut c: ui.canvas.Ctx) {
+    for i in 0..puff {
+        let n = i.to_f32()
+        let (left, top) = (x + n * 6.0, y - n * 6.0)
+        let st = pen(1.0, gray(if i + 1 == puff { 200 } else { 122 }))
+        line(mut c, left, top + 0.5, left + 4.0, top + 0.5, st)
+        line(mut c, left + 2.0, top + 1.5, left + 3.0, top + 1.5, st)
+        line(mut c, left + 1.0, top + 2.5, left + 2.0, top + 2.5, st)
+        line(mut c, left, top + 3.5, left + 4.0, top + 3.5, st)
+    }
+}
+
+/// Drops jump off both sides of the head.
+fn paint_sweat(x: f32, y: f32, now: f64, mut c: ui.canvas.Ctx) {
+    for i in 0..2 {
+        let t = ((now + i.to_f64() * 450.0) % 900.0 / 900.0).to_f32()
+        let side: f32 = if i == 0 { -1.0 } else { 1.0 }
+        let at = std.f32.floor(x + side * (8.0 + 5.0 * t))
+        let top = std.f32.floor(y - 5.0 * t + 14.0 * t * t)
+        line(mut c, at, top, at, top + 3.0, pen(2.0, glow(1.0 - ramp(t, 0.7, 1.0))))
+    }
+}
+
+/// Hearts go up in turns while it is stroked.
+fn paint_hearts(x: f32, y: f32, now: f64, color: ui.Color, mut c: ui.canvas.Ctx) {
+    for i in 0..2 {
+        let t = ((now + i.to_f64() * 700.0) % 1400.0 / 1400.0).to_f32()
+        let left = std.f32.floor(x + (if i == 0 { 8.0 } else { -12.0 }) + 1.5 * std.f32.sin(t * 6.0))
+        let top = std.f32.floor(y + 3.0 - 9.0 * t)
+        for row in 0..4 {
+            let cells = std.bytes.of_str(HEART[row])
+            for col in 0..3 {
+                let at = left + col.to_f32()
+                if cells[col] == '#' { line(mut c, at, top + row.to_f32() + 0.5, at + 1.0, top + row.to_f32() + 0.5, pen(1.0, color.with_alpha(1.0 - ramp(t, 0.6, 1.0)))) }
+            }
+        }
+    }
+}
+
+fn paint_around(s: State, f: Fur, x: f32, y: f32, color: ui.Color, mut c: ui.canvas.Ctx) {
+    let now = if s.calm { 200.0 } else { s.now_ms }
+    let at = x + (if s.pet.left { 0.0 - f.head.0 } else { f.head.0 })
+    let top = y + f.head.1
+    if on_pet(s) && s.pet.mood != .Fright { paint_hearts(at, top - 5.0, now, color, mut c) }
+    else if s.pet.mood == .Sleep { paint_snore(at + 3.0, top - 10.0, if s.calm { 2 } else { (now / 1000.0).to_u64() % 4 }, mut c) }
+    else if pet_hot(s) { paint_sweat(at, top - 3.0, now, mut c) }
+}
+
+/// How far off the ground it is: a hop on every beat, and a jump when something hits the widget.
+fn pet_hop(p: Pet, now: f64) -> f32 {
+    if p.mood == .Dance && now - p.beat_ms < 130.0 { return 3.0 }
+    let since = (now - (p.until_ms - SCARED_MS)) / 350.0
+    if p.mood == .Fright && since >= 0.0 && since < 1.0 { std.f32.floor(6.0 * std.f32.sin(PI * since.to_f32())) } else { 0.0 }
+}
+
+/// The canvas is the graph with `PET_ROOM` more above it.
+fn pet_view(mut v: ui.View<Msg>, s: State) {
+    if !pet_seen(s) { return }
+    let .Some(m) = pet_home(s) else { return }
+    let seen = open_part(s) * s.board.seen[m] * (1.0 - s.board.list)
+    if seen < 0.01 { return }
+    let size = ui.Size { w: GRAPH_W, h: GRAPH_H + PET_ROOM }
+    let at = ui.Rect.new(card(s).x + PAD, s.board.y[m] + 24.0 - PET_ROOM, size.w, size.h)
+    let color = accent(s)
+    let f = pet_fur(s, m)
+    let x = std.f32.floor(s.pet.x)
+    let y = PET_ROOM + std.f32.floor(s.pet.y - pet_hop(s.pet, s.now_ms))
+    let faint = faded(mut v, seen)
+    v.row("pet", room(at, faint, .Start)) { mut v => v.canvas("ink", size) { mut c, _ => paint_body_fur(f, s.pet.left, x, y, mut c) } }
+    v.row("marks", room(at, faint, .Start)) { mut v =>
+        v.canvas("ink", size) { mut c, _ =>
+            paint_marks_fur(f, s.pet.left, x, y, color, mut c)
+            paint_around(s, f, x, y, color, mut c)
+        }
+    }
+}

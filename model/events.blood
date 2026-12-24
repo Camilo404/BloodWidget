@@ -1,0 +1,184 @@
+namespace testblood
+
+// Times are in days since 1970 in UTC. The formulas for the phases and the eclipses come from
+// "Astronomical Algorithms" by Jean Meeus, chapters 49 and 54. They are right to a few minutes.
+
+const LUNATION: f64 = 29.530588861
+const FIRST_NEW: f64 = 10962.59686
+const LUNAR_R: f64 = 0.2725
+const DAY_MS: f64 = 86400000.0
+
+/// `gamma` is how far the moon passes from the middle of the shadow, and `half` and `total` are hours from the peak.
+@derive(Copy, Eq)
+pub struct Eclipse { peak: f64, gamma: f64, reach: f64, speed: f64, half: f64, total: f64 }
+
+@derive(Copy, Eq)
+pub struct Moon { age: f32 = 0.0, full: f64 = 0.0, next: f64 = 0.0, eclipse: Option<Eclipse> = .None }
+
+/// The shadow of the Earth over the moon, in moon radii from its middle.
+@derive(Copy, Eq)
+pub struct Shade { x: f32, y: f32, r: f32, total: bool }
+
+@derive(Copy)
+struct Angles { e: f64, sun: f64, moon: f64, node: f64, rise: f64 }
+
+fn sind(degrees: f64) -> f64 { std.f64.sin(degrees * 0.017453292519943295) }
+fn cosd(degrees: f64) -> f64 { std.f64.cos(degrees * 0.017453292519943295) }
+
+fn angles(k: f64) -> Angles {
+    let t = k / 1236.85
+    Angles {
+        e: 1.0 - 0.002516 * t
+        sun: 2.5534 + 29.1053567 * k - 0.0000014 * t * t
+        moon: 201.5643 + 385.81693528 * k + 0.0107582 * t * t
+        node: 160.7108 + 390.67050284 * k - 0.0016118 * t * t
+        rise: 124.7746 - 1.56375588 * k + 0.0020672 * t * t
+    }
+}
+
+fn mean_phase(k: f64) -> f64 {
+    let t = k / 1236.85
+    FIRST_NEW + LUNATION * k + 0.00015437 * t * t
+}
+
+/// A whole `k` is a new moon, and a half more is the full moon after it.
+fn phase_time(k: f64) -> f64 {
+    let a = angles(k)
+    let (e, s, m, f) = (a.e, a.sun, a.moon, a.node)
+    let new = k - std.f64.floor(k) < 0.25
+    let main = if new {
+        -0.4072 * sind(m) + 0.17241 * e * sind(s) + 0.01608 * sind(2.0 * m) + 0.01039 * sind(2.0 * f)
+            + 0.00739 * e * sind(m - s) - 0.00514 * e * sind(m + s) + 0.00208 * e * e * sind(2.0 * s)
+    } else {
+        -0.40614 * sind(m) + 0.17302 * e * sind(s) + 0.01614 * sind(2.0 * m) + 0.01043 * sind(2.0 * f)
+            + 0.00734 * e * sind(m - s) - 0.00515 * e * sind(m + s) + 0.00209 * e * e * sind(2.0 * s)
+    }
+    mean_phase(k) + main - 0.00111 * sind(m - 2.0 * f) - 0.00057 * sind(m + 2.0 * f) + 0.00056 * e * sind(2.0 * m + s)
+        - 0.00042 * sind(3.0 * m) + 0.00042 * e * sind(s + 2.0 * f) + 0.00038 * e * sind(s - 2.0 * f)
+        - 0.00024 * e * sind(2.0 * m - s) - 0.00017 * sind(a.rise)
+}
+
+/// The eclipse at the full moon `k`, if the dark part of the shadow touches the moon.
+fn eclipse_at(k: f64) -> Option<Eclipse> {
+    let a = angles(k)
+    let (e, s, m) = (a.e, a.sun, a.moon)
+    if sind(a.node).abs() > 0.36 { return .None }
+    let f = a.node - 0.02665 * sind(a.rise)
+    let p = 0.207 * e * sind(s) + 0.0024 * e * sind(2.0 * s) - 0.0392 * sind(m) + 0.0116 * sind(2.0 * m)
+        - 0.0073 * e * sind(m + s) + 0.0067 * e * sind(m - s) + 0.0118 * sind(2.0 * f)
+    let q = 5.2207 - 0.0048 * e * cosd(s) + 0.002 * e * cosd(2.0 * s) - 0.3299 * cosd(m) - 0.006 * e * cosd(m + s) + 0.0041 * e * cosd(m - s)
+    let gamma = (p * cosd(f) + q * sind(f)) * (1.0 - 0.0048 * cosd(f).abs())
+    let u = 0.0059 + 0.0046 * e * cosd(s) - 0.0182 * cosd(m) + 0.0004 * cosd(2.0 * m) - 0.0005 * cosd(s + m)
+    let (touch, inside) = (1.0128 - u, 0.4678 - u)
+    if gamma.abs() >= touch { return .None }
+    let peak = mean_phase(k) - 0.4065 * sind(m) + 0.1727 * e * sind(s) + 0.0161 * sind(2.0 * m) - 0.0097 * sind(2.0 * f)
+        + 0.0073 * e * sind(m - s) - 0.005 * e * sind(m + s) - 0.0023 * sind(m - 2.0 * f) + 0.0021 * e * sind(2.0 * s)
+        + 0.0012 * sind(m + 2.0 * f) + 0.0006 * e * sind(2.0 * m + s) - 0.0004 * sind(3.0 * m)
+    let speed = 0.5458 + 0.04 * cosd(m)
+    let total = if gamma.abs() < inside { std.f64.sqrt(inside * inside - gamma * gamma) / speed } else { 0.0 }
+    .Some(Eclipse { peak, gamma, reach: 0.7403 - u, speed, half: std.f64.sqrt(touch * touch - gamma * gamma) / speed, total })
+}
+
+fn moon_at(now: f64) -> Moon {
+    let k = std.f64.floor((now - FIRST_NEW) / LUNATION) - 1.0
+    while phase_time(k + 1.0) <= now { k += 1.0 }
+    let (new, full, after) = (phase_time(k), phase_time(k + 0.5), phase_time(k + 1.0))
+    let age = if now < full { 0.5 * (now - new) / (full - new) } else { 0.5 + 0.5 * (now - full) / (after - full) }
+    // Yesterday's full moon still counts: it may be today's for the user, or an eclipse that has not ended.
+    let near = if full > now - 1.0 { k + 0.5 } else { k + 1.5 }
+    Moon { age: age.to_f32(), full: phase_time(near), next: phase_time(near + 1.0), eclipse: eclipse_at(near) }
+}
+
+fn shade_at(m: Moon, now: f64) -> Option<Shade> {
+    let .Some(e) = m.eclipse else { return .None }
+    let hours = (now - e.peak) * 24.0
+    if hours.abs() >= e.half { return .None }
+    .Some(Shade {
+        x: (hours * e.speed / LUNAR_R).to_f32()
+        y: (e.gamma / LUNAR_R).to_f32()
+        r: (e.reach / LUNAR_R).to_f32()
+        total: hours.abs() < e.total
+    })
+}
+
+/// `now` is the time and `part` how much of the user's day has passed.
+fn days_until(then: f64, now: f64, part: f64) -> i64 { std.f64.floor(part + then - now).to_i64() }
+
+fn part_at(then: f64, now: f64, part: f64) -> f64 {
+    let sum = part + then - now
+    sum - std.f64.floor(sum)
+}
+
+/// Whether some of it falls between 18:00 and 6:00, when the widget has the moon up.
+fn eclipse_by_night(e: Eclipse, now: f64, part: f64) -> bool {
+    for at in [e.peak - e.half / 24.0, e.peak, e.peak + e.half / 24.0] {
+        let p = part_at(at, now, part)
+        if p < 0.25 || p >= 0.75 { return true }
+    }
+    false
+}
+
+/// Showers peak on almost the same day every year. `wide` is how many days around the peak are worth looking.
+@derive(Copy)
+struct Shower { month: std.time.Month, day: std.time.Day, wide: i64, rich: f32 }
+
+const SHOWERS: [Shower; 8] = [
+    Shower { month: 1, day: 3, wide: 4, rich: 0.9 }, Shower { month: 4, day: 22, wide: 5, rich: 0.4 },
+    Shower { month: 5, day: 6, wide: 8, rich: 0.6 }, Shower { month: 8, day: 12, wide: 10, rich: 1.0 },
+    Shower { month: 10, day: 21, wide: 8, rich: 0.4 }, Shower { month: 11, day: 17, wide: 6, rich: 0.35 },
+    Shower { month: 12, day: 14, wide: 7, rich: 1.0 }, Shower { month: 12, day: 22, wide: 4, rich: 0.3 },
+]
+
+/// `days` is how long until the peak, or since it when it is below zero.
+@derive(Copy, Eq)
+pub struct Falling { which: u64, days: i64, power: f32 }
+
+fn shower_on(d: std.time.Date) -> Option<Falling> {
+    let today = std.time.days_from_civil(d)
+    let best: Option<Falling> = .None
+    let most: f32 = 0.0
+    for i in 0..8 {
+        let one = SHOWERS[i]
+        for year in (d.year - 1)..(d.year + 2) {
+            let days = std.time.days_from_civil(std.time.Date { year, month: one.month, day: one.day }) - today
+            if days.abs() > one.wide { continue }
+            let near = 1.0 - days.abs().to_f32() / (one.wide + 1).to_f32()
+            if near > most {
+                most = near
+                best = .Some(Falling { which: i, days, power: near * one.rich })
+            }
+        }
+    }
+    best
+}
+
+fn shower_text(f: Falling, english: bool) -> str {
+    let name = say(english, SHOWER_NAMES[f.which], SHOWER_NAMES_EN[f.which])
+    if f.days == 0 { return "${name} · ${say(english, "máximo hoy", "peak today")}" }
+    if f.days > 0 { return "${name} · ${say(english, "máx en", "peak in")} ${f.days} d" }
+    "${name} · ${say(english, "quedan", "ends in")} ${SHOWERS[f.which].wide + f.days + 1} d"
+}
+
+const METEOR_MS: f64 = 550.0
+
+@derive(Copy)
+pub struct Meteor { born_ms: f64 = -10000.0, x: f32 = 0.0, y: f32 = 0.0, dx: f32 = 0.0, dy: f32 = 0.0 }
+
+fn meteor_falls(s: State) -> bool { !s.calm && s.now_ms - s.meteor.born_ms < METEOR_MS }
+
+/// About one every ten minutes on any night, and up to one every twenty seconds at the peak of a rich shower.
+fn meteor_odds(d: std.time.Date) -> f32 {
+    let power = if shower_on(d) is .Some(f) { f.power } else { 0.0 }
+    1.0 / 600.0 + power / 20.0
+}
+
+fn watch_meteors(mut s: State) {
+    let .Some(dt) = s.local else { return }
+    if s.calm || !sky_seen(s) || meteor_falls(s) || heavens(minute_of(dt.time)).day > 0.2 { return }
+    let seed = (s.now_ms / 1000.0).to_u64() * 5
+    if chance(seed) >= meteor_odds(dt.date) { return }
+    let way: f32 = if chance(seed + 1) < 0.5 { -1.0 } else { 1.0 }
+    let long = 45.0 + 30.0 * chance(seed + 2)
+    let x = 120.0 + 60.0 * chance(seed + 3)
+    s.meteor = Meteor { born_ms: s.now_ms, x, y: 2.0 + 14.0 * chance(seed + 4), dx: way * long, dy: long * 0.42 }
+}
