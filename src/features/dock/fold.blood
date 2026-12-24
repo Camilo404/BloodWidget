@@ -23,7 +23,7 @@ fn gauge(s: State) -> ui.Rect {
     let (w, h) = match layout(s.dock) {
         .Corner => (CORNER_W, (if clock { 45.0f32 } else { 18.0 }) + 17.0 * n),
         .Side => (SIDE_W, side_top(s) + s.board.seen[MUSIC] * SIDE_SONG + SIDE_METER * n + 6.0),
-        .Flat => (WIDTH, if on_taskbar(s) { BAR_H } else if clock && n > 0.0 { FLAT_H + FLAT_ROW * s.board.seen[MUSIC] } else { FLAT_H }),
+        .Flat => (mix(flat_least(s), WIDTH, s.board.seen[MUSIC]), if on_taskbar(s) { BAR_H } else if clock && n > 0.0 { FLAT_H + FLAT_ROW * s.board.seen[MUSIC] } else { FLAT_H }),
     }
     let x = if s.dock.side_x > 0 { WIDTH - w } else { 0.0 }
     let y = if s.dock.side_y > 0 { s.board.tall - h } else if s.dock.side_y == 0 { std.f32.min(SIDE_Y, std.f32.max(s.board.tall - h, 0.0)) } else { 0.0 }

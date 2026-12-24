@@ -42,17 +42,25 @@ fn side_strip(s: State) -> Strip {
     }
 }
 
+fn flat_end(n: u64) -> f32 { if n == 0 { STRIP_CLOCK } else { STRIP_LAST } }
+
+fn flat_least(s: State) -> f32 {
+    let n = meters(s.board)
+    let from = if folded_clock(s) && n > 0 { SONG_X } else { 14.0 }
+    std.f32.min(from + std.f32.max(n.to_f32() - 1.0, 0.0) * STRIP_METER + flat_end(n), WIDTH)
+}
+
 fn flat_strip(s: State) -> Strip {
     let g = gauge(s)
     let n = meters(s.board)
     let seen = s.board.seen[MUSIC]
     let gaps = std.f32.max(n.to_f32() - 1.0, 0.0)
-    let last = g.w - (if n == 0 { STRIP_CLOCK } else { STRIP_LAST })
+    let last = g.w - flat_end(n)
     let below = folded_clock(s) && !on_taskbar(s)
     let left = if below { SONG_X } else { 6.0 }
     let block = if below { g.w - SONG_X - 10.0 } else if n > 3 { STRIP_ART } else { last - gaps * STRIP_METER - 16.0 }
     let ratio = art_ratio(s.player.track)
-    let tall = art_height(ratio, block, STRIP_ART)
+    let tall = art_height(ratio, std.f32.max(block, 0.0), STRIP_ART)
     let line = g.y + (if on_taskbar(s) { g.h } else { FLAT_H }) * 0.5
     let art = ui.Rect.new(g.x + left, line - tall * 0.5, tall * ratio, tall)
     let from = if ratio > 0.0 { art.w + 6.0 } else { 0.0 }

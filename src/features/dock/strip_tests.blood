@@ -41,6 +41,32 @@ test "without a song the meters take its room" {
     assert strip(s).first == 14.0
 }
 
+test "without a song the gauge is only as wide as its numbers, and it grows with the song" {
+    for dock_y in [ON_BAR, -1, 1] {
+        for count in 1u64..5 {
+            let s = barred_music(128)
+            s.dock = dock_at(Place { dock_y })
+            for m in CPU..MODULES { s.board.shown[m] = m - CPU < count }
+            settle_board(mut s)
+            assert gauge(s).w == WIDTH
+            let last: f32 = 0.0
+            for step in 0..21 {
+                s.board.seen[MUSIC] = step.to_f32() / 20.0
+                let g = gauge(s)
+                let k = strip(s)
+                assert g.w >= last && g.w <= WIDTH && k.art.w >= 0.0 && k.sound.w >= 0.0
+                assert slot(s, count - 1).value.right() < g.right()
+                last = g.w
+                if step == 0 {
+                    assert count == 1 || k.pitch <= STRIP_METER
+                    assert count == 4 || g.w < WIDTH
+                    assert g.right() - slot(s, count - 1).name.x <= STRIP_LAST + 0.01
+                }
+            }
+        }
+    }
+}
+
 test "folded it still listens, except in a corner" {
     let s = barred_music(128)
     settle_board(mut s)
