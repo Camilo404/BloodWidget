@@ -12,18 +12,30 @@ typedef struct {
     float net_down, net_up;
 } MetricsSample;
 
-typedef struct { unsigned int gpu, memory; } NvUtil;
-typedef struct { unsigned int version; unsigned long long total, reserved, free, used; } NvMem;
+typedef struct { unsigned int version, flags; struct { unsigned int present, percent; } engine[8]; } NvUse;
+typedef struct { unsigned int version, total_kb, usable_kb, system_kb, shared_kb, free_kb; } NvMem;
+typedef struct { unsigned int version, count; struct { int controller, lowest, highest, now, target; } sensor[3]; } NvHeat;
+typedef void *(*NvFind)(unsigned int);
 typedef int (*NvInit)(void);
-typedef int (*NvHandle)(unsigned int, void **);
-typedef int (*NvGetUtil)(void *, NvUtil *);
+typedef int (*NvList)(void **, unsigned int *);
+typedef int (*NvGetBus)(void *, unsigned int *);
+typedef int (*NvGetUse)(void *, NvUse *);
 typedef int (*NvGetMem)(void *, NvMem *);
-typedef int (*NvGetTemp)(void *, int, unsigned int *);
+typedef int (*NvGetHeat)(void *, unsigned int, NvHeat *);
 
-#define NVML_GPU_CORE 0
+#define NV_INIT 0x0150e828
+#define NV_UNLOAD 0xd22bdd7e
+#define NV_LIST 0xe5ac921f
+#define NV_BUS 0x1be0b8e5
+#define NV_USE 0x60ded2ed
+#define NV_MEMORY 0x07f9b368
+#define NV_HEAT 0xe3640a56
+#define NV_CARDS 64
+#define NV_VERSION(type, n) (sizeof(type) | (n) << 16)
 #define RETRY_MS 30000
 
 static const float GB = 1024.0f * 1024.0f * 1024.0f;
+static const float KB_IN_GB = 1024.0f * 1024.0f;
 
 static ULONGLONG ticks(FILETIME t) { return ((ULONGLONG)t.dwHighDateTime << 32) | t.dwLowDateTime; }
 
@@ -39,49 +51,60 @@ static float cpu_percent(void) {
     return first || dt == 0 || di > dt ? NO_READING : 100.0f * (float)(dt - di) / (float)dt;
 }
 
-static void *open_gpu(HMODULE lib) {
+static void *open_gpu(NvFind find) {
     static BOOL started;
-    NvInit init = (NvInit)(void *)GetProcAddress(lib, "nvmlInit_v2");
-    NvInit stop = (NvInit)(void *)GetProcAddress(lib, "nvmlShutdown");
-    NvHandle handle = (NvHandle)(void *)GetProcAddress(lib, "nvmlDeviceGetHandleByIndex_v2");
-    void *device = NULL;
-    if (!init || !handle) return NULL;
+    NvInit init = (NvInit)find(NV_INIT), stop = (NvInit)find(NV_UNLOAD);
+    NvList list = (NvList)find(NV_LIST);
+    NvGetBus get_bus = (NvGetBus)find(NV_BUS);
+    void *cards[NV_CARDS], *first = NULL;
+    unsigned int count = 0, lowest = 0;
+    if (!init || !list) return NULL;
     if (started && stop) stop();
     started = init() == 0;
-    return started && handle(0, &device) == 0 ? device : NULL;
+    if (!started || list(cards, &count) != 0) return NULL;
+    for (unsigned int i = 0; i < count && i < NV_CARDS; i++) {
+        unsigned int bus = MAXUINT;
+        if (get_bus && get_bus(cards[i], &bus) != 0) bus = MAXUINT;
+        if (first && bus >= lowest) continue;
+        first = cards[i];
+        lowest = bus;
+    }
+    return first;
 }
 
 static BOOL read_nvidia(MetricsSample *out) {
     static HMODULE lib;
     static void *device;
     static ULONGLONG next_try;
-    static NvGetUtil get_util;
+    static NvGetUse get_use;
     static NvGetMem get_mem;
-    static NvGetTemp get_temp;
+    static NvGetHeat get_heat;
     if (!device) {
         ULONGLONG now = GetTickCount64();
         if (now < next_try) return FALSE;
         next_try = now + RETRY_MS;
-        if (!lib) lib = LoadLibraryExW(L"nvml.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (!lib) lib = LoadLibraryExW(L"nvapi64.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!lib) return FALSE;
-        get_util = (NvGetUtil)(void *)GetProcAddress(lib, "nvmlDeviceGetUtilizationRates");
-        get_mem = (NvGetMem)(void *)GetProcAddress(lib, "nvmlDeviceGetMemoryInfo_v2");
-        get_temp = (NvGetTemp)(void *)GetProcAddress(lib, "nvmlDeviceGetTemperature");
-        if (!get_util || !get_mem) return FALSE;
-        device = open_gpu(lib);
+        NvFind find = (NvFind)(void *)GetProcAddress(lib, "nvapi_QueryInterface");
+        if (!find) return FALSE;
+        get_use = (NvGetUse)find(NV_USE);
+        get_mem = (NvGetMem)find(NV_MEMORY);
+        get_heat = (NvGetHeat)find(NV_HEAT);
+        if (!get_use || !get_mem) return FALSE;
+        device = open_gpu(find);
         if (!device) return FALSE;
     }
-    NvUtil util;
-    NvMem mem = { .version = sizeof(NvMem) | (2u << 24) };
-    if (get_util(device, &util) != 0 || get_mem(device, &mem) != 0) {
+    NvUse use = { .version = NV_VERSION(NvUse, 1) };
+    NvMem mem = { .version = NV_VERSION(NvMem, 2) };
+    NvHeat heat = { .version = NV_VERSION(NvHeat, 2) };
+    if (get_use(device, &use) != 0 || !(use.engine[0].present & 1) || get_mem(device, &mem) != 0) {
         device = NULL;
         return FALSE;
     }
-    out->gpu = (float)util.gpu;
-    out->vram_used_gb = (float)mem.used / GB;
-    out->vram_total_gb = (float)mem.total / GB;
-    unsigned int temp;
-    if (get_temp && get_temp(device, NVML_GPU_CORE, &temp) == 0) out->gpu_temp = (float)temp;
+    out->gpu = (float)use.engine[0].percent;
+    out->vram_used_gb = mem.usable_kb > mem.free_kb ? (float)(mem.usable_kb - mem.free_kb) / KB_IN_GB : 0.0f;
+    out->vram_total_gb = (float)mem.total_kb / KB_IN_GB;
+    if (get_heat && get_heat(device, 0, &heat) == 0 && heat.count > 0) out->gpu_temp = (float)heat.sensor[0].now;
     return TRUE;
 }
 
