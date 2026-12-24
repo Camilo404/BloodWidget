@@ -13,20 +13,12 @@ fn send_art(mut r: ui.app.Runner<ui.app.Main, Msg>, n: u32, pixels: std.bytes.By
     done
 }
 
-fn send_drawing(mut r: ui.app.Runner<ui.app.Main, Msg>, look: ArtLook, sound: Sound, art: std.bytes.Bytes, mut drawn: std.bytes.Bytes) -> bool needs { ui.WindowHost } {
-    if look.visual == VINYL {
-        paint_vinyl(look, sound, art.view_of(), mut drawn.slice_mut(0, ART_BYTES))
-        return send_art(mut r, VINYL_SLOT, drawn, DISC, DISC)
-    }
+fn send_print(mut r: ui.app.Runner<ui.app.Main, Msg>, look: ArtLook, art: std.bytes.Bytes, mut drawn: std.bytes.Bytes) -> bool needs { ui.WindowHost } {
     paint_print(look, art.view_of(), mut drawn.slice_mut(0, ART_BYTES))
     send_art(mut r, PRINT_SLOT, drawn, look.w.to_u64(), look.h.to_u64())
 }
 
 fn send_sky(mut r: ui.app.Runner<ui.app.Main, Msg>, look: Look, mut pixels: std.bytes.Bytes) -> bool needs { ui.WindowHost } {
-    let .Some(slot) = ui.ExternalSlot.new(SKY_SLOT) else { return false }
     paint_sky(look, mut pixels.slice_mut(0, SKY_BYTES))
-    let done = false
-    let _ = r.with_window(ui.app.MAIN) { mut sh => done = sh.upload_external(slot, pixels.view_of(), SKY_W * TEXELS, SKY_H * TEXELS, .Rgba8) }
-    r.invalidate(ui.app.MAIN)
-    done
+    send_art(mut r, SKY_SLOT, pixels, SKY_W * TEXELS, SKY_H * TEXELS)
 }

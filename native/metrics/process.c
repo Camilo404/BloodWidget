@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <stdlib.h>
 #include <wchar.h>
+#include "../worker.h"
 
 #define EVERY_MS 900
 #define STALE_MS 3000
@@ -152,13 +153,7 @@ static DWORD WINAPI follow_processes(void *unused) {
 }
 
 void widget_busiest(BusyProcesses *out) {
-    static BOOL started;
-    if (!started) {
-        started = TRUE;
-        wake = CreateEventW(NULL, FALSE, FALSE, NULL);
-        HANDLE thread = wake ? CreateThread(NULL, 0, follow_processes, NULL, 0, NULL) : NULL;
-        if (thread) CloseHandle(thread);
-    }
+    start_worker(&wake, FALSE, follow_processes);
     AcquireSRWLockShared(&lock);
     *out = latest;
     if (GetTickCount64() - latest_at > STALE_MS) out->cpu = out->ram_gb = -1.0f;

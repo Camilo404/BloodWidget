@@ -1,6 +1,5 @@
 namespace testblood
 
-
 const LUNATION: f64 = 29.530588861
 const FIRST_NEW: f64 = 10962.59686
 const LUNAR_R: f64 = 0.2725

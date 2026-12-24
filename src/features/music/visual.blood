@@ -3,11 +3,9 @@ namespace testblood
 const BARS: u64 = 0
 const WAVE: u64 = 1
 const SCOPE: u64 = 2
-const VINYL: u64 = 3
-const PRINTED: u64 = 4
-const VISUALS: u64 = 5
-const VISUAL_KEYS: [str; 5] = ["bars", "wave", "scope", "vinyl", "cover"]
-const TURN: f32 = 3.4907
+const PRINTED: u64 = 3
+const VISUALS: u64 = 4
+const VISUAL_KEYS: [str; 4] = ["bars", "wave", "scope", "cover"]
 
 const RINGS: u64 = 3
 const RING_LIFE: f32 = 0.7
@@ -25,9 +23,6 @@ pub struct Motion {
     pulse: f32 = 0.0
     beating: bool = false
     rings: [f32; 3] = [9.0; 3]
-    turn: f32 = 0.0
-    whirl: f32 = 0.0
-    song: u32 = 0
     low: [f32; 64] = [0.0; 64]
     mid: [f32; 64] = [0.0; 64]
     phase: f32 = 0.0
@@ -36,14 +31,13 @@ pub struct Motion {
 }
 
 @derive(Copy, Eq)
-pub struct ArtLook { visual: u64, cover: u32, w: u32, h: u32, glow: u32, turn: f32, pulse: f32, rings: [f32; 3] }
+pub struct ArtLook { cover: u32, w: u32, h: u32, glow: u32, pulse: f32, rings: [f32; 3] }
 
 fn art_look(s: State) -> Option<ArtLook> {
     let t = s.player.track
     let m = s.player.motion
-    if m.shown < VINYL || s.hidden || !present(s, MUSIC) || open_part(s) <= 0.01 || s.board.list >= 1.0 { return .None }
-    if m.shown == PRINTED && t.cover_w == 0 { return .None }
-    .Some(ArtLook { visual: m.shown, cover: t.cover, w: t.cover_w, h: t.cover_h, glow: accent_rgb(s), turn: if m.shown == VINYL { m.turn } else { 0.0 }, pulse: m.pulse, rings: m.rings })
+    if m.shown != PRINTED || t.cover_w == 0 || s.hidden || !present(s, MUSIC) || open_part(s) <= 0.01 || s.board.list >= 1.0 { return .None }
+    .Some(ArtLook { cover: t.cover, w: t.cover_w, h: t.cover_h, glow: accent_rgb(s), pulse: m.pulse, rings: m.rings })
 }
 
 fn mean(l: [f32; 32], from: u64, to: u64) -> f32 {
@@ -53,7 +47,7 @@ fn mean(l: [f32; 32], from: u64, to: u64) -> f32 {
 }
 
 fn soften(mut now: Sound, last: Sound, dt: f32) {
-    let k = 1.0 - std.f32.exp(0.0 - dt / 0.022)
+    let k = ease(dt, 0.022)
     for i in 0..32 {
         now.level[i] = mix(last.level[i], now.level[i], k)
         now.peak[i] = std.f32.max(now.level[i], mix(last.peak[i], now.peak[i], k))
@@ -66,9 +60,9 @@ fn feel_pulse(mut m: Motion, l: [f32; 32], dt: f32) {
     for i in 0..RINGS { m.rings[i] = std.f32.min(m.rings[i] + dt, 9.0) }
     if hit > 0.35 && !m.beating && m.rings[0] > 0.18 { m.rings = [0.0, m.rings[0], m.rings[1]] }
     m.beating = hit > 0.35
-    m.pulse = std.f32.max(mix(m.pulse, hit, 1.0 - std.f32.exp(0.0 - dt / 0.02)), std.f32.max(m.pulse - 3.5 * dt, 0.0))
+    m.pulse = std.f32.max(mix(m.pulse, hit, ease(dt, 0.02)), std.f32.max(m.pulse - 3.5 * dt, 0.0))
     if m.pulse < 0.004 { m.pulse = 0.0 }
-    m.usual = mix(m.usual, bass, 1.0 - std.f32.exp(0.0 - dt / 0.5))
+    m.usual = mix(m.usual, bass, ease(dt, 0.5))
 }
 
 fn send_waves(mut m: Motion, l: [f32; 32], dt: f32) {
@@ -99,17 +93,7 @@ fn waves_left(m: Motion) -> bool {
 }
 
 fn drawing_ends(m: Motion) -> bool {
-    (m.shown == WAVE && waves_left(m)) || (m.shown >= VINYL && (m.pulse > 0.0 || m.rings[0] < RING_LIFE))
-}
-
-fn spin(mut m: Motion, song: u32, lively: f32, dt: f32) {
-    if song != m.song {
-        if m.song != 0 { m.whirl = 1.0 }
-        m.song = song
-    }
-    m.turn += TURN * lively * (1.0 + 9.0 * m.whirl * m.whirl) * dt
-    if m.turn > 2.0 * PI { m.turn -= 2.0 * PI }
-    m.whirl = std.f32.max(m.whirl - dt / 0.9, 0.0)
+    (m.shown == WAVE && waves_left(m)) || (m.shown == PRINTED && (m.pulse > 0.0 || m.rings[0] < RING_LIFE))
 }
 
 fn change_drawing(mut m: Motion, visual: u64, dt: f32) {
@@ -124,13 +108,10 @@ fn change_drawing(mut m: Motion, visual: u64, dt: f32) {
 
 fn changing(m: Motion, visual: u64) -> bool { m.shown != visual || m.grow < 1.0 }
 
-fn sound_side(visual: u64) -> u64 { if visual >= VINYL { BARS } else { visual } }
-fn cover_side(visual: u64) -> u64 { if visual >= VINYL { visual } else { BARS } }
+fn sound_side(visual: u64) -> u64 { if visual == PRINTED { BARS } else { visual } }
 
 fn sides(m: Motion, visual: u64) -> (f32, f32) {
     let (a, b) = if m.shown != visual { (m.shown, visual) } else { (m.before, m.shown) }
     let part = ramp(m.grow, 0.0, 1.0)
-    (if cover_side(a) != cover_side(b) { part } else { 1.0 }, if sound_side(a) != sound_side(b) { part } else { 1.0 })
+    (if (a == PRINTED) != (b == PRINTED) { part } else { 1.0 }, if sound_side(a) != sound_side(b) { part } else { 1.0 })
 }
-
-fn arm_angle(lively: f32, progress: f32) -> f32 { mix(1.274, mix(1.58, 1.85, ui.clamp01(progress)), ramp(lively, 0.0, 1.0)) }

@@ -62,3 +62,9 @@ test "each alarm follows its own limit, and never means never" {
 test "the notice of new versions is the last setting" {
     assert UPDATES == CHOICES - 1 && CHOICE_KEYS[UPDATES] == "updates" && choice_name(false, UPDATES) == "AVISO" && choice_name(false, PET) == "GATO"
 }
+
+test "a drawing that no longer exists becomes the bars" {
+    let s = State {}
+    read_prefs(mut s, "sound vinyl\npet off\n")
+    assert s.visual == BARS && s.player.motion.shown == BARS && !s.pet_on
+}

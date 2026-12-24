@@ -1,0 +1,12 @@
+namespace testblood
+
+test "the moon is lit from the right as it grows and from the left as it shrinks" {
+    assert moon_light(0.8, 0.0, 0.25) > 0.5 && moon_light(-0.8, 0.0, 0.25) < 0.1
+    assert moon_light(0.8, 0.0, 0.75) < 0.1 && moon_light(-0.8, 0.0, 0.75) > 0.5
+    assert moon_light(0.0, 0.0, 0.0) < 0.1 && moon_light(0.0, 0.0, 0.5) > 0.5
+}
+
+test "the moon is called by its name" {
+    assert moon_name(0.0, false) == "nueva" && moon_name(0.98, false) == "nueva" && moon_name(0.5, false) == "luna"
+    assert moon_name(0.25, false) == "cuarto" && moon_name(0.9, false) == "menguante" && moon_name(0.7, true) == "quarter" && moon_lit(0.5) > 99.0 && moon_lit(0.0) < 1.0
+}

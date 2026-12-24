@@ -2,59 +2,10 @@ namespace testblood
 
 const PRINT: ui.Size = ui.Size { w: 104.0, h: 38.0 }
 const HOUR_Y: f32 = 6.0
-const SKY: ui.Size = ui.Size { w: 260.0, h: 66.0 }
 
 fn worn_canvas(mut v: ui.View<Msg>, _look: ()) { v.canvas_static("ink", PRINT) { mut c => paint_worn(PRINT, 1.0, mut c) } }
 
 fn half_stamp(mut v: ui.View<Msg>, look: (bool, ui.Color)) { stamp(mut v, "half", if look.0 { "AM" } else { "PM" }, look.1) }
-
-fn sky_spot(s: State) -> ui.Rect {
-    let at = card(s)
-    ui.Rect.new(at.x + PAD, at.y + s.board.y[CLOCK], SKY.w, SKY.h)
-}
-
-fn moon_note(s: State, dt: std.time.DateTime) -> str {
-    let part = minute_of(dt.time).to_f64() / 1440.0
-    let days = days_until(s.moon.full, s.utc, part)
-    let seen = "${moon_name(s.moon.age, s.english)} ${percent_text(moon_lit(s.moon.age))} · "
-    if s.moon.eclipse is .Some(e) && eclipse_by_night(e, s.utc, part) && s.utc < e.peak + e.half / 24.0 {
-        let left = days_until(e.peak, s.utc, part)
-        let minute = std.num.min((part_at(e.peak, s.utc, part) * 1440.0 + 0.5).to_i64(), 1439)
-        let peak = clock_text(std.time.TimeOfDay { hour: std.time.Hour((minute / 60).to_u8()), minute: std.time.Minute((minute % 60).to_u8()), second: 0, nano: 0 }, s.day24)
-        if shade_at(s.moon, s.utc) is .Some(shade) {
-            return "${say(s.english, if shade.total { "eclipse total" } else { "eclipse parcial" }, if shade.total { "total eclipse" } else { "partial eclipse" })} · ${peak}"
-        }
-        if left <= 0 { return "${seen}eclipse ${peak}" }
-        if left <= 7 { return "${seen}eclipse ${say(s.english, "en", "in")} ${left} d" }
-    }
-    if days == 0 { return "${seen}${say(s.english, "llena hoy", "full today")}" }
-    let wait = if days > 0 { days } else { days_until(s.moon.next, s.utc, part) }
-    "${seen}${say(s.english, "llena en", "full in")} ${wait} d"
-}
-
-fn sky_note(s: State) -> Option<str> {
-    let .Some((x, y)) = s.attention.hand else { return .None }
-    let .Some(dt) = s.local else { return .None }
-    let sky = sky_spot(s)
-    if !present(s, CLOCK) || s.board.list > 0.0 || !sky.contains(x, y) { return .None }
-    let h = heavens(minute_of(dt.time))
-    let (dx, dy) = (x - sky.x - h.x, y - sky.y - h.y)
-    let on_body = dx * dx + dy * dy <= MOON_R * MOON_R
-    if !on_body && shower_on(dt.date) is .Some(f) { return .Some(shower_text(f, s.english)) }
-    if on_body || x > sky.x + BODY_X - SWING - MOON_R { .Some(moon_note(s, dt)) } else { .None }
-}
-
-fn paint_meteor(m: Meteor, now: f64, mut c: ui.canvas.Ctx) {
-    let t = ((now - m.born_ms) / METEOR_MS).to_f32()
-    if t < 0.0 || t >= 1.0 { return }
-    let fade = 1.0 - ramp(t, 0.55, 1.0)
-    for i in 0..18 {
-        let back = t - i.to_f32() * 0.016
-        if back < 0.0 { return }
-        let (x, y) = (std.f32.floor(m.x + m.dx * back), std.f32.floor(m.y + m.dy * back) + 0.5)
-        line(mut c, x, y, x + (if i < 2 { 2.0 } else { 1.0 }), y, pen(1.0, glow(fade * (1.0 - i.to_f32() / 18.0))))
-    }
-}
 
 fn clock_view(mut v: ui.View<Msg>, s: State) {
     let q = shut(s)

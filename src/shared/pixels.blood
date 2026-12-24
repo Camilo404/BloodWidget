@@ -1,0 +1,49 @@
+namespace testblood
+
+const TEXELS: u64 = 2
+const TONES: [f32; 4] = [9.0, 88.0, 170.0, 242.0]
+const GRAINS: [f32; 64] = grains()
+
+fn grains() -> [f32; 64] {
+    let out = [0.0f32; 64]
+    for i in 0..64 {
+        let (x, y) = (i % 8, i / 8)
+        let v: u64 = 0
+        for b in 0..3 {
+            let (xb, yb) = ((x >> b) & 1, (y >> b) & 1)
+            v = v | ((((xb ^ yb) << 1) | yb) << (4 - 2 * b))
+        }
+        out[i] = (v.to_f32() + 0.5) / 64.0
+    }
+    out
+}
+
+fn grain(x: u64, y: u64) -> f32 { GRAINS[(y & 7) * 8 + (x & 7)] }
+
+fn rgb(c: u32) -> (u8, u8, u8) { ((c >> 16 & 255).to_u8(), (c >> 8 & 255).to_u8(), (c & 255).to_u8()) }
+
+fn even(level: f32) -> (u8, u8, u8) {
+    let g = level.to_u8()
+    (g, g, g)
+}
+
+fn printed(light: f32, x: u64, y: u64) -> (u8, u8, u8) {
+    let at = ui.clamp01(light) * 3.0
+    let i = std.num.min(at.to_u64(), 2)
+    even(TONES[if at - i.to_f32() > grain(x, y) { i + 1 } else { i }])
+}
+
+fn brightness(c: (u8, u8, u8)) -> f32 { (0.3 * c.0.to_f32() + 0.59 * c.1.to_f32() + 0.11 * c.2.to_f32()) / 255.0 }
+
+fn texel(mut out: [u8], at: u64, color: (u8, u8, u8), alpha: u8) {
+    out[at] = color.0
+    out[at + 1] = color.1
+    out[at + 2] = color.2
+    out[at + 3] = alpha
+}
+
+fn cell(mut out: [u8], w: u64, h: u64, x: u64, y: u64, color: (u8, u8, u8)) {
+    for row in (y * TEXELS)..std.num.min((y + 1) * TEXELS, h) {
+        for col in (x * TEXELS)..std.num.min((x + 1) * TEXELS, w) { texel(mut out, (row * w + col) * 4, color, 255) }
+    }
+}

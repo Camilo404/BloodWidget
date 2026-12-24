@@ -1,57 +1,33 @@
 namespace testblood
 
 const SKY_SLOT: u32 = 2
-const TEXELS: u64 = 2
 const SKY_BYTES: u64 = SKY_W * TEXELS * SKY_H * TEXELS * 4
 const STARS: u64 = 70
+const CLEAR_X: u64 = 100
 const CLOUDS: [(f32, f32, f32, f32); 6] = [
     (20.0, 20.0, 34.0, 5.0), (38.0, 16.0, 18.0, 6.0), (150.0, 30.0, 40.0, 4.0),
     (168.0, 26.0, 20.0, 6.0), (262.0, 12.0, 30.0, 4.0), (278.0, 9.0, 14.0, 5.0),
 ]
-const TONES: [f32; 4] = [9.0, 88.0, 170.0, 242.0]
-
-fn grain(x: u64, y: u64) -> f32 {
-    let v: u64 = 0
-    for b in 0..3 {
-        let (xb, yb) = ((x >> b) & 1, (y >> b) & 1)
-        v = v | ((((xb ^ yb) << 1) | yb) << (4 - 2 * b))
-    }
-    (v.to_f32() + 0.5) / 64.0
-}
 
 fn dot(mut out: [u8], x: u64, y: u64, color: (u8, u8, u8)) {
-    if x >= SKY_W || y >= SKY_H { return }
-    for row in 0..TEXELS {
-        for col in 0..TEXELS {
-            let at = ((y * TEXELS + row) * SKY_W * TEXELS + x * TEXELS + col) * 4
-            out[at] = color.0
-            out[at + 1] = color.1
-            out[at + 2] = color.2
-            out[at + 3] = 255
-        }
-    }
+    if x < SKY_W && y < SKY_H { cell(mut out, SKY_W * TEXELS, SKY_H * TEXELS, x, y, color) }
 }
 
-fn rgb(c: u32) -> (u8, u8, u8) { ((c >> 16 & 255).to_u8(), (c >> 8 & 255).to_u8(), (c & 255).to_u8()) }
-
-fn even(level: f32) -> (u8, u8, u8) {
-    let g = level.to_u8()
-    (g, g, g)
-}
-
-fn printed(light: f32, x: u64, y: u64) -> (u8, u8, u8) {
-    let at = ui.clamp01(light) * 3.0
-    let i = std.num.min(at.to_u64(), 2)
-    even(TONES[if at - i.to_f32() > grain(x, y) { i + 1 } else { i }])
-}
-
-fn cloud_at(x: f32, y: f32, beat: i64) -> f32 {
-    let most: f32 = 0.0
+fn cloud_middles(beat: i64) -> [f32; 6] {
+    let out = [0.0f32; 6]
     let drift = (beat % 700).to_f32() * 0.5
-    for (cx, cy, rx, ry) in CLOUDS {
-        let along = cx + drift
-        let mid = (if along >= 350.0 { along - 350.0 } else { along }) - 45.0
-        let (dx, dy) = ((x - mid) / rx, (y - cy) / ry)
+    for i in 0..6 {
+        let along = CLOUDS[i].0 + drift
+        out[i] = (if along >= 350.0 { along - 350.0 } else { along }) - 45.0
+    }
+    out
+}
+
+fn cloud_at(x: f32, y: f32, middles: [f32; 6]) -> f32 {
+    let most: f32 = 0.0
+    for i in 0..6 {
+        let (_, cy, rx, ry) = CLOUDS[i]
+        let (dx, dy) = ((x - middles[i]) / rx, (y - cy) / ry)
         let thick = 1.0 - dx * dx - dy * dy
         most = std.f32.max(most, thick * (if y > cy { 0.45 } else { 0.82 }))
     }
@@ -59,24 +35,28 @@ fn cloud_at(x: f32, y: f32, beat: i64) -> f32 {
 }
 
 fn paint_air(look: Look, h: Heavens, mut out: [u8]) {
+    std.slice.fill(mut out, 9)
+    for i in 0..(SKY_BYTES / 4) { out[i * 4 + 3] = 255 }
+    if h.day <= 0.0 && h.dusk <= 0.0 { return }
     let glow = rgb(look.glow)
+    let middles = cloud_middles(look.beat)
+    let (clear, warm) = ([0.0f32; 260], [0.0f32; 260])
+    for x in CLEAR_X..SKY_W {
+        let far = (x.to_f32() - h.x) / 70.0
+        clear[x] = ramp(x.to_f32(), CLEAR_X.to_f32(), 175.0)
+        warm[x] = 0.2 + 0.6 * std.f32.exp(0.0 - far * far)
+    }
     for y in 0..HORIZON {
         let low = y.to_f32() / HORIZON.to_f32()
-        let haze = h.day * (0.05 + 0.22 * low * std.f32.sqrt(low))
-        for x in 0..SKY_W {
-            let clear = ramp(x.to_f32(), 100.0, 175.0)
+        let deep = std.f32.sqrt(low)
+        let haze = h.day * (0.05 + 0.22 * low * deep)
+        for x in CLEAR_X..SKY_W {
             let at = grain(x / 2, y / 2)
-            let color = even(9.0)
-            if haze * clear > at { color = even(96.0) }
-            if h.dusk > 0.0 {
-                let far = (x.to_f32() - h.x) / 70.0
-                if h.dusk * clear * low * std.f32.sqrt(low) * (0.2 + 0.6 * std.f32.exp(0.0 - far * far)) > at { color = glow }
-            }
-            if h.day > 0.3 && cloud_at(x.to_f32(), y.to_f32(), look.beat) * h.day * clear > at { color = even(178.0) }
-            dot(mut out, x, y, color)
+            if h.day > 0.3 && cloud_at(x.to_f32(), y.to_f32(), middles) * h.day * clear[x] > at { dot(mut out, x, y, even(178.0)) }
+            else if h.dusk > 0.0 && h.dusk * clear[x] * low * deep * warm[x] > at { dot(mut out, x, y, glow) }
+            else if haze * clear[x] > at { dot(mut out, x, y, even(96.0)) }
         }
     }
-    for y in HORIZON..SKY_H { for x in 0..SKY_W { dot(mut out, x, y, even(9.0)) } }
 }
 
 fn paint_stars(look: Look, h: Heavens, mut out: [u8]) {
@@ -152,4 +132,16 @@ fn paint_sky(look: Look, mut out: [u8]) {
     paint_path(mut out)
     paint_body(look, h, mut out)
     paint_land(mut out)
+}
+
+fn paint_meteor(m: Meteor, now: f64, mut c: ui.canvas.Ctx) {
+    let t = ((now - m.born_ms) / METEOR_MS).to_f32()
+    if t < 0.0 || t >= 1.0 { return }
+    let fade = 1.0 - ramp(t, 0.55, 1.0)
+    for i in 0..18 {
+        let back = t - i.to_f32() * 0.016
+        if back < 0.0 { return }
+        let (x, y) = (std.f32.floor(m.x + m.dx * back), std.f32.floor(m.y + m.dy * back) + 0.5)
+        line(mut c, x, y, x + (if i < 2 { 2.0 } else { 1.0 }), y, pen(1.0, glow(fade * (1.0 - i.to_f32() / 18.0))))
+    }
 }

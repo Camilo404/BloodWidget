@@ -8,6 +8,7 @@
 typedef LONG NTSTATUS;
 #include <d3dkmthk.h>
 #include "gpu.h"
+#include "../worker.h"
 
 #define ENGINES 64
 #define STALE_MS 3500
@@ -185,13 +186,7 @@ static DWORD WINAPI follow_gpu(void *unused) {
 }
 
 void gpu_counters_read(GpuReading *out) {
-    static BOOL started;
-    if (!started) {
-        started = TRUE;
-        wake = CreateEventW(NULL, FALSE, FALSE, NULL);
-        HANDLE thread = wake ? CreateThread(NULL, 0, follow_gpu, NULL, 0, NULL) : NULL;
-        if (thread) CloseHandle(thread);
-    }
+    start_worker(&wake, FALSE, follow_gpu);
     AcquireSRWLockShared(&lock);
     *out = latest;
     if (GetTickCount64() - latest_at > STALE_MS) out->use = NO_READING;

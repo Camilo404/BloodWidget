@@ -1,10 +1,7 @@
 namespace testblood
 
-const VINYL_SLOT: u32 = 3
-const PRINT_SLOT: u32 = 4
-const DISC: u64 = 128
+const PRINT_SLOT: u32 = 3
 const ART_BYTES: u64 = 116736
-const LABEL: f32 = 0.56
 
 fn sound_columns(size: ui.Size) -> u64 { std.num.min((size.w / DOT).to_u64(), 100) }
 
@@ -61,17 +58,6 @@ fn paint_scope(sound: Sound, ghost: [f32; 128], shake: (f32, f32), color: ui.Col
     paint_trace(sound.wave, 128, shake, ui.canvas.StrokeStyle { width: 1.5, ink: color, caps: ui.CAP_ROUND }, size, mut c)
 }
 
-fn paint_arm(angle: f32, lively: f32, color: ui.Color, mut c: ui.canvas.Ctx) {
-    let (x, y) = (59.0f32, 5.0f32)
-    let (dx, dy) = (std.f32.cos(angle), std.f32.sin(angle))
-    let (to_x, to_y) = (x + dx * 38.0, y + dy * 38.0)
-    line(mut c, x - dx * 4.0, y - dy * 4.0, to_x, to_y, ui.canvas.StrokeStyle { width: 4.0, ink: ground(), caps: ui.CAP_ROUND })
-    line(mut c, x - dx * 4.0, y - dy * 4.0, to_x, to_y, ui.canvas.StrokeStyle { width: 1.6, ink: gray(200), caps: ui.CAP_ROUND })
-    line(mut c, to_x - dx * 5.0, to_y - dy * 5.0, to_x, to_y, ui.canvas.StrokeStyle { width: 3.6, ink: ui.Color.mix_srgb(gray(122), color, lively), caps: ui.CAP_ROUND })
-    line(mut c, x - 0.01, y, x + 0.01, y, ui.canvas.StrokeStyle { width: 8.0, ink: gray(70), caps: ui.CAP_ROUND })
-    line(mut c, x - 0.01, y, x + 0.01, y, ui.canvas.StrokeStyle { width: 3.0, ink: gray(200), caps: ui.CAP_ROUND })
-}
-
 fn ring_at(rings: [f32; 3], far: f32, from: f32, reach: f32, wide: f32) -> f32 {
     let most: f32 = 0.0
     for age in rings {
@@ -82,80 +68,26 @@ fn ring_at(rings: [f32; 3], far: f32, from: f32, reach: f32, wide: f32) -> f32 {
     most
 }
 
-fn texel(mut out: [u8], at: u64, color: (u8, u8, u8), alpha: u8) {
-    out[at] = color.0
-    out[at + 1] = color.1
-    out[at + 2] = color.2
-    out[at + 3] = alpha
-}
+fn art_index(part: f32, count: u64) -> u64 { std.num.min((ui.clamp01(part) * count.to_f32()).to_u64(), count - 1) }
 
-fn art_at(art: [u8], w: u64, h: u64, x: f32, y: f32) -> (u8, u8, u8) {
-    let col = std.num.min((ui.clamp01(x) * w.to_f32()).to_u64(), w - 1)
-    let row = std.num.min((ui.clamp01(y) * h.to_f32()).to_u64(), h - 1)
+fn art_texel(art: [u8], w: u64, col: u64, row: u64) -> (u8, u8, u8) {
     let at = (row * w + col) * 4
     (art[at], art[at + 1], art[at + 2])
-}
-
-fn soft_art(art: [u8], w: u64, h: u64, x: f32, y: f32) -> (u8, u8, u8) {
-    let (dx, dy) = (0.45 / w.to_f32(), 0.45 / h.to_f32())
-    let (a, b) = (art_at(art, w, h, x - dx, y - dy), art_at(art, w, h, x + dx, y - dy))
-    let (c, d) = (art_at(art, w, h, x - dx, y + dy), art_at(art, w, h, x + dx, y + dy))
-    (
-        ((a.0.to_u64() + b.0.to_u64() + c.0.to_u64() + d.0.to_u64()) / 4).to_u8(),
-        ((a.1.to_u64() + b.1.to_u64() + c.1.to_u64() + d.1.to_u64()) / 4).to_u8(),
-        ((a.2.to_u64() + b.2.to_u64() + c.2.to_u64() + d.2.to_u64()) / 4).to_u8()
-    )
-}
-
-fn brightness(c: (u8, u8, u8)) -> f32 { (0.3 * c.0.to_f32() + 0.59 * c.1.to_f32() + 0.11 * c.2.to_f32()) / 255.0 }
-
-fn paint_vinyl(look: ArtLook, sound: Sound, art: [u8], mut out: [u8]) {
-    let (sin, cos) = (std.f32.sin(look.turn), std.f32.cos(look.turn))
-    let (w, h) = (look.w.to_u64(), look.h.to_u64())
-    let side = std.num.min(w, h).to_f32()
-    for row in 0..DISC {
-        for col in 0..DISC {
-            let (x, y) = ((col.to_f32() + 0.5) / 64.0 - 1.0, (row.to_f32() + 0.5) / 64.0 - 1.0)
-            let far = std.f32.sqrt(x * x + y * y)
-            let at = (row * DISC + col) * 4
-            let solid = (ui.clamp01((1.0 - far) * 42.0) * 255.0).to_u8()
-            if solid == 0 {
-                texel(mut out, at, (0, 0, 0), 0)
-                continue
-            }
-            let (u, v) = (x * cos + y * sin, y * cos - x * sin)
-            if far < 0.045 {
-                texel(mut out, at, even(9.0), 255)
-            } else if far < LABEL {
-                let color = if w == 0 { if u * v > 0.0 { rgb(look.glow) } else { even(20.0) } }
-                    else { soft_art(art, w, h, 0.5 + u / LABEL * 0.5 * side / w.to_f32(), 0.5 + v / LABEL * 0.5 * side / h.to_f32()) }
-                texel(mut out, at, color, 255)
-            } else if far < LABEL + 0.03 || far > 0.96 {
-                texel(mut out, at, even(if far > 0.96 { 70.0 } else { 9.0 }), solid)
-            } else {
-                let glint = std.f32.max((x * 0.8 + y * 0.6).abs() / far - 0.86, 0.0) * 4.0
-                let groove = (far * 32.0).to_u64() % 2 == 0
-                let band = std.num.min(((0.96 - far) / (0.93 - LABEL) * 12.0).to_u64(), 11) * 2
-                let light = (if groove { 0.1 + 0.55 * sound.level[band] * sound.level[band] } else { 0.02 }) + glint * (if groove { 0.8 } else { 0.3 }) + 0.9 * std.f32.max(ring_at(look.rings, far, LABEL, 1.0 - LABEL, 0.07), 0.0)
-                texel(mut out, at, if light > grain(col / 2, row / 2) { even(if glint > 0.2 { 200.0 } else { 130.0 }) } else { even(18.0) }, 255)
-            }
-        }
-    }
 }
 
 fn paint_print(look: ArtLook, art: [u8], mut out: [u8]) {
     let (w, h) = (look.w.to_u64(), look.h.to_u64())
     let glow = rgb(look.glow)
     let near = 1.0 / (1.0 + 0.1 * look.pulse)
-    for row in 0..h {
-        for col in 0..w {
-            let (x, y) = (col / 2, row / 2)
-            let (dx, dy) = ((x.to_f32() + 0.5) * 2.0 / w.to_f32() - 0.5, (y.to_f32() + 0.5) * 2.0 / h.to_f32() - 0.5)
-            let far = std.f32.sqrt(dx * dx + dy * dy)
-            let ring = std.f32.max(ring_at(look.rings, far, 0.0, 0.8, 0.11), 0.0)
+    for y in 0..((h + 1) / TEXELS) {
+        let dy = (y.to_f32() + 0.5) * 2.0 / h.to_f32() - 0.5
+        for x in 0..((w + 1) / TEXELS) {
+            let dx = (x.to_f32() + 0.5) * 2.0 / w.to_f32() - 0.5
+            let ring = ring_at(look.rings, std.f32.sqrt(dx * dx + dy * dy), 0.0, 0.8, 0.11)
             let bend = near * (1.0 - 0.3 * ring)
-            let light = ui.clamp01((brightness(art_at(art, w, h, 0.5 + dx * bend, 0.5 + dy * bend)) - 0.5) * (1.15 + 0.3 * look.pulse) + 0.5)
-            texel(mut out, (row * w + col) * 4, if ring > grain(x + 3, y + 5) { glow } else { printed(light, x, y) }, 255)
+            let ink = art_texel(art, w, art_index(0.5 + dx * bend, w), art_index(0.5 + dy * bend, h))
+            let light = ui.clamp01((brightness(ink) - 0.5) * (1.15 + 0.3 * look.pulse) + 0.5)
+            cell(mut out, w, h, x, y, if ring > grain(x + 3, y + 5) { glow } else { printed(light, x, y) })
         }
     }
 }

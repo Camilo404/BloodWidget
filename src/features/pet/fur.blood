@@ -1,6 +1,5 @@
 namespace testblood
 
-
 const FUR_W: u64 = 44
 const FUR_H: u64 = 36
 const SIZE: f32 = 0.8

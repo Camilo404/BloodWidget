@@ -20,30 +20,15 @@ test "the drawings follow each other and come back to the bars" {
     assert s.visual == BARS
 }
 
-test "only the record and the printed cover are painted, and only while they show" {
-    for visual in 0..VISUALS { assert (art_look(playing_as(visual)) is .Some(_)) == (visual >= VINYL) }
+test "only the printed cover is painted, and only while it shows" {
+    for visual in 0..VISUALS { assert (art_look(playing_as(visual)) is .Some(_)) == (visual == PRINTED) }
     let s = playing_as(PRINTED)
     s.player.track.cover_w = 0
     assert art_look(s) is .None
-    s.player.motion.shown = VINYL
+    s.player.track.cover_w = 128
     assert art_look(s) is .Some(_)
     s.hidden = true
     assert art_look(s) is .None
-}
-
-test "the record turns while it plays, slows down after a pause and stops" {
-    let s = playing_as(VINYL)
-    for _ in 0..100 { glide_player(mut s, 0.033) }
-    let from = s.player.motion.turn
-    glide_player(mut s, 0.1)
-    assert s.player.motion.turn != from
-    s.player.track.state = PAUSED
-    glide_player(mut s, 0.033)
-    assert player_moving(s) && s.player.lively > 0.5
-    for _ in 0..200 { glide_player(mut s, 0.033) }
-    let rest = s.player.motion.turn
-    glide_player(mut s, 0.1)
-    assert s.player.motion.turn == rest && !player_moving(s)
 }
 
 test "the pulse jumps with a low note, not with a steady sound, and sends one ring" {
@@ -53,7 +38,7 @@ test "the pulse jumps with a low note, not with a steady sound, and sends one ri
     for _ in 0..5 { feel_pulse(mut m, [1.0; 32], 0.016) }
     assert m.pulse > 0.8 && m.rings[0] < 0.1 && m.rings[1] > RING_LIFE
     for _ in 0..60 { feel_pulse(mut m, [0.6; 32], 0.016) }
-    assert m.pulse < 0.05 && !drawing_ends(Motion { shown: VINYL, ..m })
+    assert m.pulse < 0.05 && !drawing_ends(Motion { shown: PRINTED, ..m })
 }
 
 test "the waves travel to the right and leave after the sound is over" {
@@ -87,7 +72,7 @@ test "another drawing comes in after the last one has gone, and only its side ch
     assert s.player.motion.shown == BARS && player_moving(s) && sides(s.player.motion, s.visual).0 == 1.0 && sides(s.player.motion, s.visual).1 < 1.0
     for _ in 0..30 { glide_player(mut s, 0.016) }
     assert s.player.motion.shown == WAVE && sides(s.player.motion, s.visual) == (1.0, 1.0)
-    s.visual = VINYL
+    s.visual = BARS
     for _ in 0..30 { glide_player(mut s, 0.016) }
     s.visual = PRINTED
     glide_player(mut s, 0.05)
@@ -96,33 +81,6 @@ test "another drawing comes in after the last one has gone, and only its side ch
     calm.visual = SCOPE
     for _ in 0..3 { glide_player(mut calm, 1000.0) }
     assert calm.player.motion.shown == SCOPE && !changing(calm.player.motion, SCOPE)
-}
-
-test "a new song whirls the record, the first one does not" {
-    let m = Motion {}
-    spin(mut m, 4, 1.0, 0.01)
-    assert m.whirl == 0.0
-    let slow = m.turn
-    spin(mut m, 5, 1.0, 0.01)
-    assert m.whirl > 0.9 && m.turn - slow > 5.0 * slow
-    for _ in 0..100 { spin(mut m, 5, 1.0, 0.016) }
-    assert m.whirl == 0.0 && m.turn >= 0.0 && m.turn < 2.0 * PI + 0.01
-}
-
-fn needle(lively: f32, progress: f32) -> f32 {
-    let a = arm_angle(lively, progress)
-    let (x, y) = (59.0 + 38.0 * std.f32.cos(a) - 32.0, 5.0 + 38.0 * std.f32.sin(a) - 32.0)
-    std.f32.sqrt(x * x + y * y)
-}
-
-test "the needle goes over the grooves with the song and rests off the record" {
-    assert needle(0.0, 0.5) > 33.0
-    let last: f32 = 32.0
-    for i in 0..11 {
-        let r = needle(1.0, i.to_f32() / 10.0)
-        assert r < last && r > LABEL * 32.0
-        last = r
-    }
 }
 
 fn halves() -> std.bytes.Bytes {
@@ -134,23 +92,10 @@ fn halves() -> std.bytes.Bytes {
 
 fn texel_at(d: [u8], col: u64, row: u64) -> (u8, u8) { (d[(row * 128 + col) * 4], d[(row * 128 + col) * 4 + 3]) }
 
-test "the label turns with the record and nothing is painted outside of it" {
-    let art = halves()
-    let out = std.bytes.Bytes.zeroed(ART_BYTES)
-    let look = ArtLook { visual: VINYL, cover: 1, w: 128, h: 128, glow: RED, turn: 0.0, pulse: 0.0, rings: [9.0; 3] }
-    paint_vinyl(look, Sound {}, art.view_of(), mut out.slice_mut(0, ART_BYTES))
-    assert texel_at(out.view_of(), 44, 64) == (255, 255) && texel_at(out.view_of(), 84, 64) == (0, 255)
-    assert texel_at(out.view_of(), 0, 0).1 == 0 && texel_at(out.view_of(), 127, 127).1 == 0
-    paint_vinyl(ArtLook { turn: PI, ..look }, Sound {}, art.view_of(), mut out.slice_mut(0, ART_BYTES))
-    assert texel_at(out.view_of(), 44, 64) == (0, 255) && texel_at(out.view_of(), 84, 64) == (255, 255)
-    paint_vinyl(ArtLook { w: 0, h: 0, ..look }, Sound {}, art.view_of(), mut out.slice_mut(0, ART_BYTES))
-    assert texel_at(out.view_of(), 78, 78).0 == 220
-}
-
 test "the printed cover keeps its shapes and only the ring of a beat is colored" {
     let art = halves()
     let out = std.bytes.Bytes.zeroed(ART_BYTES)
-    let look = ArtLook { visual: PRINTED, cover: 1, w: 128, h: 128, glow: 0x3060c0, turn: 0.0, pulse: 0.0, rings: [9.0; 3] }
+    let look = ArtLook { cover: 1, w: 128, h: 128, glow: 0x3060c0, pulse: 0.0, rings: [9.0; 3] }
     paint_print(look, art.view_of(), mut out.slice_mut(0, ART_BYTES))
     assert colored(out.view_of()) == 0 && texel_at(out.view_of(), 20, 40).0 > 160 && texel_at(out.view_of(), 100, 40).0 < 100
     for age in [0.05f32, 0.2, 0.35, 0.5] {

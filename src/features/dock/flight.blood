@@ -14,6 +14,8 @@ fn flying(d: Dock) -> bool { d.fly_x.on || d.fly_y.on }
 
 fn shaking(d: Dock) -> bool { !at_rest(d.shake_x, 0.0) || !at_rest(d.shake_y, 0.0) }
 
+fn shake_of(d: Dock) -> (f32, f32) { (d.shake_x.x, d.shake_y.x) }
+
 fn side_of(speed: f32) -> i32 { if speed < 0.0 { -1 } else { 1 } }
 
 fn bounced(to: f32, lo: f32, hi: f32, holds_lo: bool, holds_hi: bool) -> f32 {

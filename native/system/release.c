@@ -2,6 +2,7 @@
 #include <winhttp.h>
 #include <shellapi.h>
 #include <wchar.h>
+#include "../worker.h"
 
 #define HOST L"github.com"
 #define LATEST L"/Camilo404/BloodWidget/releases/latest"
@@ -93,13 +94,7 @@ static DWORD WINAPI follow_releases(void *unused) {
 }
 
 void widget_release(ReleaseNumber *out) {
-    static BOOL started;
-    if (!started) {
-        started = TRUE;
-        release_wake = CreateEventW(NULL, FALSE, FALSE, NULL);
-        HANDLE thread = release_wake ? CreateThread(NULL, 0, follow_releases, NULL, 0, NULL) : NULL;
-        if (thread) CloseHandle(thread);
-    }
+    start_worker(&release_wake, FALSE, follow_releases);
     AcquireSRWLockShared(&release_lock);
     *out = newest_release;
     ReleaseSRWLockShared(&release_lock);

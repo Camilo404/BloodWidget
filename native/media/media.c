@@ -5,6 +5,7 @@
 #include <windows.media.control.h>
 #include <windows.storage.streams.h>
 #include "cover.h"
+#include "../worker.h"
 
 #define POLL_MS 1000
 #define PATROL_MS 10000
@@ -375,13 +376,7 @@ static DWORD WINAPI follow_player(void *unused) {
 }
 
 void widget_music(MediaTrack *out) {
-    static BOOL started;
-    if (!started) {
-        started = TRUE;
-        wake = CreateEventW(NULL, FALSE, TRUE, NULL);
-        HANDLE thread = wake ? CreateThread(NULL, 0, follow_player, NULL, 0, NULL) : NULL;
-        if (thread) CloseHandle(thread);
-    }
+    start_worker(&wake, TRUE, follow_player);
     AcquireSRWLockShared(&lock);
     *out = shared;
     Progress progress = shared_progress;

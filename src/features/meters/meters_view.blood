@@ -81,8 +81,20 @@ fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
     let i = rank(s.board, m)
     let pitch = std.f32.min(90.0, (WIDTH - PAD) / std.f32.max(meters(s.board).to_f32(), 1.0))
     let k = Meter {
-        m, i, to: slot(s, i), layout: layout(s.dock), top: s.board.y[m], shown, q: shut(s)
-        history: history(s.vitals, m), column: ui.Rect.new(PAD + i.to_f32() * pitch, TOP, pitch - 10.0, std.f32.max(s.board.tall - TOP - 48.0, 20.0)), live: reading(s.vitals, m), alarm: hot(s.vitals, m), slide: slide_of(s), lens: lens(s), shake: (s.dock.shake_x.x, s.dock.shake_y.x)
+        m
+        i
+        to: slot(s, i)
+        layout: layout(s.dock)
+        top: s.board.y[m]
+        shown
+        q: shut(s)
+        history: history(s.vitals, m)
+        column: ui.Rect.new(PAD + i.to_f32() * pitch, TOP, pitch - 10.0, std.f32.max(s.board.tall - TOP - 48.0, 20.0))
+        live: reading(s.vitals, m)
+        alarm: hot(s.vitals, m)
+        slide: slide_of(s)
+        lens: lens(s)
+        shake: shake_of(s.dock)
     }
     let ago = ""
     let value: Option<f32> = if k.live >= 0.0 { .Some(k.live) } else { .None }

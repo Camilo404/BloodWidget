@@ -2,6 +2,7 @@ namespace testblood
 
 const SKY_W: u64 = 260
 const SKY_H: u64 = 66
+const SKY: ui.Size = ui.Size { w: 260.0, h: 66.0 }
 const HORIZON: u64 = 64
 const BODY_X: f32 = 205.0
 const SWING: f32 = 30.0
@@ -37,12 +38,4 @@ fn heavens(minute: i64) -> Heavens {
         day: ramp(height, -0.08, 0.35)
         dusk: 1.0 - ramp(height.abs(), 0.02, 0.42)
     }
-}
-
-@overflow(wrap)
-fn chance(n: u64) -> f32 {
-    let x = (n + 1) * 2654435761 % 4294967296
-    x = (x ^ (x >> 15)) * 2246822519 % 4294967296
-    x = (x ^ (x >> 13)) * 3266489917 % 4294967296
-    ((x ^ (x >> 16)) % 65536).to_f32() / 65536.0
 }

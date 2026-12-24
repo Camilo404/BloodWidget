@@ -51,7 +51,7 @@ pub fn main() -> u8 {
             if r.has_open_error(ui.app.MAIN) { return 2 }
             let track = s.player.track
             if track.cover != sent && track.cover_w > 0 && send_cover(mut r, track, mut art) { sent = track.cover }
-            if art_look(s) is .Some(look) && shown != .Some(look) && (look.w == 0 || look.cover == sent) && send_drawing(mut r, look, s.player.sound, art, mut drawn) { shown = .Some(look) }
+            if art_look(s) is .Some(look) && shown != .Some(look) && look.cover == sent && send_print(mut r, look, art, mut drawn) { shown = .Some(look) }
             if sky_seen(s) && sky_look(s) is .Some(look) && above != .Some(look) && send_sky(mut r, look, mut sky) { above = .Some(look) }
         }
         0

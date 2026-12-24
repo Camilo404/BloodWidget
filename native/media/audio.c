@@ -3,6 +3,7 @@
 #include <audioclient.h>
 #include <mmdeviceapi.h>
 #include <math.h>
+#include "../worker.h"
 
 #define BANDS 32
 #define SPAN 2048
@@ -263,16 +264,10 @@ static DWORD WINAPI follow_sound(void *unused) {
 }
 
 void widget_sound(MediaSound *out) {
-    static BOOL started;
     LONG64 now = (LONG64)GetTickCount64();
     BOOL asleep = now - asked_at > WAKE_MS;
     InterlockedExchange64(&asked_at, now);
-    if (!started) {
-        started = TRUE;
-        sound_wake = CreateEventW(NULL, FALSE, FALSE, NULL);
-        HANDLE thread = sound_wake ? CreateThread(NULL, 0, follow_sound, NULL, 0, NULL) : NULL;
-        if (thread) CloseHandle(thread);
-    }
+    start_worker(&sound_wake, FALSE, follow_sound);
     if (asleep && sound_wake) SetEvent(sound_wake);
     AcquireSRWLockShared(&sound_lock);
     *out = heard;
