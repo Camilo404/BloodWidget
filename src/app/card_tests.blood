@@ -1,0 +1,65 @@
+namespace testblood
+
+fn on_drag_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if msg is .DragBy { dx, dy } {
+        s.dock.place.x += dx
+        s.dock.place.y += dy
+    }
+    move cmds
+}
+
+test "dragging a graph moves the widget" {
+    let s = State {}
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Down { x: 100.0, y: 200.0 }, draw, on_drag_only)
+    w.input_with(mut s, .Move { x: 120.0, y: 230.0 }, draw, on_drag_only)
+    assert s.dock.place.x == START_X + 20.0 && s.dock.place.y == START_Y + 30.0
+}
+
+fn on_wake_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if msg is .Wake { s.attention.awake = true }
+    move cmds
+}
+
+test "the clear part around the gauge does not wake it" {
+    let s = folded(Place { x: 2260.0, y: 0.0, dock_x: 1, dock_y: -1 })
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Move { x: 50.0, y: 280.0 }, draw, on_wake_only)
+    assert !s.attention.awake
+}
+
+test "the pointer wakes it when tucked away" {
+    let s = folded(Place { x: 2260.0, y: 0.0, dock_x: 1, dock_y: -1 })
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Move { x: 220.0, y: 50.0 }, draw, on_wake_only)
+    assert s.attention.awake
+}
+
+test "the drawings fit in one canvas each" {
+    let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, SKY.w, SKY.h), 0)
+    for up in [false, true] {
+        c.begin()
+        paint_bar(60.0, false, up, ui.Size { w: 80.0, h: 196.0 }, mut c)
+        assert c.len() < ui.canvas.CTX_STROKES
+    }
+    c.begin()
+    paint_bar(60.0, false, false, ui.Size { w: GRAPH_W, h: GRAPH_H }, mut c)
+    assert c.len() < ui.canvas.CTX_STROKES
+    for w in [100.0f32, 134.0, 184.0] {
+        c.begin()
+        for visual in 0..VISUALS {
+            c.begin()
+            paint_sound(Motion { shown: visual, low: [0.9; 64], mid: [-0.9; 64], ghost: [0.5; 128] }, 0.9, Sound { level: [1.0; 32], peak: [1.0; 32], wave: [0.7; 128] }, 0.5, .Some(0.5), (1.0, 1.0), red(), ui.Size { w, h: BARS_H + 4.0 }, mut c)
+            assert c.len() < ui.canvas.CTX_STROKES
+        }
+    }
+    c.begin()
+    paint_no_cover(red(), mut c)
+    assert c.len() < ui.canvas.CTX_STROKES
+}

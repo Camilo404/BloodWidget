@@ -26,8 +26,8 @@ jobs:
       - name: Check that the version matches the tag
         run: |
           $package = [regex]::Match((Get-Content package.blood -Raw), 'version: "([\d.]+)"').Groups[1].Value
-          $shown = [regex]::Match((Get-Content model/release.blood -Raw), '= \((\d+), (\d+), (\d+)\)').Groups[1..3].Value -join '.'
-          if ($package -ne $shown) { throw "package.blood says $package and model/release.blood says $shown." }
+          $shown = [regex]::Match((Get-Content src/app/release.blood -Raw), '= \((\d+), (\d+), (\d+)\)').Groups[1..3].Value -join '.'
+          if ($package -ne $shown) { throw "package.blood says $package and src/app/release.blood says $shown." }
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$package") { throw "The tag is $env:GITHUB_REF_NAME and the version is $package." }
 
       - name: Install Blood
@@ -50,7 +50,7 @@ jobs:
         run: blood pkg fetch
 
       - name: Test and build
-        run: ./build.ps1 -Installer
+        run: ./scripts/build.ps1 -Installer
 
       - name: Install and uninstall
         run: |

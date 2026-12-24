@@ -1,0 +1,32 @@
+namespace testblood
+
+test "the lens reads the right second" {
+    let h = History {}
+    for i in 0..10 { push(mut h, i.to_f32()) }
+    let (now, newest) = past(h, GRAPH_W, 1.0)
+    assert now == 0 && newest == .Some(9.0)
+    let (then, older) = past(h, GRAPH_W - 3.0 * STEP, 1.0)
+    assert then == 3 && older == .Some(6.0)
+    let (_, none) = past(h, 0.0, 1.0)
+    assert none is .None
+}
+
+test "the graph is empty where there was no reading" {
+    let size = ui.Size { w: GRAPH_W, h: GRAPH_H }
+    let h = History {}
+    for value in [80.0f32, 80.0, NO_DATA, 80.0, 80.0] { push(mut h, value) }
+    assert level_at(h, GRAPH_W, 1.0, size) == graph_y(80.0, GRAPH_H)
+    assert level_at(h, GRAPH_W - 1.5 * STEP, 1.0, size) == GRAPH_H
+    assert level_at(h, GRAPH_W - 3.5 * STEP, 1.0, size) < GRAPH_H
+}
+
+test "a restless graph still fits in one canvas" {
+    let h = History {}
+    for i in 0..SAMPLES { push(mut h, ((i * 37) % 61).to_f32() + 5.0) }
+    let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, GRAPH_W, GRAPH_H), 0)
+    for i in 0..5 {
+        c.begin()
+        paint_graph(h, false, i.to_f32() / 4.0, (1.0, 1.0), ui.Size { w: GRAPH_W, h: GRAPH_H }, mut c)
+        assert c.len() < ui.canvas.CTX_STROKES
+    }
+}

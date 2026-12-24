@@ -1,7 +1,7 @@
-#include "audio.c"
-#include "cover.c"
-#include "process.c"
-#include "release.c"
+#include "media/audio.c"
+#include "media/cover.c"
+#include "metrics/process.c"
+#include "system/release.c"
 #include <stdio.h>
 
 static int checks, failures;

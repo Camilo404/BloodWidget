@@ -32,15 +32,15 @@ To use it without installing, get `widget.exe` instead. There the arrow opens th
 - Windows, 64-bit
 - Blood 0.0.21 and Clang 16 or later, both on `PATH`
 - Visual Studio Build Tools with the C++ desktop workload
-- A Windows 10 or 11 SDK. `build.ps1` uses the newest one installed, unless there is one unpacked in `%LOCALAPPDATA%\Programs\WindowsSdk-10.0.26100` with `Include` and `Lib` folders, from the NuGet packages `Microsoft.Windows.SDK.CPP` and `Microsoft.Windows.SDK.CPP.x64`.
+- A Windows 10 or 11 SDK. `scripts/build.ps1` uses the newest one installed, unless there is one unpacked in `%LOCALAPPDATA%\Programs\WindowsSdk-10.0.26100` with `Include` and `Lib` folders, from the NuGet packages `Microsoft.Windows.SDK.CPP` and `Microsoft.Windows.SDK.CPP.x64`.
 
 ## Build and run
 
 ```powershell
 blood pkg fetch          # the first time: download the packages
-.\build.ps1              # run the tests and build widget.exe
-.\build.ps1 -SkipTests   # build only
-.\build.ps1 -Installer   # also make BloodWidget-Setup.exe; needs Inno Setup 6
+.\scripts\build.ps1              # run the tests and build widget.exe
+.\scripts\build.ps1 -SkipTests   # build only
+.\scripts\build.ps1 -Installer   # also make BloodWidget-Setup.exe; needs Inno Setup 6
 .\widget.exe
 ```
 
@@ -49,25 +49,40 @@ Close the widget before building again: Windows cannot replace a program that is
 To start it with Windows, use the list in the top bar, or run:
 
 ```powershell
-.\autostart.ps1
-.\autostart.ps1 -Remove
+.\scripts\autostart.ps1
+.\scripts\autostart.ps1 -Remove
 ```
 
 ## Releases
 
-GitHub builds and tests every change to `main`. To publish a version, change it in `package.blood` and `model/release.blood`, and push a tag with the same number, such as `v0.2.0`: the release is created with its installer and its `widget.exe`. Keep the name `BloodWidget-Setup.exe`: installed widgets look for it to update.
+GitHub builds and tests every change to `main`. To publish a version, change it in `package.blood` and `src/app/release.blood`, and push a tag with the same number, such as `v0.2.0`: the release is created with its installer and its `widget.exe`. Keep the name `BloodWidget-Setup.exe`: installed widgets look for it to update.
 
 ## Project layout
 
 | Path | What it holds |
 |---|---|
-| `main.blood` | Opens the window and runs the event loop |
-| `state.blood` | Everything the widget knows, and the events it handles |
-| `update.blood` | What each event does |
-| `model/` | The rules of each part: docking, folding, modules, music, readings, clock, storage |
-| `view/` | How each part is drawn |
-| `native/` | The `Windows` service and the C code behind it |
+| `src/app/` | The program itself: the window and event loop (`main`), everything the widget knows and the events it handles (`state`), what each event does (`update`), the images sent to the window (`uploads`), the card with its top bar, and the version |
+| `src/features/` | One folder for each part of the widget, with its rules, its drawing and its tests |
+| `src/platform/` | The `Windows` service, the only way from Blood to the C code |
+| `src/shared/` | What every part uses: motion, words in both languages, colors and fonts |
+| `native/` | The C code: `media/` for music and sound, `metrics/` for the meters, `system/` for the window, starting with Windows and updates |
 | `installer/` | The Inno Setup installer, and the icon with the script that draws it |
+| `scripts/` | Building the widget, and starting it with Windows |
+
+The parts in `src/features/`:
+
+| Folder | What it covers |
+|---|---|
+| `board/` | The modules, their order and the list that changes them |
+| `clock/` | Time and date |
+| `dock/` | Docking, throwing, folding into a gauge and waking up |
+| `meters/` | Readings, alarms and graphs |
+| `music/` | The player and the drawings of the sound |
+| `pet/` | The cat |
+| `settings/` | The settings, and saving everything to disk |
+| `sky/` | Sun, moon, eclipses and meteors |
+
+In each folder, `*_view.blood` draws and the other files hold the rules, except `graph.blood` and `fur.blood`, which help to draw. All of it is one Blood namespace, `testblood`: the folders are for people, so moving a file needs no other change in the Blood code.
 
 Tests sit next to the code they cover, in `*_tests.blood`, and in `native/tests.c` for the C code. They replace the `Windows` service with a pretend one where they need to control the time or the pointer.
 

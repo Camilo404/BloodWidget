@@ -1,6 +1,7 @@
 ﻿param([switch]$SkipTests, [switch]$Installer)
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
+$root = Split-Path $PSScriptRoot
+Set-Location $root
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $vs = & $vswhere -latest -products * -property installationPath
@@ -57,7 +58,7 @@ try {
     if (Test-Path $runtime) { Remove-Item -Recurse $runtime }
 }
 
-$exe = "$PSScriptRoot\widget.exe"
+$exe = "$root\widget.exe"
 $bytes = [IO.File]::ReadAllBytes($exe)
 if ([Text.Encoding]::ASCII.GetString($bytes) -match 'VCRUNTIME140') { throw 'widget.exe still needs VCRUNTIME140.dll.' }
 $bytes[[BitConverter]::ToInt32($bytes, 0x3c) + 0x5c] = 2

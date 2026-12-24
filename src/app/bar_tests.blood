@@ -1,0 +1,43 @@
+namespace testblood
+
+fn on_buttons_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if msg is .InstallRelease { s.updates = true }
+    if msg is .ToggleOnTop { s.dock.place.on_top = !s.dock.place.on_top }
+    move cmds
+}
+
+test "the on-top button can be clicked when open" {
+    let s = State { local: .None }
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Down { x: 254.0, y: 22.0 }, draw, on_buttons_only)
+    w.input_with(mut s, .Up { x: 254.0, y: 22.0 }, draw, on_buttons_only)
+    assert !s.dock.place.on_top
+}
+
+test "a new version adds one button and leaves the others in place" {
+    for major in [-1i32, 9] {
+        let s = State { newest: Release { major, minor: 0, patch: 0 } }
+        let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        w.input_with(mut s, .Down { x: 214.0, y: 22.0 }, draw, on_buttons_only)
+        w.input_with(mut s, .Up { x: 214.0, y: 22.0 }, draw, on_buttons_only)
+        assert s.updates == (major == 9)
+        w.input_with(mut s, .Down { x: 254.0, y: 22.0 }, draw, on_buttons_only)
+        w.input_with(mut s, .Up { x: 254.0, y: 22.0 }, draw, on_buttons_only)
+        assert !s.dock.place.on_top
+    }
+}
+
+test "the level button says what it does while the pointer is on it" {
+    let s = State { local: .None }
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let quiet = w.slab.v.decl.len()
+    w.input_with(mut s, .Move { x: 254.0, y: 22.0 }, draw, on_buttons_only)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert !w.eph.hover.is_none() && w.slab.v.decl.len() == quiet + 1
+}

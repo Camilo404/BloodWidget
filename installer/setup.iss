@@ -1,6 +1,6 @@
-﻿; build.ps1 -Installer compiles this file and gives it the version.
+﻿; scripts\build.ps1 -Installer compiles this file and gives it the version.
 #ifndef Version
-  #error Run build.ps1 -Installer
+  #error Run scripts\build.ps1 -Installer
 #endif
 #ifndef Name
   #define Name "BloodWidget"
