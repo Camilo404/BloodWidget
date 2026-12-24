@@ -1,0 +1,195 @@
+#include "audio.c"
+#include "cover.c"
+#include "process.c"
+#include <stdio.h>
+
+static int checks, failures;
+
+#define CHECK(what) check((what) != 0, #what, __func__, __LINE__)
+
+static void check(int ok, const char *what, const char *where, int line) {
+    checks++;
+    if (ok) return;
+    failures++;
+    printf("failed %s (native/tests.c:%d): %s\n", where, line, what);
+}
+
+static BOOL near_to(float a, float b, float slack) { return fabsf(a - b) <= slack; }
+
+static void play_tone(float hz, float loud, unsigned int rate) {
+    ring_at = 0;
+    for (unsigned int i = 0; i < SPAN; i++) ring[i] = loud * sinf(TAU * hz * (float)i / (float)rate);
+}
+
+static int loudest(const float *db) {
+    int best = 0;
+    for (int b = 1; b < BANDS; b++) if (db[b] > db[best]) best = b;
+    return best;
+}
+
+static void a_tone_lights_its_own_band(void) {
+    static const float tones[] = { 200.0f, 1000.0f, 5000.0f };
+    static const unsigned int rates[] = { 44100, 48000, 96000 };
+    float db[BANDS];
+    for (int r = 0; r < 3; r++) {
+        for (int t = 0; t < 3; t++) {
+            play_tone(tones[t], 1.0f, rates[r]);
+            measure(rates[r], db);
+            unsigned int bin = bin_of(tones[t], rates[r]);
+            int b = loudest(db);
+            CHECK(tables.from[b] <= bin + 1 && bin <= tables.to[b]);
+            CHECK(near_to(db[b] - TREBLE_LIFT_DB * (float)b / BANDS, 0.0f, 1.6f));
+        }
+    }
+}
+
+static void a_quieter_tone_reads_lower_and_silence_reads_nothing(void) {
+    float loud[BANDS], quiet[BANDS];
+    play_tone(1000.0f, 1.0f, 48000);
+    measure(48000, loud);
+    play_tone(1000.0f, 0.1f, 48000);
+    measure(48000, quiet);
+    CHECK(near_to(loud[loudest(loud)] - quiet[loudest(quiet)], 20.0f, 0.1f));
+    ZeroMemory(ring, sizeof ring);
+    measure(48000, quiet);
+    CHECK(quiet[loudest(quiet)] < -100.0f);
+}
+
+static void bands_stay_inside_the_spectrum(void) {
+    static const unsigned int rates[] = { 8000, 44100, 48000, 192000 };
+    for (int r = 0; r < 4; r++) {
+        prepare_tables(rates[r]);
+        for (int b = 0; b < BANDS; b++) CHECK(tables.from[b] >= 1 && tables.to[b] <= SPAN / 2);
+    }
+}
+
+static void bars_rise_fast_and_fall_to_rest(void) {
+    MediaSound bars = { 0 };
+    float db[BANDS];
+    for (int b = 0; b < BANDS; b++) db[b] = -20.0f;
+    for (int i = 0; i < 20; i++) move_bars(&bars, db, -20.0f, 0.02f);
+    CHECK(near_to(bars.level[0], 1.0f, 0.01f) && bars.peak[0] >= bars.level[0]);
+    move_bars(&bars, NULL, -20.0f, 0.1f);
+    CHECK(bars.level[0] < 0.9f && bars.peak[0] > bars.level[0]);
+    for (int i = 0; i < 200; i++) move_bars(&bars, NULL, -20.0f, 0.02f);
+    CHECK(bars.level[0] == 0.0f && bars.peak[0] == 0.0f);
+    float top = -20.0f;
+    for (int b = 0; b < BANDS; b++) db[b] = -120.0f;
+    for (int i = 0; i < 100; i++) top = adapt_top(top, db, 1.0f);
+    CHECK(top == -55.0f);
+}
+
+static Cover painted(unsigned int main_color, unsigned int other, UINT other_rows) {
+    static Cover c;
+    c.w = c.h = 64;
+    for (UINT i = 0; i < c.w * c.h; i++) {
+        unsigned int color = i / c.w < other_rows ? other : main_color;
+        c.pixels[i * 4] = (unsigned char)(color >> 16);
+        c.pixels[i * 4 + 1] = (unsigned char)(color >> 8);
+        c.pixels[i * 4 + 2] = (unsigned char)color;
+        c.pixels[i * 4 + 3] = 255;
+    }
+    return c;
+}
+
+static unsigned int accent_of(unsigned int main_color, unsigned int other, UINT other_rows) {
+    Cover c = painted(main_color, other, other_rows);
+    return cover_accent(&c);
+}
+
+static float brightness_of(unsigned int color) {
+    float c[3] = { (float)(color >> 16 & 255) / 255.0f, (float)(color >> 8 & 255) / 255.0f, (float)(color & 255) / 255.0f };
+    return brightness(c);
+}
+
+static void the_accent_is_the_strongest_color_made_readable(void) {
+    unsigned int red = accent_of(0xe02020, 0, 0), few = accent_of(0x808080, 0x20c040, 8), dark = accent_of(0x000040, 0, 0);
+    CHECK((red >> 16) > 200 && (red >> 8 & 255) < 90 && (red & 255) < 90);
+    CHECK((few >> 8 & 255) > (few >> 16) && (few >> 8 & 255) > (few & 255));
+    CHECK((dark & 255) > (dark >> 16) && brightness_of(dark) >= MIN_BRIGHTNESS - 0.01f);
+    CHECK(accent_of(0x707070, 0, 0) == 0xdbdbdb && accent_of(0, 0, 0) == 0xdbdbdb);
+    Cover none = { 0 };
+    CHECK(cover_accent(&none) == 0);
+}
+
+static IStream *picture(int w, int h, int band) {
+    DWORD row = ((DWORD)w * 3 + 3) & ~3u, size = 54 + row * (DWORD)h;
+    HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, size);
+    unsigned char *at = GlobalLock(memory);
+    BITMAPFILEHEADER file = { .bfType = 0x4d42, .bfSize = size, .bfOffBits = 54 };
+    BITMAPINFOHEADER info = { .biSize = sizeof info, .biWidth = w, .biHeight = h, .biPlanes = 1, .biBitCount = 24 };
+    CopyMemory(at, &file, sizeof file);
+    CopyMemory(at + sizeof file, &info, sizeof info);
+    for (int y = band; y < h - band; y++) for (int x = 0; x < w; x++) at[54 + row * (DWORD)y + (DWORD)x * 3 + 2] = 220;
+    GlobalUnlock(memory);
+    IStream *stream = NULL;
+    CreateStreamOnHGlobal(memory, TRUE, &stream);
+    return stream;
+}
+
+static BOOL decoded(int w, int h, int band, Cover *out) {
+    IStream *stream = picture(w, h, band);
+    BOOL ok = cover_decode(stream, out);
+    IStream_Release(stream);
+    return ok;
+}
+
+static BOOL is_red(const Cover *c, UINT x, UINT y) {
+    const unsigned char *p = c->pixels + (y * c->w + x) * 4;
+    return p[0] > 200 && p[1] < 20 && p[2] < 20 && p[3] == 255;
+}
+
+static void covers_keep_their_useful_part(void) {
+    static Cover c;
+    CHECK(decoded(300, 300, 0, &c) && c.w == COVER_H && c.h == COVER_H && is_red(&c, 0, 0));
+    CHECK(decoded(200, 600, 0, &c) && c.w == COVER_H && c.h == COVER_H);
+    CHECK(decoded(1000, 100, 0, &c) && c.w <= COVER_W && c.w >= COVER_W - 2 && c.h == COVER_H);
+    CHECK(decoded(480, 360, 45, &c) && c.w >= COVER_W - 2 && is_red(&c, c.w / 2, 0) && is_red(&c, c.w / 2, c.h - 1));
+    CHECK(decoded(480, 360, 0, &c) && c.w < COVER_W - 2);
+}
+
+static void broken_covers_are_refused(void) {
+    static Cover c;
+    CHECK(!decoded(8, 8, 0, &c));
+    CHECK(!decoded(LARGEST_SIDE + 4, 16, 0, &c));
+    IStream *empty = NULL;
+    CreateStreamOnHGlobal(NULL, TRUE, &empty);
+    CHECK(!cover_decode(empty, &c));
+    IStream_Release(empty);
+}
+
+static ProcessEntry process(WCHAR *name) {
+    return (ProcessEntry){ .name = name, .name_bytes = (USHORT)(wcslen(name) * 2), .id = (HANDLE)8, .created = 5, .user = 70, .kernel = 30 };
+}
+
+static void processes_are_grouped_by_program(void) {
+    Program all[3];
+    unsigned int count = 0;
+    ProcessEntry a = process(L"zen.exe"), b = process(L"Zen.EXE"), c = process(L"zenith.exe");
+    CHECK(program_of(all, &count, &a) == program_of(all, &count, &b) && count == 1);
+    CHECK(program_of(all, &count, &c) == &all[1] && count == 2 && all[1].len == 6);
+    Spent before = { (HANDLE)8, 5, 60 }, reused = { (HANDLE)8, 4, 60 };
+    CHECK(spent_since(&(Sampled){ &before, 1, 0 }, &a) == 40 && spent_since(&(Sampled){ &reused, 1, 0 }, &a) == 100);
+}
+
+static void long_names_are_cut_whole(void) {
+    unsigned char out[48];
+    CHECK(write_name(&(Program){ .name = L"zen.exe", .len = 3 }, out, sizeof out) == 3 && !memcmp(out, "zen", 3));
+    CHECK(write_name(&(Program){ .name = L"averyveryverylongname", .len = 21 }, out, sizeof out) == 16 && !memcmp(out, "averyveryvery\xe2\x80\xa6", 16));
+    CHECK(write_name(&(Program){ .name = L"twelveletter\xd83d\xde00rest", .len = 18 }, out, sizeof out) == 15 && !memcmp(out, "twelveletter\xe2\x80\xa6", 15));
+}
+
+int main(void) {
+    if (FAILED(CoInitializeEx(NULL, COINIT_MULTITHREADED))) return 2;
+    a_tone_lights_its_own_band();
+    a_quieter_tone_reads_lower_and_silence_reads_nothing();
+    bands_stay_inside_the_spectrum();
+    bars_rise_fast_and_fall_to_rest();
+    the_accent_is_the_strongest_color_made_readable();
+    covers_keep_their_useful_part();
+    broken_covers_are_refused();
+    processes_are_grouped_by_program();
+    long_names_are_cut_whole();
+    printf("native: %d checks, %d failed\n", checks, failures);
+    return failures != 0;
+}

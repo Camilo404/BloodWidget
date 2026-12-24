@@ -12,6 +12,15 @@ $env:INCLUDE = "$msvc\include;$sdk\Include\ucrt;$sdk\Include\shared;$sdk\Include
 $env:LIB = "$msvc\lib\x64;$sdk\Lib\ucrt;$sdk\Lib\um"
 
 if (-not $SkipTests) {
+    $tests = Join-Path ([IO.Path]::GetTempPath()) "blood-widget-tests-$PID.exe"
+    try {
+        clang -O1 -Wall -Wextra native\tests.c -lole32 -o $tests
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        & $tests
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    } finally {
+        if (Test-Path $tests) { Remove-Item $tests }
+    }
     blood test
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }

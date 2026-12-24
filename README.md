@@ -53,10 +53,14 @@ To start it with Windows, use the list in the top bar, or run:
 | `view/` | How each part is drawn |
 | `native/` | The `Windows` service and the C code behind it |
 
-Tests sit next to the code they cover, in `*_tests.blood`. They replace the `Windows` service with a pretend one where they need to control the time or the pointer.
+Tests sit next to the code they cover, in `*_tests.blood`, and in `native/tests.c` for the C code. They replace the `Windows` service with a pretend one where they need to control the time or the pointer.
 
 ## Data
 
 The position, the module list and the settings are saved in `%LOCALAPPDATA%\BloodWidget`. Deleting that folder resets the widget.
 
 The sound bars listen to the speakers' output, never to a microphone, and no audio is stored.
+
+## License
+
+[MIT](LICENSE)
