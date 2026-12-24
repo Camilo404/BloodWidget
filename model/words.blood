@@ -1,0 +1,30 @@
+namespace testblood
+
+const TITLES: [str; 6] = ["RELOJ", "MÚSICA", "CPU", "RAM", "GPU", "RED"]
+const TITLES_EN: [str; 6] = ["CLOCK", "MUSIC", "CPU", "RAM", "GPU", "NET"]
+const HINTS: [str; 6] = ["hora y luna", "cuando suena algo", "uso y pico", "memoria en uso", "uso y calor", "bajada y subida"]
+const HINTS_EN: [str; 6] = ["time and moon", "while it plays", "use and peak", "memory in use", "use and heat", "down and up"]
+const CHOICE_NAMES: [str; 7] = ["HORA", "CPU/GPU", "RAM", "CALOR", "INICIO", "IDIOMA", "AVISO"]
+const CHOICE_NAMES_EN: [str; 7] = ["TIME", "CPU/GPU", "RAM", "HEAT", "START", "LANGUAGE", "UPDATES"]
+const CHOICE_HINTS: [str; 7] = ["formato", "alarma de uso", "alarma de uso", "alarma de GPU", "con Windows", "de los textos", "versión nueva"]
+const CHOICE_HINTS_EN: [str; 7] = ["format", "use alarm", "use alarm", "GPU alarm", "with Windows", "of the texts", "new version"]
+const DAYS: [str; 7] = ["LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM"]
+const DAYS_EN: [str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+const MONTHS: [str; 12] = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"]
+const MONTHS_EN: [str; 12] = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+const MOONS: [str; 8] = ["luna nueva", "luna creciente", "cuarto creciente", "gibosa creciente", "luna llena", "gibosa menguante", "cuarto menguante", "luna menguante"]
+const MOONS_EN: [str; 8] = ["new moon", "waxing crescent", "first quarter", "waxing gibbous", "full moon", "waning gibbous", "last quarter", "waning crescent"]
+
+fn say(english: bool, spanish_words: str, english_words: str) -> str { if english { english_words.clone() } else { spanish_words.clone() } }
+
+fn title_of(english: bool, m: u64) -> str { say(english, TITLES[m], TITLES_EN[m]) }
+
+fn hint_of(english: bool, m: u64) -> str { say(english, HINTS[m], HINTS_EN[m]) }
+
+fn choice_name(english: bool, row: u64) -> str { say(english, CHOICE_NAMES[row], CHOICE_NAMES_EN[row]) }
+
+fn choice_hint(english: bool, row: u64) -> str { say(english, CHOICE_HINTS[row], CHOICE_HINTS_EN[row]) }
+
+fn day_name(english: bool, i: u64) -> str { say(english, DAYS[i], DAYS_EN[i]) }
+
+fn month_name(english: bool, i: u64) -> str { say(english, MONTHS[i], MONTHS_EN[i]) }

@@ -1,10 +1,10 @@
 Package {
     name: "testblood"
-    version: "0.1.0"
+    version: "0.2.0"
     entry: "testblood.main"
     deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.app", source: .Blood, allow_ffi: true }]
     ffi: Ffi {
         symbols: ["metrics_*", "widget_*"]
-        windows: Link { c_sources: ["native/metrics.c", "native/gpu.c", "native/network.c", "native/window.c", "native/media.c", "native/cover.c", "native/audio.c", "native/autostart.c", "native/process.c"] }
+        windows: Link { c_sources: ["native/metrics.c", "native/gpu.c", "native/network.c", "native/window.c", "native/media.c", "native/cover.c", "native/audio.c", "native/autostart.c", "native/process.c", "native/volume.c", "native/release.c"], libs: ["winhttp", "shell32"] }
     }
 }

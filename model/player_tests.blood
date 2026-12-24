@@ -32,6 +32,10 @@ test "hiding the music hides its color and stops listening" {
     assert !listening(s)
 }
 
+test "a moment of the song is written as a clock" {
+    assert song_time(0.0) == "0:00" && song_time(151.7) == "2:31" && song_time(3725.0) == "1:02:05"
+}
+
 test "the bars come down after a pause and then rest" {
     let s = with_music()
     s.player.sound = Sound { level: [0.8; 32], peak: [1.0; 32] }

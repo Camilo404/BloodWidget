@@ -41,6 +41,8 @@ pub struct Track {
     artist_len: u32 = 0
     title: [u8; 160] = [0; 160]
     artist: [u8; 96] = [0; 96]
+    seconds: f32 = 0.0
+    can_seek: u32 = 0
 }
 
 @repr(C) @derive(Copy)
@@ -55,6 +57,9 @@ pub struct Busy {
     cpu_name: [u8; 48] = [0; 48]
     ram_name: [u8; 48] = [0; 48]
 }
+
+@repr(C) @derive(Copy)
+pub struct Release { major: i32 = -1, minor: i32 = -1, patch: i32 = -1 }
 
 @derive(Copy, Eq) pub enum Order { PlayPause, Next, Previous }
 
@@ -72,6 +77,11 @@ pub service Windows {
     fn cover(mut out: [u8]) -> bool
     fn order_player(what: Order)
     fn sound() -> Sound
+    fn seek(part: f32)
+    fn volume(by: f32) -> f32
+    fn english() -> bool
+    fn release() -> Release
+    fn open_release()
     fn busiest() -> Busy
     fn autostart() -> bool
     fn set_autostart(on: bool) -> bool
@@ -106,6 +116,15 @@ layer Windows.Live: Windows needs { Native } {
     }
     fn cover(mut out: [u8]) -> bool { Native.cover(mut out) != 0 }
     fn order_player(what: Order) { Native.music_do(match what { .PlayPause => 1, .Next => 2, .Previous => 3 }) }
+    fn seek(part: f32) { Native.seek(part) }
+    fn volume(by: f32) -> f32 { Native.volume(by) }
+    fn english() -> bool { Native.english() != 0 }
+    fn release() -> Release {
+        let out = Release {}
+        Native.release(mut out)
+        out
+    }
+    fn open_release() { Native.open_release() }
     fn busiest() -> Busy {
         let out = Busy {}
         Native.busiest(mut out)
@@ -134,6 +153,11 @@ extern service Native {
     fn cover(mut out: [u8]) -> i32 = "widget_cover"
     fn music_do(what: i32) = "widget_music_do"
     fn sound(mut out: Sound) = "widget_sound"
+    fn seek(part: f32) = "widget_seek"
+    fn volume(by: f32) -> f32 = "widget_volume"
+    fn english() -> i32 = "widget_english"
+    fn release(mut out: Release) = "widget_release"
+    fn open_release() = "widget_open_release"
     fn busiest(mut out: Busy) = "widget_busiest"
     fn autostart() -> i32 = "widget_autostart"
     fn set_autostart(on: i32) -> i32 = "widget_set_autostart"

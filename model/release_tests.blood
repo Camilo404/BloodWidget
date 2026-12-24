@@ -1,0 +1,22 @@
+namespace testblood
+
+test "only a later version is announced" {
+    let (major, minor, patch) = VERSION
+    assert !newer(Release {}) && !newer(Release { major, minor, patch })
+    assert newer(Release { major, minor, patch: patch + 1 }) && newer(Release { major, minor: minor + 1, patch: 0 }) && newer(Release { major: major + 1, minor: 0, patch: 0 })
+    assert !newer(Release { major, minor: minor - 1, patch: patch + 9 }) && !newer(Release { major: major - 1, minor: 99, patch: 99 })
+    assert release_text(Release { major: 1, minor: 20, patch: 3 }) == "v1.20.3"
+}
+
+test "GitHub is asked only if the user wants to know" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        let s = fresh(Place { x: 900.0, y: 300.0 }, Board {})
+        send(mut s, .Tick, 1000.0, AWAY)
+        assert !s.updates && !newer(s.newest)
+        send(mut s, .Choose { row: UPDATES }, 1500.0, AWAY)
+        send(mut s, .Tick, 2000.0, AWAY)
+        assert s.updates && newer(s.newest)
+        send(mut s, .Choose { row: UPDATES }, 2500.0, AWAY)
+        assert !newer(s.newest)
+    }
+}

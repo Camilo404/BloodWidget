@@ -9,6 +9,7 @@
 #define POLL_MS 1000
 #define PATROL_MS 10000
 #define HURRY_MS 150
+#define SEEK_PARTS 10000
 #define HURRIED_POLLS 10
 #define EAGER_LOOKS 5
 #define PATIENT_LOOKS 4
@@ -16,7 +17,7 @@
 
 enum { TRACK_NONE, TRACK_PAUSED, TRACK_PLAYING };
 enum { NEWS_SESSION = 1, NEWS_TRACK = 2, NEWS_STATE = 4, NEWS_TIME = 8 };
-enum { ORDER_PLAY_PAUSE = 1, ORDER_NEXT, ORDER_PREVIOUS };
+enum { ORDER_PLAY_PAUSE = 1, ORDER_NEXT, ORDER_PREVIOUS, ORDER_SEEK };
 
 typedef struct {
     int state;
@@ -25,6 +26,8 @@ typedef struct {
     unsigned int accent;
     unsigned int title_len, artist_len;
     unsigned char title[160], artist[96];
+    float seconds;
+    unsigned int can_seek;
 } MediaTrack;
 
 typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSessionManager Manager;
@@ -52,14 +55,14 @@ static const WCHAR *(WINAPI *hs_text)(HSTRING, UINT32 *);
 
 static HRESULT (WINAPI *stream_over)(IUnknown *, REFIID, void **);
 
-typedef struct { INT64 whole, done, said; } Progress;
+typedef struct { INT64 start, whole, done, said; } Progress;
 
 static SRWLOCK lock = SRWLOCK_INIT;
 static MediaTrack shared;
 static Progress shared_progress;
 static unsigned char shared_cover[COVER_W * COVER_H * 4];
 static HANDLE wake;
-static volatile LONG wanted, news;
+static volatile LONG wanted, news, seek_to;
 static unsigned int looks;
 
 typedef struct Ear Ear;
@@ -216,16 +219,38 @@ static Progress read_progress(Session *session) {
     t->lpVtbl->get_Position(t, &at);
     t->lpVtbl->get_LastUpdatedTime(t, &said);
     t->lpVtbl->Release(t);
-    return (Progress){ end.Duration - start.Duration, at.Duration - start.Duration, said.UniversalTime };
+    return (Progress){ start.Duration, end.Duration - start.Duration, at.Duration - start.Duration, said.UniversalTime };
+}
+
+static INT64 time_now(void) {
+    FILETIME ft;
+    GetSystemTimeAsFileTime(&ft);
+    return (INT64)(((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime);
+}
+
+static Progress newest(Progress told, Progress sought) {
+    return sought.whole == told.whole && sought.start == told.start && sought.said > told.said ? sought : told;
 }
 
 static float progress_now(Progress p, BOOL playing) {
     if (p.whole <= 0) return -1.0f;
-    FILETIME ft;
-    GetSystemTimeAsFileTime(&ft);
-    INT64 since = (INT64)(((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime) - p.said;
+    INT64 since = time_now() - p.said;
     if (playing && p.said > 0 && since > 0) p.done += since;
     return p.done <= 0 ? 0.0f : p.done >= p.whole ? 1.0f : (float)((double)p.done / (double)p.whole);
+}
+
+static Progress seek(Session *session) {
+    __FIAsyncOperation_1_boolean *op = NULL;
+    boolean accepted = FALSE;
+    Progress p = read_progress(session);
+    if (p.whole <= 0) return (Progress){ 0 };
+    p.done = p.whole / SEEK_PARTS * InterlockedOr(&seek_to, 0);
+    if (SUCCEEDED(session->lpVtbl->TryChangePlaybackPositionAsync(session, p.start + p.done, &op)) && op) {
+        if (finish(op)) op->lpVtbl->GetResults(op, &accepted);
+        op->lpVtbl->Release(op);
+    }
+    p.said = time_now();
+    return accepted ? p : (Progress){ 0 };
 }
 
 static void obey(Session *session, LONG what) {
@@ -252,11 +277,18 @@ static BOOL load_runtime(void) {
     return ro_init && ro_factory && hs_create && hs_delete && hs_text && SUCCEEDED(ro_init(RO_INIT_MULTITHREADED));
 }
 
-static int read_state(Session *session) {
+static int read_state(Session *session, unsigned int *can_seek) {
     Playback *info = NULL;
     PlaybackStatus status = GlobalSystemMediaTransportControlsSessionPlaybackStatus_Closed;
     if (SUCCEEDED(session->lpVtbl->GetPlaybackInfo(session, &info)) && info) {
+        __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSessionPlaybackControls *controls = NULL;
+        boolean allowed = FALSE;
         info->lpVtbl->get_PlaybackStatus(info, &status);
+        if (SUCCEEDED(info->lpVtbl->get_Controls(info, &controls)) && controls) {
+            controls->lpVtbl->get_IsPlaybackPositionEnabled(controls, &allowed);
+            controls->lpVtbl->Release(controls);
+        }
+        *can_seek = allowed != FALSE;
         info->lpVtbl->Release(info);
     }
     switch (status) {
@@ -314,6 +346,7 @@ static DWORD WINAPI follow_player(void *unused) {
     if (!load_runtime()) return 0;
     Followed f = { 0 };
     MediaTrack now = { 0 };
+    Progress sought = { 0 };
     for (int hurry = 0;;) {
         BOOL told = f.hears_manager && (!f.session || f.hears_session);
         BOOL settled = told && (now.state == TRACK_NONE || looks >= EAGER_LOOKS);
@@ -323,16 +356,17 @@ static DWORD WINAPI follow_player(void *unused) {
         if (!woken || !f.manager || (heard & NEWS_SESSION)) find_session(&f);
         if (heard & NEWS_TRACK) looks = 0;
         if (f.session && what) {
-            obey(f.session, what);
+            if (what == ORDER_SEEK) sought = seek(f.session);
+            else obey(f.session, what);
             hurry = HURRIED_POLLS;
         }
         if (!f.session || what || heard != NEWS_TIME) {
             ZeroMemory(&now, sizeof now);
-            if (f.session) now.state = read_state(f.session);
+            if (f.session) now.state = read_state(f.session, &now.can_seek);
             if (now.state != TRACK_NONE) read_names(f.session, &now, told);
         }
         Progress progress = { 0 };
-        if (now.state != TRACK_NONE) progress = read_progress(f.session);
+        if (now.state != TRACK_NONE) progress = newest(read_progress(f.session), sought);
         AcquireSRWLockExclusive(&lock);
         shared = now;
         shared_progress = progress;
@@ -353,6 +387,7 @@ void widget_music(MediaTrack *out) {
     Progress progress = shared_progress;
     ReleaseSRWLockShared(&lock);
     out->progress = progress_now(progress, out->state == TRACK_PLAYING);
+    out->seconds = progress.whole > 0 ? (float)((double)progress.whole / 1e7) : 0.0f;
 }
 
 int widget_cover(unsigned char *out, size_t room) {
@@ -361,6 +396,12 @@ int widget_cover(unsigned char *out, size_t room) {
     memcpy(out, shared_cover, sizeof shared_cover);
     ReleaseSRWLockShared(&lock);
     return 1;
+}
+
+void widget_seek(float part) {
+    InterlockedExchange(&seek_to, (LONG)(min(max(part, 0.0f), 1.0f) * SEEK_PARTS));
+    InterlockedExchange(&wanted, ORDER_SEEK);
+    if (wake) SetEvent(wake);
 }
 
 void widget_music_do(int what) {

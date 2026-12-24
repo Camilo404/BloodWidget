@@ -128,7 +128,9 @@ fn gb_text(used: f32, total: f32) -> str {
     "${tenths_text(used)} / ${(total + 0.5).to_i64()} GB"
 }
 
-fn ago_text(seconds: i64) -> str { if seconds == 0 { "ahora" } else { "hace ${seconds} s" } }
+fn ago_text(seconds: i64, english: bool) -> str {
+    if seconds == 0 { say(english, "ahora", "now") } else if english { "${seconds} s ago" } else { "hace ${seconds} s" }
+}
 
 struct Note { before: str = "", figure: str = "", after: str = "" }
 
@@ -147,13 +149,13 @@ fn busiest_note(b: Busy, m: u64) -> Option<Note> {
     .None
 }
 
-fn note(v: Vitals, m: u64) -> Note {
+fn note(v: Vitals, m: u64, english: bool) -> Note {
     let n = v.now
-    if m == CPU { return Note { before: "pico ", figure: percent_text(peak(v.cpu)) } }
+    if m == CPU { return Note { before: say(english, "pico ", "peak "), figure: percent_text(peak(v.cpu)) } }
     if m == RAM { return gb_note(n.ram_used_gb, n.ram_total_gb, "") }
     if m == NET {
-        return if n.net_up < 0.0 { Note { before: "sin conexión" } } else { Note { before: "subida ", figure: rate_text(n.net_up) } }
+        return if n.net_up < 0.0 { Note { before: say(english, "sin conexión", "offline") } } else { Note { before: say(english, "subida ", "upload "), figure: rate_text(n.net_up) } }
     }
-    if n.gpu < 0.0 { return Note { before: "no disponible" } }
+    if n.gpu < 0.0 { return Note { before: say(english, "no disponible", "not available") } }
     gb_note(n.vram_used_gb, n.vram_total_gb, "  ${temp_text(n.gpu_temp)}")
 }

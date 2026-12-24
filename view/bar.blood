@@ -33,6 +33,16 @@ fn paint_list(on: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
     line(mut c, 6.0, 13.0, 14.0, 13.0, st)
 }
 
+fn paint_arrival(color: ui.Color, mut c: ui.canvas.Ctx) {
+    let st = pen(2.0, color)
+    line(mut c, 10.0, 5.0, 10.0, 11.0, st)
+    line(mut c, 7.0, 8.0, 10.0, 11.0, st)
+    line(mut c, 13.0, 8.0, 10.0, 11.0, st)
+    line(mut c, 6.0, 14.0, 14.0, 14.0, st)
+}
+
+fn arrival_icon(mut v: ui.View<Msg>, color: ui.Color) { v.canvas_static("ink", ICON) { mut c => paint_arrival(color, mut c) } }
+
 fn list_icon(mut v: ui.View<Msg>, look: (bool, ui.Color)) { v.canvas_static("ink", ICON) { mut c => paint_list(look.0, look.1, mut c) } }
 
 fn level_icon(mut v: ui.View<Msg>, look: (bool, ui.Color)) { v.canvas_static("ink", ICON) { mut c => paint_level(look.0, look.1, mut c) } }
@@ -40,11 +50,11 @@ fn level_icon(mut v: ui.View<Msg>, look: (bool, ui.Color)) { v.canvas_static("in
 fn close_icon(mut v: ui.View<Msg>, _look: ()) { v.canvas_static("ink", ICON) { mut c => paint_cross(mut c) } }
 
 fn bar_text(s: State) -> str {
-    if s.board.editing { return "AJUSTES" }
+    if s.board.editing { return say(s.english, "AJUSTES", "SETTINGS") }
     let .Some(dt) = s.local else { return "" }
-    if !on_moon(s) { return date_text(dt.date) }
+    if !on_moon(s) { return date_text(dt.date, s.english) }
     let age = moon_age(dt.date)
-    "${moon_name(age)} ${percent_text(moon_lit(age))}"
+    "${moon_name(age, s.english)} ${percent_text(moon_lit(age))}"
 }
 
 fn bar_view(mut v: ui.View<Msg>, s: State) {
@@ -63,10 +73,15 @@ fn bar_view(mut v: ui.View<Msg>, s: State) {
     v.row("buttons", room(ui.Rect.new(at.x + at.w - PAD - 154.0, at.y + BAR_Y, 160.0, BUTTON), faint, .End)) { mut v =>
         if open {
             let here = v.scope_id()
-            let word = if v.is_hovered(here.child("list")) { if editing { "LISTO " } else { "AJUSTES " } }
-                else if v.is_hovered(here.child("level")) { if on_top { "ENCIMA " } else { "DETRÁS " } }
-                else if v.is_hovered(here.child("close")) { "CERRAR " } else { "" }
+            let word = if v.is_hovered(here.child("new")) { "${release_text(s.newest)} " }
+                else if v.is_hovered(here.child("list")) { if editing { say(s.english, "LISTO ", "DONE ") } else { say(s.english, "AJUSTES ", "SETTINGS ") } }
+                else if v.is_hovered(here.child("level")) { if on_top { say(s.english, "ENCIMA ", "ON TOP ") } else { say(s.english, "DETRÁS ", "BEHIND ") } }
+                else if v.is_hovered(here.child("close")) { say(s.english, "CERRAR ", "CLOSE ") } else { "" }
             if word.len() > 0 { v.text("word", word, bright) }
+        }
+        if newer(s.newest) {
+            v.stack("new", square) { mut v => v.memo("icon", color, arrival_icon) }
+            if open { v.on_click(.OpenRelease) }
         }
         v.stack("list", square) { mut v => v.memo("icon", (editing, color), list_icon) }
         if open { v.on_click(.Arrange) }

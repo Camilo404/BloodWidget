@@ -23,9 +23,9 @@ fn empty_view(mut v: ui.View<Msg>, s: State) {
     let mark = v.style(ui.Style { color: .Some(accent(s)), font: mono(), opacity: seen })
     let bright = v.style(ui.Style { color: .Some(ink()), font: mono(), opacity: seen })
     v.row("empty", room(ui.Rect.new(PAD, TOP + 16.0, 260.0, 18.0), ui.StyleId.none(), .Start)) { mut v =>
-        v.text("text", "nada a la vista. ", words)
+        v.text("text", say(s.english, "nada a la vista. ", "nothing to show. "), words)
         v.text("mark", "▸ ", mark)
-        v.text("do", "abre la lista", bright)
+        v.text("do", say(s.english, "abre la lista", "open the list"), bright)
     }
 }
 

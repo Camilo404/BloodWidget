@@ -9,25 +9,25 @@ It shows the clock and the moon, what is playing, and live graphs of CPU, RAM, G
 ## Features
 
 - **Clock and moon:** 12-hour or 24-hour clock, date, and the current phase of the moon.
-- **Music:** cover, title, progress and sound bars for whatever is playing through the Windows media controls. Click the cover to play or pause, and scroll over it to change song. The accent color comes from the cover.
+- **Music:** cover, title, progress and sound bars for whatever is playing through the Windows media controls. Click the cover to play or pause, and scroll over it to change song, or hold Ctrl while scrolling to change the volume. Click the bar under the sound to jump to another moment, if the player allows it. The accent color comes from the cover.
 - **Meters:** the last minute of CPU, RAM and GPU use, and of the download speed, with the upload speed beside it. The network graph adjusts its scale to the busiest second it shows. Point at a graph to read a past value, or at the title of CPU or RAM to see which program uses the most; a red meter shows it while the pointer is on the widget. A meter turns red when its use stays at 90% or more, or when the GPU stays at 85 °C or more, for five seconds. Those limits can be changed.
 - **Docking:** drag or throw it to an edge or corner, and it folds into a gauge there.
 - **Modules:** reorder or hide each part from the list in the top bar.
-- **Settings:** the same list changes the clock format, the alarm limits, and whether the widget starts with Windows.
+- **Settings:** the same list changes the clock format, the alarm limits, the language, whether the widget starts with Windows, and whether it tells you about new versions.
 - **Out of the way:** keep it above other windows or on the desktop. While on top, it hides when a full-screen app covers its monitor. It also follows the Windows setting for turning animations off.
 
-The interface text is in Spanish. GPU readings come from the NVIDIA driver when there is one, and from the Windows performance counters for any other card; the temperature then depends on the card's driver. With several cards, the counters follow the one with the most memory of its own. Without a GPU, its meter is left out.
+The interface is in Spanish or English, following Windows; the settings can change it. GPU readings come from the NVIDIA driver when there is one, and from the Windows performance counters for any other card; the temperature then depends on the card's driver. With several cards, the counters follow the one with the most memory of its own. Without a GPU, its meter is left out.
 
 ## Download
 
-Get `widget.exe` from the [latest release](https://github.com/Camilo404/BloodWidget/releases/latest) and run it; there is nothing to install. It needs 64-bit Windows and the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most computers already have. The program is not signed, so Windows may show a warning the first time.
+Get `widget.exe` from the [latest release](https://github.com/Camilo404/BloodWidget/releases/latest) and run it; there is nothing to install. It needs 64-bit Windows 10 or 11. The program is not signed, so Windows may show a warning the first time.
 
 ## Requirements to build
 
 - Windows, 64-bit
 - Blood 0.0.21 and Clang 16 or later, both on `PATH`
 - Visual Studio Build Tools with the C++ desktop workload
-- Windows SDK 10.0.26100, unpacked in `%LOCALAPPDATA%\Programs\WindowsSdk-10.0.26100` with `Include` and `Lib` folders. `build.ps1` looks for it there. It comes from the NuGet packages `Microsoft.Windows.SDK.CPP` and `Microsoft.Windows.SDK.CPP.x64`.
+- A Windows 10 or 11 SDK. `build.ps1` uses the newest one installed, unless there is one unpacked in `%LOCALAPPDATA%\Programs\WindowsSdk-10.0.26100` with `Include` and `Lib` folders, from the NuGet packages `Microsoft.Windows.SDK.CPP` and `Microsoft.Windows.SDK.CPP.x64`.
 
 ## Build and run
 
@@ -46,6 +46,10 @@ To start it with Windows, use the list in the top bar, or run:
 .\autostart.ps1 -Remove
 ```
 
+## Releases
+
+GitHub builds and tests every change to `main`. To publish a version, change it in `package.blood` and `model/release.blood`, and push a tag with the same number, such as `v0.2.0`: the release is created with its `widget.exe`.
+
 ## Project layout
 
 | Path | What it holds |
@@ -62,6 +66,8 @@ Tests sit next to the code they cover, in `*_tests.blood`, and in `native/tests.
 ## Data
 
 The position, the module list and the settings are saved in `%LOCALAPPDATA%\BloodWidget`. Deleting that folder resets the widget.
+
+The widget only uses the internet if you turn on the notice of new versions, which is off at first. It then asks GitHub once a day for the number of the latest release.
 
 The sound bars listen to the speakers' output, never to a microphone, and no audio is stored.
 

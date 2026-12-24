@@ -8,7 +8,8 @@ test "clock uses twelve hours" {
 }
 
 test "date is written in Spanish" {
-    assert date_text(std.time.date(2026, 12, 23)?) == "MIÉ 23 DIC"
+    assert date_text(std.time.date(2026, 12, 23)?, false) == "MIÉ 23 DIC"
+    assert date_text(std.time.date(2026, 12, 23)?, true) == "WED 23 DEC"
 }
 
 test "the clock resolves to the real time" {
@@ -30,6 +31,6 @@ test "the moon is lit from the right as it grows and from the left as it shrinks
 }
 
 test "the moon is called by its name" {
-    assert moon_name(0.0) == "luna nueva" && moon_name(0.98) == "luna nueva" && moon_name(0.5) == "luna llena"
-    assert moon_name(0.25) == "cuarto creciente" && moon_lit(0.5) > 99.0 && moon_lit(0.0) < 1.0
+    assert moon_name(0.0, false) == "luna nueva" && moon_name(0.98, false) == "luna nueva" && moon_name(0.5, false) == "luna llena"
+    assert moon_name(0.25, false) == "cuarto creciente" && moon_name(0.75, true) == "last quarter" && moon_lit(0.5) > 99.0 && moon_lit(0.0) < 1.0
 }

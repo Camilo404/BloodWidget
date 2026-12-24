@@ -9,7 +9,18 @@ fn cover_size(t: Track) -> ui.Size {
     ui.Size { w: if t.cover_w > 0 { COVER_H * t.cover_w.to_f32() / t.cover_h.to_f32() } else { COVER_H }, h: COVER_H }
 }
 
-fn paint_sound(sound: Sound, progress: f32, color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn song_bar(s: State) -> ui.Rect {
+    let at = card(s)
+    let left = at.x + PAD + cover_size(s.player.track).w + 12.0
+    ui.Rect.new(left, at.y + s.board.y[MUSIC] + COVER_H - 9.0, at.x + at.w - PAD - left, 14.0)
+}
+
+fn wheel_hint(s: State, wide: bool) -> str {
+    if s.now_ms - s.player.volume_ms < VOLUME_SHOWN { return "${say(s.english, "volumen", "volume")} ${percent_text(s.player.volume * 100.0)}" }
+    if wide { say(s.english, "rueda: otra · ctrl: vol", "wheel: skip · ctrl: vol") } else { say(s.english, "rueda: otra", "wheel: skip") }
+}
+
+fn paint_sound(sound: Sound, progress: f32, aim: Option<f32>, color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
     let base = size.h - 4.0
     let solid = pen(DOT, gray(168))
     let half = dotted(solid)
@@ -34,6 +45,10 @@ fn paint_sound(sound: Sound, progress: f32, color: ui.Color, size: ui.Size, mut 
     if progress >= 0.0 {
         let end = std.f32.max(ui.clamp01(progress) * size.w, 2.0)
         line(mut c, 0.0, y, end, y, pen(2.0, color))
+    }
+    if aim is .Some(part) {
+        let x = std.f32.clamp(part * size.w, 1.0, size.w - 1.0)
+        line(mut c, x, size.h - 9.0, x, size.h, pen(2.0, ink()))
     }
 }
 
@@ -91,10 +106,19 @@ fn player_view(mut v: ui.View<Msg>, s: State) {
             v.on_click(.PlayPause)
             v.on_input { move e =>
                 match e.kind {
-                    .Wheel { dy, .. } => if dy > 0.0 { .Send(.Skip { by: 1 }) } else if dy < 0.0 { .Send(.Skip { by: -1 }) } else { .Take }
+                    .Wheel { dy, .. } => if dy != 0.0 && (e.mods.ctrl || e.mods.cmd) { .Send(.Volume { by: if dy > 0.0 { 0.0 - VOLUME_STEP } else { VOLUME_STEP } }) } else if dy > 0.0 { .Send(.Skip { by: 1 }) } else if dy < 0.0 { .Send(.Skip { by: -1 }) } else { .Take }
                     _ => .Pass
                 }
             }
+        }
+    }
+    let bar = song_bar(s)
+    let aim: Option<f32> = .None
+    if shown > 0.7 && can_seek(track) {
+        v.row("seek", room(bar, ui.StyleId.none(), .Start)) { mut v =>
+            if v.is_hovered(v.scope_id().child("touch")) && s.attention.hand is .Some((x, _)) { aim = .Some(ui.clamp01((x - bar.x) / bar.w)) }
+            v.stack("touch", ui.Box { w: .Fixed(bar.w), h: .Fixed(bar.h) }) { mut v => v.spacer("area", .Fill, .Fill) }
+            v.on_click(.Seek)
         }
     }
     let light = mix(0.4, 1.0, s.player.lively) * (if over { 0.35 } else { 1.0 })
@@ -116,15 +140,18 @@ fn player_view(mut v: ui.View<Msg>, s: State) {
     let name = std.text.from_utf8_lossy(track.title[0..track.title_len.to_u64()])
     let artist = std.text.from_utf8_lossy(track.artist[0..track.artist_len.to_u64()])
     v.row("title", room(ui.Rect.new(left, spot.y - 2.0, size.w, 18.0), faint, .Start)) { mut v =>
-        v.text_box("text", if name.len() > 0 { name } else { "sin título" }, .Fixed(size.w), .Hug, title)
+        v.text_box("text", if name.len() > 0 { name } else { say(s.english, "sin título", "untitled") }, .Fixed(size.w), .Hug, title)
     }
     v.row("artist", room(ui.Rect.new(left, spot.y + 15.0, size.w, 16.0), faint, .Start)) { mut v =>
         if over {
             v.text("mark", "▸ ", mark)
-            v.text("does", if size.w > 170.0 { "rueda: otra canción" } else { "rueda: otra" }, bright)
+            v.text("does", wheel_hint(s, size.w > 170.0), bright)
+        } else if aim is .Some(part) {
+            v.text("mark", "▸ ", mark)
+            v.text("to", "${say(s.english, "ir a", "go to")} ${song_time(part * track.seconds)}", bright)
         } else { v.text_box("text", artist, .Fixed(size.w), .Hug, words) }
     }
     v.row("sound", room(ui.Rect.new(left, spot.y + COVER_H - size.h, size.w, size.h), faint, .Start)) { mut v =>
-        v.canvas("ink", size) { mut c, _ => paint_sound(s.player.sound, track.progress, color, size, mut c) }
+        v.canvas("ink", size) { mut c, _ => paint_sound(s.player.sound, track.progress, aim, color, size, mut c) }
     }
 }

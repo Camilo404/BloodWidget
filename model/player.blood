@@ -3,6 +3,9 @@ namespace testblood
 const KEEP_COVER: f64 = 120000.0
 const SKIP_GAP: f64 = 450.0
 
+const VOLUME_SHOWN: f64 = 1500.0
+const VOLUME_STEP: f32 = 0.02
+
 const NOTHING: i32 = 0
 const PAUSED: i32 = 1
 const PLAYING: i32 = 2
@@ -16,6 +19,8 @@ pub struct Player {
     asked_ms: f64 = 0.0
     skip_ms: f64 = 0.0
     lively: f32 = 0.0
+    volume: f32 = 0.0
+    volume_ms: f64 = -10000.0
     from: ui.Color = red()
     to: ui.Color = red()
     tint: f32 = 1.0
@@ -82,6 +87,27 @@ fn play_pause(mut s: State, now: f64) needs { Windows } {
     s.player.track.state = if playing(s) { PAUSED } else { PLAYING }
     s.player.heard_ms = now
     s.player.asked_ms = now + ORDER_DELAY
+}
+
+fn can_seek(t: Track) -> bool { t.state != NOTHING && t.can_seek != 0 && t.seconds > 0.0 && t.progress >= 0.0 }
+
+fn seek(mut s: State, part: f32, now: f64) needs { Windows } {
+    if !can_seek(s.player.track) { return }
+    Windows.seek(part)
+    s.player.track.progress = part
+    s.player.asked_ms = now + ORDER_DELAY
+}
+
+fn turn_volume(mut s: State, by: f32, now: f64) needs { Windows } {
+    let level = Windows.volume(by)
+    if level < 0.0 { return }
+    s.player.volume = level
+    s.player.volume_ms = now
+}
+
+fn song_time(seconds: f32) -> str {
+    let whole = seconds.to_i64()
+    if whole >= 3600 { "${whole / 3600}:${two(whole / 60 % 60)}:${two(whole % 60)}" } else { "${whole / 60}:${two(whole % 60)}" }
 }
 
 fn skip(mut s: State, by: i32, now: f64) needs { Windows } {

@@ -42,6 +42,7 @@ test "the pointer wakes it when tucked away" {
 }
 
 fn on_buttons_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if msg is .OpenRelease { s.updates = true }
     if msg is .ToggleOnTop { s.dock.place.on_top = !s.dock.place.on_top }
     move cmds
 }
@@ -54,6 +55,21 @@ test "the on-top button can be clicked when open" {
     w.input_with(mut s, .Down { x: 254.0, y: 22.0 }, draw, on_buttons_only)
     w.input_with(mut s, .Up { x: 254.0, y: 22.0 }, draw, on_buttons_only)
     assert !s.dock.place.on_top
+}
+
+test "a new version adds one button and leaves the others in place" {
+    for major in [-1i32, 9] {
+        let s = State { newest: Release { major, minor: 0, patch: 0 } }
+        let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        w.input_with(mut s, .Down { x: 214.0, y: 22.0 }, draw, on_buttons_only)
+        w.input_with(mut s, .Up { x: 214.0, y: 22.0 }, draw, on_buttons_only)
+        assert s.updates == (major == 9)
+        w.input_with(mut s, .Down { x: 254.0, y: 22.0 }, draw, on_buttons_only)
+        w.input_with(mut s, .Up { x: 254.0, y: 22.0 }, draw, on_buttons_only)
+        assert !s.dock.place.on_top
+    }
 }
 
 test "the level button says what it does while the pointer is on it" {
@@ -70,6 +86,7 @@ test "the level button says what it does while the pointer is on it" {
 fn on_music_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     if msg is .PlayPause { s.player.track.state = 3 - s.player.track.state }
     if msg is .Skip { by } { s.player.skip_ms += by.to_f64() }
+    if msg is .Seek { s.player.track.progress = 1.0 }
     move cmds
 }
 
@@ -85,6 +102,23 @@ test "the cover is a button and the wheel changes the song" {
     assert s.player.skip_ms == 1.0
     w.input_with(mut s, .Wheel { x: 50.0, y: 136.0, dy: -40.0 }, draw, on_music_only)
     assert s.player.skip_ms == 0.0
+}
+
+test "only a song that can be moved has a bar to click" {
+    for can in [0u32, 1] {
+        let s = with_music()
+        s.player.track.progress = 0.5
+        s.player.track.seconds = 100.0
+        s.player.track.can_seek = can
+        let bar = song_bar(s)
+        let (x, y) = (bar.x + 30.0, bar.y + 6.0)
+        let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        w.input_with(mut s, .Down { x, y }, draw, on_music_only)
+        w.input_with(mut s, .Up { x, y }, draw, on_music_only)
+        assert s.player.track.progress == (if can == 1 { 1.0f32 } else { 0.5 })
+    }
 }
 
 fn on_list_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
@@ -203,7 +237,7 @@ test "the drawings fit in one canvas each" {
     assert c.len() < ui.canvas.CTX_STROKES
     for w in [100.0f32, 134.0, 184.0] {
         c.begin()
-        paint_sound(Sound { level: [1.0; 32], peak: [1.0; 32] }, 0.5, red(), ui.Size { w, h: BARS_H + 4.0 }, mut c)
+        paint_sound(Sound { level: [1.0; 32], peak: [1.0; 32] }, 0.5, .Some(0.5), red(), ui.Size { w, h: BARS_H + 4.0 }, mut c)
         assert c.len() < ui.canvas.CTX_STROKES
     }
     c.begin()

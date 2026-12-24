@@ -13,6 +13,9 @@ namespace testblood
     DropRow
     Choose { row: u64 }
     PlayPause
+    Seek
+    OpenRelease
+    Volume { by: f32 }
     Skip { by: i32 }
     Wake
     Frame
@@ -30,6 +33,10 @@ pub struct State {
     hidden: bool = false
     calm: bool = false
     day24: bool = false
+    english: bool = false
+    tongue_chosen: bool = false
+    updates: bool = false
+    newest: Release = Release {}
     autostart: bool = false
     shape: ui.Rect = ui.Rect.zero()
     now_ms: f64 = 0.0

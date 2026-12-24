@@ -28,6 +28,13 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
             play_pause(mut s, s.now_ms)
         }
         .Skip { by } => skip(mut s, by, Windows.now_ms())
+        .Seek => {
+            let bar = song_bar(s)
+            s.now_ms = Windows.now_ms()
+            seek(mut s, ui.clamp01((Windows.pointer().x - bar.x) / bar.w), s.now_ms)
+        }
+        .OpenRelease => Windows.open_release()
+        .Volume { by } => turn_volume(mut s, by, Windows.now_ms())
         .Arrange => {
             s.board.editing = !s.board.editing
             s.board.held = .None
@@ -43,6 +50,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
                 s.autostart = Windows.autostart()
             } else {
                 choose(mut s, row)
+                if row == UPDATES { look_for_release(mut s) }
                 let _ = save_prefs(s)
             }
         }
@@ -65,6 +73,7 @@ fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
         s.tick_ms = s.now_ms
     }
     s.calm = Windows.calm()
+    look_for_release(mut s)
     hear(mut s, s.now_ms)
     s.hidden = s.dock.place.on_top && Windows.covered()
     if s.hidden { ignore(mut s.attention) }

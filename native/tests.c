@@ -1,6 +1,7 @@
 #include "audio.c"
 #include "cover.c"
 #include "process.c"
+#include "release.c"
 #include <stdio.h>
 
 static int checks, failures;
@@ -179,6 +180,14 @@ static void long_names_are_cut_whole(void) {
     CHECK(write_name(&(Program){ .name = L"twelveletter\xd83d\xde00rest", .len = 18 }, out, sizeof out) == 15 && !memcmp(out, "twelveletter\xe2\x80\xa6", 15));
 }
 
+static void a_release_is_read_from_its_address(void) {
+    ReleaseNumber n = { -1, -1, -1 };
+    CHECK(release_in(L"https://github.com/Camilo404/BloodWidget/releases/tag/v1.20.3", &n) && n.major == 1 && n.minor == 20 && n.patch == 3);
+    CHECK(!release_in(L"https://github.com/Camilo404/BloodWidget/releases", &n));
+    CHECK(!release_in(L"https://github.com/x/y/releases/tag/v2.0", &n) && !release_in(L"https://github.com/x/y/releases/tag/v2.0.0-beta", &n));
+    CHECK(!release_in(L"https://github.com/x/y/releases/tag/v2.-1.0", &n) && !release_in(L"", &n) && n.major == 1);
+}
+
 int main(void) {
     if (FAILED(CoInitializeEx(NULL, COINIT_MULTITHREADED))) return 2;
     a_tone_lights_its_own_band();
@@ -190,6 +199,7 @@ int main(void) {
     broken_covers_are_refused();
     processes_are_grouped_by_program();
     long_names_are_cut_whole();
+    a_release_is_read_from_its_address();
     printf("native: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

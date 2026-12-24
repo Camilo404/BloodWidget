@@ -1,0 +1,15 @@
+namespace testblood
+
+const VERSION: (i32, i32, i32) = (0, 2, 0)
+
+fn newer(r: Release) -> bool {
+    if r.major != VERSION.0 { return r.major > VERSION.0 }
+    if r.minor != VERSION.1 { return r.minor > VERSION.1 }
+    r.patch > VERSION.2
+}
+
+fn release_text(r: Release) -> str { "v${r.major}.${r.minor}.${r.patch}" }
+
+fn look_for_release(mut s: State) needs { Windows } {
+    s.newest = if s.updates { Windows.release() } else { Release {} }
+}

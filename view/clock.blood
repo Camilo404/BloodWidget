@@ -94,7 +94,7 @@ fn clock_view(mut v: ui.View<Msg>, s: State) {
             let faint = faded(mut v, folded)
             let calm = letters(mut v, dim(), ui.Font.sized(11.0, ui.FACE_TABULAR_MONO))
             v.row("day", room(ui.Rect.new(g.x + 92.0, g.y + 8.0, 60.0, 28.0), faint, .End)) { mut v =>
-                v.text("text", "${DAYS[weekday_index(dt.date)]} ${two(dt.date.day.to_i64())}", calm)
+                v.text("text", "${day_name(s.english, weekday_index(dt.date))} ${two(dt.date.day.to_i64())}", calm)
             }
         }
     }

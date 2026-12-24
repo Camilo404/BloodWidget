@@ -43,7 +43,7 @@ test "the network graph fits its busiest second and raises no alarm" {
     for _ in 0..SAMPLES { record(mut v, Sample {}) }
     assert v.net.full == SLOWEST_SCALE
     record(mut v, Sample { net_down: NO_DATA, net_up: NO_DATA })
-    assert note(v, NET).before == "sin conexión" && filled(v.net, reading(v, NET)) < 0.0
+    assert note(v, NET, false).before == "sin conexión" && note(v, NET, true).before == "offline" && filled(v.net, reading(v, NET)) < 0.0
 }
 
 test "the busiest program is named with what it uses" {

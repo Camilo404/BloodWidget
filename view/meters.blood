@@ -87,7 +87,7 @@ fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
     let value: Option<f32> = if k.live >= 0.0 { .Some(k.live) } else { .None }
     if k.lens is .Some(x) && k.live >= 0.0 {
         let (seconds, then) = past(k.history, x, k.slide)
-        ago = ago_text(seconds)
+        ago = ago_text(seconds, s.english)
         value = then
     }
     meter_name(mut v, s, k)
@@ -111,7 +111,7 @@ fn meter_font(k: Meter) -> ui.Font { ui.Font.sized(mix(14.0, 11.0, k.q), FACE_ST
 fn meter_name(mut v: ui.View<Msg>, s: State, k: Meter) {
     let side = k.layout == .Side
     let name = v.style(ui.Style { color: .Some(meter_ink(k)), font: meter_font(k), opacity: k.shown * (if side { 1.0 - ramp(k.q, 0.2, 0.5) } else { 1.0 }) })
-    v.row("name", room(between(s, ui.Rect.new(PAD, k.top, 40.0, 18.0), k.to.name), ui.StyleId.none(), .Start)) { mut v => v.text("text", TITLES[k.m], name) }
+    v.row("name", room(between(s, ui.Rect.new(PAD, k.top, 40.0, 18.0), k.to.name), ui.StyleId.none(), .Start)) { mut v => v.text("text", title_of(s.english, k.m), name) }
     if side && k.q > 0.4 {
         let plain = letters(mut v, meter_ink(k), meter_font(k))
         let bar = k.to.bar
@@ -139,7 +139,7 @@ fn meter_note(mut v: ui.View<Msg>, s: State, k: Meter, ago: str) {
         } else {
             let program: Option<Note> = if s.attention.awake && (on_head(s, k.m) || k.alarm) { busiest_note(s.busy, k.m) } else { .None }
             if program is .Some(_) { v.text("mark", "▸ ", mark) }
-            let n = program ?? note(s.vitals, k.m)
+            let n = program ?? note(s.vitals, k.m, s.english)
             if n.before.len() > 0 { v.text("before", n.before, words) }
             if n.figure.len() > 0 { v.text("figure", n.figure, figure) }
             if n.after.len() > 0 { v.text("after", n.after, words) }

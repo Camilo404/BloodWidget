@@ -14,6 +14,11 @@ layer PretendWindows(now: f64, at: Pointer, hidden: bool): Windows {
     fn cover(mut _out: [u8]) -> bool { false }
     fn order_player(_what: Order) {}
     fn sound() -> Sound { Sound {} }
+    fn seek(_part: f32) {}
+    fn release() -> Release { Release { major: 9, minor: 0, patch: 0 } }
+    fn open_release() {}
+    fn volume(by: f32) -> f32 { 0.5 + by }
+    fn english() -> bool { false }
     fn busiest() -> Busy { Busy { cpu: 12.0 } }
     fn autostart() -> bool { hidden }
     fn set_autostart(_on: bool) -> bool { true }
@@ -126,6 +131,32 @@ test "programs are only watched while the widget is awake" {
         s.attention.seen_ms = 5000.0
         send(mut s, .Frame, 5010.0, AWAY)
         assert s.busy.cpu == 12.0
+    }
+}
+
+test "a click on the song bar jumps to that moment, if the player allows it" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        let s = with_music()
+        let bar = song_bar(s)
+        let there = Pointer { x: bar.x + bar.w * 0.75, y: bar.y + 4.0, inside: 1 }
+        s.player.track.progress = 0.1
+        s.player.track.seconds = 200.0
+        send(mut s, .Seek, 1000.0, there)
+        assert s.player.track.progress == 0.1
+        s.player.track.can_seek = 1
+        send(mut s, .Seek, 1000.0, there)
+        assert (s.player.track.progress - 0.75).abs() < 0.001 && s.player.asked_ms > 1000.0
+    }
+}
+
+test "the volume is shown for a moment after turning it" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        let s = with_music()
+        send(mut s, .Volume { by: VOLUME_STEP }, 1000.0, AWAY)
+        s.now_ms = 1100.0
+        assert wheel_hint(s, true) == "volumen 52%"
+        s.now_ms = 1000.0 + VOLUME_SHOWN
+        assert wheel_hint(s, false) == "rueda: otra"
     }
 }
 
