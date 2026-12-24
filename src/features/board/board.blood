@@ -10,26 +10,34 @@ const NET: u64 = 5
 const KEYS: [str; 6] = ["clock", "music", "cpu", "ram", "gpu", "net"]
 const TALL: [f32; 6] = [66.0, 64.0, 64.0, 64.0, 64.0, 64.0]
 const WIDTH: f32 = 300.0
-const WINDOW_H: f32 = 528.0
+const WINDOW_H: f32 = 426.0
 const PAD: f32 = 20.0
 const TOP: f32 = 42.0
-const GAP: f32 = 16.0
-const ROWS_Y: f32 = 66.0
+const GAP: f32 = 18.0
+const METER_GAP: f32 = 14.0
+const SHUT_H: f32 = 28.0
+const ROWS_Y: f32 = 96.0
 const ROW_H: f32 = 32.0
-const CHOICES_Y: f32 = ROWS_Y + 6.0 * ROW_H + 30.0
+const PARTS_H: f32 = ROWS_Y + 6.0 * ROW_H + 14.0
+const GROUP_Y: [f32; 3] = [74.0, 204.0, 309.0]
+const CHOICE_Y: [f32; 9] = [96.0, 226.0, 251.0, 276.0, 331.0, 171.0, 121.0, 146.0, 356.0]
 const CHOICE_H: f32 = 25.0
-const LIST_H: f32 = CHOICES_Y + 9.0 * CHOICE_H + 12.0
+const OPTIONS_H: f32 = 395.0
 
 @derive(Copy)
 pub struct Board {
     order: [u64; 6] = [0, 1, 2, 3, 4, 5]
     shown: [bool; 6] = [true; 6]
-    y: [f32; 6] = [42.0, 124.0, 124.0, 204.0, 284.0, 364.0]
+    y: [f32; 6] = [42.0, 126.0, 126.0, 204.0, 246.0, 288.0]
     seen: [f32; 6] = [1.0, 0.0, 1.0, 1.0, 1.0, 1.0]
-    tall: f32 = 448.0
+    lead: u64 = CPU
+    open: [f32; 6] = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+    tall: f32 = 336.0
     editing: bool = false
     list: f32 = 0.0
-    row: [f32; 6] = [66.0, 98.0, 130.0, 162.0, 194.0, 226.0]
+    options: bool = false
+    tab: f32 = 0.0
+    row: [f32; 6] = [96.0, 128.0, 160.0, 192.0, 224.0, 256.0]
     held: Option<u64> = .None
     held_from: f32 = 0.0
     carried: bool = false
@@ -40,21 +48,33 @@ fn chosen(b: Board, m: u64) -> bool { b.shown[m] && !(m == GPU && b.no_gpu) }
 
 fn present(s: State, m: u64) -> bool { chosen(s.board, m) && (m != MUSIC || has_media(s)) }
 
-struct Plan { y: [f32; 6], seen: [f32; 6], row: [f32; 6], tall: f32, list: f32 }
+fn lead_of(b: Board) -> Option<u64> {
+    if chosen(b, b.lead) { return .Some(b.lead) }
+    for m in b.order { if m >= CPU && chosen(b, m) { return .Some(m) } }
+    .None
+}
+
+struct Plan { y: [f32; 6], seen: [f32; 6], open: [f32; 6], row: [f32; 6], tall: f32, list: f32, tab: f32 }
 
 fn plan(s: State) -> Plan {
     let b = s.board
-    let p = Plan { y: [0.0; 6], seen: [0.0; 6], row: [0.0; 6], tall: LIST_H, list: level(b.editing) }
-    let next = TOP
+    let p = Plan { y: [0.0; 6], seen: [0.0; 6], open: [0.0; 6], row: [0.0; 6], tall: if b.options { OPTIONS_H } else { PARTS_H }, list: level(b.editing), tab: level(b.options) }
+    let lead = lead_of(b)
+    let end: f32 = 0.0
+    let last = CLOCK
     for i in 0..MODULES {
         let m = b.order[i]
-        p.y[m] = next
+        p.y[m] = if end == 0.0 { TOP } else { end + (if last >= CPU && m >= CPU { METER_GAP } else { GAP }) }
+        p.open[m] = level(lead == .Some(m))
         p.row[m] = ROWS_Y + i.to_f32() * ROW_H
         let here = present(s, m)
         p.seen[m] = level(here)
-        if here { next += TALL[m] + GAP }
+        if here {
+            end = p.y[m] + (if m < CPU || lead == .Some(m) { TALL[m] } else { SHUT_H })
+            last = m
+        }
     }
-    if !b.editing { p.tall = if next == TOP { TOP + TALL[CLOCK] + PAD } else { next - GAP + PAD } }
+    if !b.editing { p.tall = if end == 0.0 { TOP + TALL[CLOCK] + PAD } else { end + PAD } }
     p
 }
 
@@ -63,19 +83,21 @@ fn glide_board(mut s: State, dt: f32) {
     for m in 0..MODULES {
         s.board.y[m] = if s.board.seen[m] == 0.0 { to.y[m] } else { approach(s.board.y[m], to.y[m], 16.0, 0.25, dt) }
         s.board.seen[m] = approach(s.board.seen[m], to.seen[m], if to.seen[m] > 0.0 { 12.0 } else { 24.0 }, 0.01, dt)
+        s.board.open[m] = if s.board.seen[m] == 0.0 { to.open[m] } else { approach(s.board.open[m], to.open[m], 16.0, 0.005, dt) }
         if s.board.held != .Some(m) { s.board.row[m] = approach(s.board.row[m], to.row[m], 20.0, 0.25, dt) }
     }
     s.board.tall = approach(s.board.tall, to.tall, 16.0, 0.25, dt)
     s.board.list = approach(s.board.list, to.list, 16.0, 0.01, dt)
+    s.board.tab = approach(s.board.tab, to.tab, 16.0, 0.01, dt)
 }
 
 fn settle_board(mut s: State) { glide_board(mut s, 1000.0) }
 
 fn board_moving(s: State) -> bool {
     let to = plan(s)
-    if s.board.held is .Some(_) || s.board.tall != to.tall || s.board.list != to.list { return true }
+    if s.board.held is .Some(_) || s.board.tall != to.tall || s.board.list != to.list || s.board.tab != to.tab { return true }
     for m in 0..MODULES {
-        if s.board.seen[m] != to.seen[m] || s.board.y[m] != to.y[m] || s.board.row[m] != to.row[m] { return true }
+        if s.board.seen[m] != to.seen[m] || s.board.y[m] != to.y[m] || s.board.open[m] != to.open[m] || s.board.row[m] != to.row[m] { return true }
     }
     false
 }

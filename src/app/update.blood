@@ -44,6 +44,11 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
             s.board.held = .None
             s.autostart = Windows.autostart()
         }
+        .Tab { options } => s.board.options = options
+        .OpenMeter { m } => {
+            s.board.lead = m
+            let _ = save_prefs(s)
+        }
         .ToggleModule { m } => {
             s.board.shown[m] = !s.board.shown[m]
             let _ = save_board(s.board)

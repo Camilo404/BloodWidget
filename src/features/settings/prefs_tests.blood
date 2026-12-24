@@ -7,10 +7,11 @@ test "the settings survive a restart" {
         for row in [HOURS, LOAD, MEMORY, MEMORY, HEAT, UPDATES, PET, DRAWING, DRAWING] { choose(mut s, row) }
         assert choice_text(s, HOURS) == "24 h" && choice_text(s, LOAD) == "95%"
         assert choice_text(s, MEMORY) == "nunca" && choice_text(s, HEAT) == "nunca"
+        s.board.lead = NET
         assert save_prefs(s)
         let again = State {}
         load_prefs(mut again)
-        assert prefs_text(again) == prefs_text(s) && again.day24 && again.updates && !again.pet_on && again.visual == SCOPE
+        assert prefs_text(again) == prefs_text(s) && again.day24 && again.updates && !again.pet_on && again.visual == SCOPE && again.board.lead == NET
     }
 }
 

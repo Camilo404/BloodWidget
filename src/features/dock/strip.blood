@@ -10,7 +10,7 @@ const STRIP_LEAST: f32 = 10.0
 const SONG_X: f32 = 88.0
 const SIDE_ART: f32 = 40.0
 const SIDE_SONG: f32 = 82.0
-const SIDE_METER: f32 = 32.0
+const SIDE_METER: f32 = 36.0
 const STRIP_FRAME: i64 = 50
 
 @derive(Copy)

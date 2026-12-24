@@ -33,10 +33,7 @@ pub struct Pet {
 @derive(Copy)
 struct Around { music: bool = false, hot: bool = false, night: bool = false, calm: bool = false, hit: bool = false, hand: bool = false }
 
-fn pet_home(s: State) -> Option<u64> {
-    for m in CPU..MODULES { if present(s, m) { return .Some(m) } }
-    .None
-}
+fn pet_home(s: State) -> Option<u64> { lead_of(s.board) }
 
 fn pet_seen(s: State) -> bool {
     s.pet_on && !s.hidden && open_part(s) > 0.01 && s.board.list < 1.0 && pet_home(s) is .Some(_)

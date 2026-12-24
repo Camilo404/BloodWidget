@@ -7,6 +7,8 @@ namespace testblood
     Dropped
     ToggleOnTop
     Arrange
+    Tab { options: bool }
+    OpenMeter { m: u64 }
     ToggleModule { m: u64 }
     LiftRow { m: u64 }
     MoveRow { by: f32 }

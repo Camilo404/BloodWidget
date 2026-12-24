@@ -2,7 +2,7 @@
 
 A small desktop widget for Windows: clock and sky, music, and live CPU, RAM, GPU and network meters. Leave it at a screen edge or on the taskbar and it folds into a gauge; point at it and it opens again. Written in [Blood](https://github.com/anomalyco/blood) with a thin layer of C.
 
-![The open widget, its settings, the gauges it folds into along the top or bottom edge, on the taskbar, in a corner, and at a side, and three other drawings of the music](docs/preview.png)
+![The open widget, the two pages of its settings, the gauges it folds into along the top or bottom edge, on the taskbar, in a corner, and at a side, and three other drawings of the music](docs/preview.png)
 
 ## Download
 
@@ -16,9 +16,9 @@ To run it without installing, get `widget.exe` instead.
 - **Taskbar:** drop it on the Windows taskbar and it stays in the free space between the icons, or just above while there is no room. It needs the taskbar of the main screen, at the bottom and always visible.
 - **Clock and sky:** the sun and the moon cross the sky with the hour, with the real phase, lunar eclipses and meteor showers, all worked out offline. It does not know where you are: sunrise and sunset are always drawn at 6:00 and 18:00.
 - **Music:** whatever plays through the Windows media controls, drawn as bars, waves, an oscilloscope or a printed cover.
-- **Meters:** the last minute of CPU, RAM, GPU and network use, with the busiest program. They turn red when use or GPU heat stays high; you choose the limits.
-- **Cat:** it walks along the first graph, dances to the music and sleeps at night. It can be sent away.
-- **Settings:** choose and reorder the parts, the clock format, the alarms, the language (English or Spanish), starting with Windows, and notices of new versions.
+- **Meters:** CPU, RAM, GPU and network use, with the busiest program. One shows its last minute as a graph and the others are bars; click a bar to open its graph instead. They turn red when use or GPU heat stays high; you choose the limits.
+- **Cat:** it walks along the open graph, dances to the music and sleeps at night. It can be sent away.
+- **Settings:** one page to choose and reorder the parts, and another for the clock format, the alarms, the language (English or Spanish), starting with Windows, and notices of new versions.
 - **Out of the way:** keep it on top or on the desktop. On top, it hides behind full-screen apps. It follows the Windows setting for animations.
 
 | On the music | What it does |

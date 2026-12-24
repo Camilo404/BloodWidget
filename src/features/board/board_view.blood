@@ -20,23 +20,68 @@ fn paint_switch(on: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
     line(mut c, 9.5, 1.0, 9.5, 9.0, st)
 }
 
+fn paint_tabs(tab: f32, color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
+    let half = size.w * 0.5
+    line(mut c, 0.0, size.h - 1.5, size.w, size.h - 1.5, pen(1.0, gray(52)))
+    let x = tab * half
+    for i in 0..3 {
+        let y = size.h - 2.5 + i.to_f32()
+        line(mut c, x + ROUGH[i * 3] * 2.0, y, x + half - ROUGH[i * 3 + 1] * 6.0, y, pen(1.0, color))
+    }
+}
+
+fn paint_pips(at: u64, count: u64, color: ui.Color, mut c: ui.canvas.Ctx) {
+    for i in 0..count {
+        let x = i.to_f32() * 4.0 + 1.0
+        line(mut c, x, 0.0, x, 8.0, pen(DOT, if i == at { color } else { gray(74) }))
+    }
+}
+
+fn tabs_view(mut v: ui.View<Msg>, s: State, faint: ui.StyleId) {
+    let size = ui.Size { w: 260.0, h: 26.0 }
+    let color = accent(s)
+    v.row("line", room(ui.Rect.new(PAD, 40.0, size.w, size.h), faint, .Start)) { mut v => v.canvas("ink", size) { mut c, _ => paint_tabs(s.board.tab, color, size, mut c) } }
+    for i in 0..2 {
+        let on = s.board.options == (i == 1)
+        let spot = ui.Rect.new(PAD + i.to_f32() * 130.0, 40.0, 130.0, 24.0)
+        v.row(TAB_KEYS[i], room(spot, faint, .Start)) { mut v =>
+            let over = v.is_hovered(v.scope_id().child("tab"))
+            let word = letters(mut v, if on || over { ink() } else { dim() }, strong(12.0))
+            v.row("tab", ui.Box { w: .Fixed(spot.w), h: .Fixed(spot.h), align: .Center }) { mut v => v.text("text", tab_name(s.english, i), word) }
+            if s.board.editing { v.on_click(.Tab { options: i == 1 }) }
+        }
+    }
+}
+
 fn list_view(mut v: ui.View<Msg>, s: State) {
     let shown = s.board.list * open_part(s)
     if shown < 0.01 { return }
-    let faint = faded(mut v, shown)
+    tabs_view(mut v, s, faded(mut v, shown))
+    let parts = shown * (1.0 - ramp(s.board.tab, 0.0, 0.5))
+    let options = shown * ramp(s.board.tab, 0.5, 1.0)
+    let calm = letters(mut v, dim(), mono())
     let mark = letters(mut v, accent(s), mono())
     let bright = letters(mut v, ink(), mono())
-    v.row("how", room(ui.Rect.new(PAD, 40.0, 260.0, 18.0), faint, .Start)) { mut v =>
-        v.text("mark", "▸ ", mark)
-        v.text("text", say(s.english, "arrastra mueve · clic oculta", "drag moves · click hides"), bright)
+    if parts > 0.01 {
+        v.row("how", room(ui.Rect.new(PAD, 74.0, 260.0, 18.0), faded(mut v, parts), .Start)) { mut v =>
+            v.text("what", say(s.english, "arrastra: orden. ", "drag: order. "), calm)
+            v.text("mark", "▸ ", mark)
+            v.text("text", say(s.english, "clic: ver u ocultar", "click: show or hide"), bright)
+        }
+        for m in 0..MODULES { if s.board.held != .Some(m) { list_row(mut v, s, m, parts) } }
+        if s.board.held is .Some(m) { list_row(mut v, s, m, parts) }
     }
-    for m in 0..MODULES { if s.board.held != .Some(m) { list_row(mut v, s, m, shown) } }
-    if s.board.held is .Some(m) { list_row(mut v, s, m, shown) }
-    v.row("change", room(ui.Rect.new(PAD, CHOICES_Y - 22.0, 260.0, 18.0), faint, .Start)) { mut v =>
-        v.text("mark", "▸ ", mark)
-        v.text("text", say(s.english, "clic cambia", "click changes"), bright)
+    if options > 0.01 {
+        let faint = faded(mut v, options)
+        for i in 0..3 {
+            v.row(GROUP_KEYS[i], room(ui.Rect.new(PAD, GROUP_Y[i], 260.0, 18.0), faint, .Start)) { mut v => v.text("text", group_name(s.english, i), calm) }
+        }
+        v.row("change", room(ui.Rect.new(PAD, GROUP_Y[0], 260.0, 18.0), faint, .End)) { mut v =>
+            v.text("mark", "▸ ", mark)
+            v.text("text", say(s.english, "clic cambia", "click changes"), bright)
+        }
+        for row in 0..CHOICES { choice_row(mut v, s, row, options) }
     }
-    for row in 0..CHOICES { choice_row(mut v, s, row, shown) }
 }
 
 fn choice_row(mut v: ui.View<Msg>, s: State, row: u64, shown: f32) {
@@ -44,14 +89,27 @@ fn choice_row(mut v: ui.View<Msg>, s: State, row: u64, shown: f32) {
     let name = letters(mut v, ink(), strong(13.0))
     let words = letters(mut v, dim(), mono())
     let value = letters(mut v, gold(), mono())
+    let color = accent(s)
+    let told: f32 = if switch_of(s, row) is .Some(_) { 140.0 } else { 70.0 }
     let inside = ui.Box { w: .Fixed(WIDTH - 20.0), h: .Fixed(CHOICE_H), pad: ui.Insets.xy(10.0, 0.0), align: .Center, style }
-    v.row(CHOICE_KEYS[row], room(ui.Rect.new(10.0, CHOICES_Y + row.to_f32() * CHOICE_H, WIDTH - 20.0, CHOICE_H), ui.StyleId.none(), .Start)) { mut v =>
+    v.row(CHOICE_KEYS[row], room(ui.Rect.new(10.0, CHOICE_Y[row], WIDTH - 20.0, CHOICE_H), ui.StyleId.none(), .Start)) { mut v =>
         v.row("row", inside) { mut v =>
             v.text_box("name", choice_name(s.english, row), .Fixed(78.0), .Hug, name)
-            v.text_box("hint", choice_hint(s.english, row), .Fixed(96.0), .Hug, words)
-            v.row("end", ui.Box { w: .Fixed(86.0), h: .Fill, align: .Center, justify: .End }) { mut v => v.text("value", choice_text(s, row), value) }
+            v.text_box("hint", choice_hint(s.english, row), .Fixed(told), .Hug, words)
+            v.row("end", ui.Box { w: .Fixed(182.0 - told), h: .Fill, align: .Center, justify: .End }) { mut v =>
+                if switch_of(s, row) is .Some(on) {
+                    v.canvas_static("switch", ui.Size { w: 10.0, h: 10.0 }) { mut c => paint_switch(on, color, mut c) }
+                } else {
+                    let (at, count) = choice_at(s, row)
+                    v.text("value", "${choice_text(s, row)} ", value)
+                    v.canvas_static("pips", ui.Size { w: count.to_f32() * 4.0 - 2.0, h: 8.0 }) { mut c => paint_pips(at, count, color, mut c) }
+                }
+            }
         }
-        if s.board.editing { v.on_click(.Choose { row }) }
+        if s.board.editing && s.board.options {
+            v.on_click(.Choose { row })
+            if switch_of(s, row) is .Some(on) { v.describe_switch(on) }
+        }
     }
 }
 
@@ -73,7 +131,7 @@ fn list_row(mut v: ui.View<Msg>, s: State, m: u64, shown: f32) {
             v.text_box("hint", if m == GPU && s.board.no_gpu { say(s.english, "no detectada", "not detected") } else { hint_of(s.english, m) }, .Fixed(146.0), .Hug, words)
             v.canvas_static("switch", ui.Size { w: 10.0, h: 10.0 }) { mut c => paint_switch(on, color, mut c) }
         }
-        if s.board.editing {
+        if s.board.editing && !s.board.options {
             v.on_click(.ToggleModule { m })
             v.describe_switch(on)
             v.on_drag { ev =>

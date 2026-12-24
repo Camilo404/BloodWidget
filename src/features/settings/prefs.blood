@@ -41,6 +41,26 @@ fn choose(mut s: State, row: u64) {
     }
 }
 
+fn place_in(options: [f32; 4], now: f32) -> u64 {
+    for i in 0..4 { if options[i] == now { return i } }
+    0
+}
+
+fn switch_of(s: State, row: u64) -> Option<bool> {
+    if row == START { return .Some(s.autostart) }
+    if row == PET { return .Some(s.pet_on) }
+    if row == UPDATES { return .Some(s.updates) }
+    .None
+}
+
+fn choice_at(s: State, row: u64) -> (u64, u64) {
+    let l = s.vitals.limits
+    if row == HOURS { return (if s.day24 { 1 } else { 0 }, 2) }
+    if row == TONGUE { return (if s.english { 1 } else { 0 }, 2) }
+    if row == DRAWING { return (s.visual, VISUALS) }
+    (if row == LOAD { place_in(LEVELS, l.load) } else if row == MEMORY { place_in(LEVELS, l.memory) } else { place_in(HEATS, l.heat) }, 4)
+}
+
 fn yes_no(s: State, on: bool) -> str { if on { say(s.english, "sí", "yes") } else { "no" } }
 
 fn choice_text(s: State, row: u64) -> str {
@@ -60,7 +80,7 @@ fn on_off(on: bool) -> str { if on { "on" } else { "off" } }
 fn prefs_text(s: State) -> str {
     let l = s.vitals.limits
     let tongue = if s.tongue_chosen { "language ${if s.english { "en" } else { "es" }}\n" } else { "" }
-    "hours ${if s.day24 { "24" } else { "12" }}\nload ${l.load.to_i64()}\nmemory ${l.memory.to_i64()}\nheat ${l.heat.to_i64()}\nupdates ${on_off(s.updates)}\nsound ${VISUAL_KEYS[s.visual]}\npet ${on_off(s.pet_on)}\n${tongue}"
+    "hours ${if s.day24 { "24" } else { "12" }}\nload ${l.load.to_i64()}\nmemory ${l.memory.to_i64()}\nheat ${l.heat.to_i64()}\nupdates ${on_off(s.updates)}\nsound ${VISUAL_KEYS[s.visual]}\npet ${on_off(s.pet_on)}\nopen ${KEYS[s.board.lead]}\n${tongue}"
 }
 
 fn read_prefs(mut s: State, text: str) {
@@ -75,6 +95,7 @@ fn read_choice(mut s: State, key: str, value: str) {
     if key == CHOICE_KEYS[HOURS] { s.day24 = value == "24" }
     if key == CHOICE_KEYS[UPDATES] { s.updates = value == "on" }
     if key == CHOICE_KEYS[PET] { s.pet_on = value != "off" }
+    if key == "open" { for m in CPU..MODULES { if value == KEYS[m] { s.board.lead = m } } }
     if key == CHOICE_KEYS[LOAD] { s.vitals.limits.load = named(LEVELS, value, l.load) }
     if key == CHOICE_KEYS[MEMORY] { s.vitals.limits.memory = named(LEVELS, value, l.memory) }
     if key == CHOICE_KEYS[HEAT] { s.vitals.limits.heat = named(HEATS, value, l.heat) }

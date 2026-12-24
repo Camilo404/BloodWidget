@@ -191,6 +191,7 @@ fn song_words(mut v: ui.View<Msg>, s: State, at: ui.Rect, faint: ui.StyleId, hin
     let track = s.player.track
     let title = letters(mut v, if playing(s) { ink() } else { dim() }, strong(13.0))
     let words = letters(mut v, dim(), mono())
+    let figure = letters(mut v, gold(), mono())
     let bright = letters(mut v, ink(), mono())
     let mark = letters(mut v, accent(s), mono())
     let name = std.text.from_utf8_lossy(track.title[0..track.title_len.to_u64()])
@@ -201,7 +202,12 @@ fn song_words(mut v: ui.View<Msg>, s: State, at: ui.Rect, faint: ui.StyleId, hin
         if hint is .Some(text) {
             v.text("mark", "▸ ", mark)
             v.text("hint", text, bright)
-        } else { v.text_box("text", std.text.from_utf8_lossy(track.artist[0..track.artist_len.to_u64()]), .Fixed(at.w), .Hug, words) }
+        } else {
+            let time = if track.seconds > 0.0 && track.progress >= 0.0 && at.w > 130.0 { song_time(track.progress * track.seconds) } else { "" }
+            let wide = if time.len() > 0 { v.measure_text(time, mono()) + 8.0 } else { 0.0 }
+            v.text_box("text", std.text.from_utf8_lossy(track.artist[0..track.artist_len.to_u64()]), .Fixed(at.w - wide), .Hug, words)
+            if wide > 0.0 { v.row("end", ui.Box { w: .Fixed(wide), justify: .End }) { mut v => v.text("time", time, figure) } }
+        }
     }
 }
 

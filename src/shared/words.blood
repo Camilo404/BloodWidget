@@ -6,8 +6,14 @@ const HINTS: [str; 6] = ["hora y luna", "cuando suena algo", "uso y pico", "memo
 const HINTS_EN: [str; 6] = ["time and moon", "while it plays", "use and peak", "memory in use", "use and heat", "down and up"]
 const CHOICE_NAMES: [str; 9] = ["HORA", "CPU/GPU", "RAM", "CALOR", "INICIO", "IDIOMA", "SONIDO", "GATO", "AVISO"]
 const CHOICE_NAMES_EN: [str; 9] = ["TIME", "CPU/GPU", "RAM", "HEAT", "START", "LANGUAGE", "SOUND", "CAT", "UPDATES"]
-const CHOICE_HINTS: [str; 9] = ["formato", "alarma de uso", "alarma de uso", "alarma de GPU", "con Windows", "de los textos", "su dibujo", "en la gráfica", "versión nueva"]
-const CHOICE_HINTS_EN: [str; 9] = ["format", "use alarm", "use alarm", "GPU alarm", "with Windows", "of the texts", "its drawing", "on the graph", "new version"]
+const CHOICE_HINTS: [str; 9] = ["formato", "uso desde", "uso desde", "GPU desde", "con Windows", "textos", "dibujo", "en la gráfica", "versión nueva"]
+const CHOICE_HINTS_EN: [str; 9] = ["format", "use at", "use at", "GPU at", "with Windows", "texts", "drawing", "on the graph", "new version"]
+const TAB_KEYS: [str; 2] = ["parts", "options"]
+const TABS: [str; 2] = ["PARTES", "OPCIONES"]
+const TABS_EN: [str; 2] = ["PARTS", "OPTIONS"]
+const GROUP_KEYS: [str; 3] = ["look", "alarms", "system"]
+const GROUPS: [str; 3] = ["ASPECTO", "ALARMAS", "SISTEMA"]
+const GROUPS_EN: [str; 3] = ["LOOK", "ALARMS", "SYSTEM"]
 const VISUAL_NAMES: [str; 4] = ["barras", "onda", "osciloscopio", "carátula"]
 const VISUAL_NAMES_EN: [str; 4] = ["bars", "wave", "oscilloscope", "cover"]
 const DAYS: [str; 7] = ["LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM"]
@@ -28,6 +34,10 @@ fn hint_of(english: bool, m: u64) -> str { say(english, HINTS[m], HINTS_EN[m]) }
 fn choice_name(english: bool, row: u64) -> str { say(english, CHOICE_NAMES[row], CHOICE_NAMES_EN[row]) }
 
 fn choice_hint(english: bool, row: u64) -> str { say(english, CHOICE_HINTS[row], CHOICE_HINTS_EN[row]) }
+
+fn tab_name(english: bool, i: u64) -> str { say(english, TABS[i], TABS_EN[i]) }
+
+fn group_name(english: bool, i: u64) -> str { say(english, GROUPS[i], GROUPS_EN[i]) }
 
 fn visual_name(english: bool, i: u64) -> str { say(english, VISUAL_NAMES[i], VISUAL_NAMES_EN[i]) }
 

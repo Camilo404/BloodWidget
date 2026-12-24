@@ -3,6 +3,8 @@ namespace testblood
 fn on_list_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match move msg {
         .Arrange => s.board.editing = !s.board.editing
+        .Tab { options } => s.board.options = options
+        .OpenMeter { m } => s.board.lead = m
         .ToggleModule { m } => s.board.shown[m] = !s.board.shown[m]
         .LiftRow { m } => lift_row(mut s.board, m)
         .MoveRow { by } => move_row(mut s.board, by)
@@ -31,26 +33,71 @@ test "in the list a click hides and a drag moves" {
     let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Down { x: 100.0, y: 150.0 }, draw, on_list_only)
-    w.input_with(mut s, .Up { x: 100.0, y: 150.0 }, draw, on_list_only)
+    w.input_with(mut s, .Down { x: 100.0, y: 180.0 }, draw, on_list_only)
+    w.input_with(mut s, .Up { x: 100.0, y: 180.0 }, draw, on_list_only)
     assert !s.board.shown[CPU] && s.board.held is .None && s.board.order == [0, 1, 2, 3, 4, 5]
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Down { x: 100.0, y: 218.0 }, draw, on_list_only)
-    w.input_with(mut s, .Move { x: 100.0, y: 190.0 }, draw, on_list_only)
-    w.input_with(mut s, .Move { x: 100.0, y: 82.0 }, draw, on_list_only)
-    w.input_with(mut s, .Up { x: 100.0, y: 82.0 }, draw, on_list_only)
+    w.input_with(mut s, .Down { x: 100.0, y: 248.0 }, draw, on_list_only)
+    w.input_with(mut s, .Move { x: 100.0, y: 220.0 }, draw, on_list_only)
+    w.input_with(mut s, .Move { x: 100.0, y: 112.0 }, draw, on_list_only)
+    w.input_with(mut s, .Up { x: 100.0, y: 112.0 }, draw, on_list_only)
     assert s.board.order == [4, 0, 1, 2, 3, 5] && s.board.shown[GPU] && s.board.held is .None && s.dock.place.x == START_X
 }
 
-test "a click under the list changes one setting" {
+test "a click on an option changes one setting" {
+    let s = State {}
+    s.board.editing = true
+    s.board.options = true
+    settle_board(mut s)
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let y = CHOICE_Y[MEMORY] + 0.5 * CHOICE_H
+    w.input_with(mut s, .Down { x: 100.0, y }, draw, on_list_only)
+    w.input_with(mut s, .Up { x: 100.0, y }, draw, on_list_only)
+    assert s.vitals.limits.memory == 95.0 && s.vitals.limits.load == 90.0 && !s.day24
+}
+
+test "the tabs change what the settings show" {
     let s = State {}
     s.board.editing = true
     settle_board(mut s)
     let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
     let sh = ui.FakeShell {}
+    for (x, options) in [(200.0f32, true), (50.0, false)] {
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        w.input_with(mut s, .Down { x, y: 52.0 }, draw, on_list_only)
+        w.input_with(mut s, .Up { x, y: 52.0 }, draw, on_list_only)
+        assert s.board.options == options
+        settle_board(mut s)
+        assert s.board.tall == (if options { OPTIONS_H } else { PARTS_H })
+    }
+}
+
+test "the options never overlap and end inside the card" {
+    for a in 0..CHOICES {
+        assert CHOICE_Y[a] + CHOICE_H < OPTIONS_H
+        for b in 0..CHOICES { assert a == b || (CHOICE_Y[a] - CHOICE_Y[b]).abs() >= CHOICE_H }
+        for y in GROUP_Y { assert CHOICE_Y[a] >= y + 18.0 || CHOICE_Y[a] + CHOICE_H <= y }
+        let (at, count) = choice_at(State {}, a)
+        assert at < count
+    }
+}
+
+test "a click on a closed meter opens it, and a drag from it moves the widget" {
+    let s = State {}
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    let y = CHOICES_Y + 2.5 * CHOICE_H
+    let y = s.board.y[RAM] + 12.0
     w.input_with(mut s, .Down { x: 100.0, y }, draw, on_list_only)
     w.input_with(mut s, .Up { x: 100.0, y }, draw, on_list_only)
-    assert s.vitals.limits.memory == 95.0 && s.vitals.limits.load == 90.0 && !s.day24
+    assert s.board.lead == RAM && s.dock.place.x == START_X
+    settle_board(mut s)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let y = s.board.y[NET] + 12.0
+    w.input_with(mut s, .Down { x: 100.0, y }, draw, on_list_only)
+    w.input_with(mut s, .Move { x: 130.0, y: y + 10.0 }, draw, on_list_only)
+    w.input_with(mut s, .Up { x: 130.0, y: y + 10.0 }, draw, on_list_only)
+    assert s.board.lead == RAM && s.dock.place.x > START_X
 }

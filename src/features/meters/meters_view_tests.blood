@@ -2,10 +2,12 @@ namespace testblood
 
 test "pointing at a title and pointing at its graph are different things" {
     let s = State {}
-    s.attention.hand = .Some((100.0, s.board.y[RAM] + 8.0))
-    assert on_head(s, RAM) && !on_head(s, CPU) && lens(s) is .None
-    s.attention.hand = .Some((100.0, s.board.y[RAM] + 40.0))
-    assert !on_head(s, RAM) && lens(s) == .Some(100.0 - PAD)
+    s.attention.hand = .Some((100.0, s.board.y[CPU] + 8.0))
+    assert on_head(s, CPU) && !on_head(s, RAM) && lens(s) is .None
+    s.attention.hand = .Some((100.0, s.board.y[CPU] + 40.0))
+    assert !on_head(s, CPU) && lens(s) == .Some(100.0 - PAD)
+    s.attention.hand = .Some((100.0, s.board.y[RAM] + 24.0))
+    assert on_head(s, RAM) && lens(s) is .None
 }
 
 test "every graph is drawn whole once the widget is open" {

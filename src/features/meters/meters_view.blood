@@ -5,16 +5,14 @@ const HEAD_H: f32 = 20.0
 fn lens(s: State) -> Option<f32> {
     let .Some((x, y)) = s.attention.hand else { return .None }
     if on_pet(s) || s.board.list > 0.0 || x < PAD || x > PAD + GRAPH_W { return .None }
-    for m in CPU..MODULES {
-        if present(s, m) && y >= s.board.y[m] + HEAD_H && y < s.board.y[m] + TALL[m] { return .Some(x - PAD) }
-    }
-    .None
+    let .Some(m) = lead_of(s.board) else { return .None }
+    if s.board.open[m] > 0.95 && y >= s.board.y[m] + HEAD_H && y < s.board.y[m] + TALL[m] { .Some(x - PAD) } else { .None }
 }
 
 fn on_head(s: State, m: u64) -> bool {
     let .Some((x, y)) = s.attention.hand else { return false }
     let top = s.board.y[m]
-    s.board.list == 0.0 && present(s, m) && x >= PAD && x <= PAD + GRAPH_W && y >= top - 4.0 && y < top + HEAD_H
+    s.board.list == 0.0 && present(s, m) && x >= PAD && x <= PAD + GRAPH_W && y >= top - 4.0 && y < top + (if s.board.open[m] < 0.5 { SHUT_H + 4.0 } else { HEAD_H })
 }
 
 fn slide_of(s: State) -> f32 {
@@ -38,15 +36,15 @@ fn slot(s: State, i: u64) -> Slot {
         .Side => {
             let k = strip(s)
             let y = k.first + n * k.pitch
-            Slot { name: ui.Rect.new(g.x + 6.0, y, 40.0, 14.0), graph: ui.Rect.new(g.x + 6.0, y + 2.0, 40.0, 24.0), value: ui.Rect.new(g.x + 6.0, y + 13.0, 40.0, 14.0) }
+            Slot { name: ui.Rect.new(g.x + 6.0, y, 40.0, 14.0), graph: ui.Rect.new(g.x + 6.0, y + 28.0, 40.0, 3.0), value: ui.Rect.new(g.x + 6.0, y + 13.0, 40.0, 14.0) }
         }
         .Flat => {
             let k = strip(s)
             let x = g.x + k.first + n * k.pitch
             Slot {
-                name: ui.Rect.new(x, k.middle - 7.0, STRIP_NAME, 14.0)
-                graph: ui.Rect.new(x + STRIP_NAME, k.middle - 4.0, STRIP_VALUE - 4.0, 8.0)
-                value: ui.Rect.new(x + STRIP_NAME, k.middle - 7.0, STRIP_VALUE, 14.0)
+                name: ui.Rect.new(x, k.middle - 10.0, STRIP_NAME, 14.0)
+                graph: ui.Rect.new(x, k.middle + 6.0, STRIP_NAME + STRIP_VALUE - 4.0, 3.0)
+                value: ui.Rect.new(x + STRIP_NAME, k.middle - 10.0, STRIP_VALUE, 14.0)
             }
         }
     }
@@ -65,6 +63,7 @@ struct Meter {
     layout: Layout
     top: f32
     shown: f32
+    open: f32
     q: f32
     history: view History
     live: f32
@@ -85,12 +84,13 @@ fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
         layout: layout(s.dock)
         top: s.board.y[m]
         shown
+        open: s.board.open[m]
         q: shut(s)
         history: history(s.vitals, m)
         live: reading(s.vitals, m)
         alarm: hot(s.vitals, m)
         slide: slide_of(s)
-        lens: lens(s)
+        lens: if lead_of(s.board) == .Some(m) { lens(s) } else { .None }
         shake: shake_of(s.dock)
     }
     let ago = ""
@@ -103,14 +103,28 @@ fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
     meter_name(mut v, s, k)
     meter_note(mut v, s, k, ago)
     meter_value(mut v, s, k, value)
-    let at = between(s, ui.Rect.new(PAD, k.top + 24.0, GRAPH_W, GRAPH_H), k.to.graph)
+    let at = between(s, ui.Rect.new(PAD, k.top + mix(21.0, 24.0, k.open), GRAPH_W, mix(6.0, GRAPH_H, k.open)), k.to.graph)
     meter_graph(mut v, k, at)
-    meter_bar(mut v, s, k, at)
+    meter_bar(mut v, k, at)
+    meter_touch(mut v, s, k)
     if k.lens is .Some(x) && k.q < 0.05 && shown > 0.5 {
         let color = accent(s)
         let size = ui.Size { w: at.w, h: at.h }
         let plot = v.style(ui.Style { clip_children: true })
         v.row("lens", room(at, ui.StyleId.none(), .Start)) { mut v => v.canvas_styled("ink", size, plot) { mut c, _ => paint_lens(k, x, color, mut c) } }
+    }
+}
+
+fn meter_touch(mut v: ui.View<Msg>, s: State, k: Meter) {
+    if k.open > 0.5 || k.shown < 0.7 || open_part(s) < 0.7 { return }
+    let spot = ui.Rect.new(PAD, k.top - 4.0, GRAPH_W, SHUT_H + 8.0)
+    v.row("open", room(spot, ui.StyleId.none(), .Start)) { mut v =>
+        let _ = touch(mut v, spot)
+        v.on_click(.OpenMeter { m: k.m })
+        v.on_drag { ev =>
+            let moved = s.dock.dragging || (ev.x - ev.start_x).abs() >= 3.0 || (ev.y - ev.start_y).abs() >= 3.0
+            if moved { carry(ev) } else if ev.kind is .End { .Some(.OpenMeter { m: k.m }) } else { .None }
+        }
     }
 }
 
@@ -143,7 +157,7 @@ fn meter_note(mut v: ui.View<Msg>, s: State, k: Meter, ago: str) {
             v.text("ago", ago, said)
         } else {
             let program: Option<Note> = if s.attention.awake && (on_head(s, k.m) || k.alarm) { busiest_note(s.busy, k.m) } else { .None }
-            if program is .Some(_) { v.text("mark", "▸ ", mark) }
+            if program is .Some(_) || (s.attention.awake && k.open < 0.5 && on_head(s, k.m)) { v.text("mark", "▸ ", mark) }
             let n = program ?? note(s.vitals, k.m, s.english)
             if n.before.len() > 0 { v.text("before", n.before, words) }
             if n.figure.len() > 0 { v.text("figure", n.figure, figure) }
@@ -184,7 +198,7 @@ fn drawn_part(q: f32, i: u64) -> f32 {
 }
 
 fn meter_graph(mut v: ui.View<Msg>, k: Meter, at: ui.Rect) {
-    let seen = k.shown * (1.0 - ramp(k.q, 0.35, 0.75))
+    let seen = k.shown * ramp(k.open, 0.2, 0.8) * (1.0 - ramp(k.q, 0.35, 0.75))
     if seen <= 0.01 { return }
     let size = ui.Size { w: at.w, h: at.h }
     let plot = v.style(ui.Style { clip_children: true })
@@ -199,9 +213,9 @@ fn meter_graph(mut v: ui.View<Msg>, k: Meter, at: ui.Rect) {
     }
 }
 
-fn meter_bar(mut v: ui.View<Msg>, s: State, k: Meter, graph: ui.Rect) {
-    let seen = ramp(k.q, 0.3, 0.75)
-    if seen <= 0.01 || on_strip(s) { return }
+fn meter_bar(mut v: ui.View<Msg>, k: Meter, graph: ui.Rect) {
+    let seen = k.shown * std.f32.max(ramp(k.q, 0.3, 0.75), 1.0 - ramp(k.open, 0.0, 0.6))
+    if seen <= 0.01 { return }
     let size = ui.Size { w: graph.w, h: graph.h }
     v.row("bar", room(graph, ui.StyleId.none(), .Start)) { mut v =>
         v.canvas("ink", size) { mut c, _ =>

@@ -30,6 +30,7 @@ pub fn main() -> u8 {
         let s = fresh(load_place() ?? Place {}, load_board())
         s.english = Windows.english()
         load_prefs(mut s)
+        settle_board(mut s)
         let boot = ui.Cmds.new<Msg>()
         update(mut s, .Tick, mut boot)
         let r = ui.app.Runner.open<ui.app.Main, Msg>()
