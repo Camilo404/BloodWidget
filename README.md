@@ -4,6 +4,8 @@ A small desktop widget for Windows, written in [Blood](https://github.com/anomal
 
 It shows the clock and the moon, what is playing, and live graphs of CPU, RAM and GPU use. Leave it at a screen edge or corner and it folds into a small gauge; point at it and it opens again.
 
+![The open widget, and the gauges it folds into along the top or bottom edge, in a corner, and at a side](docs/preview.png)
+
 ## Features
 
 - **Clock and moon:** 12-hour clock, date, and the current phase of the moon.
