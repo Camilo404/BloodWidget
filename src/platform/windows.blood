@@ -27,6 +27,9 @@ pub struct Screen {
     free_top: i32 = 0
     free_right: i32 = 0
     free_bottom: i32 = 0
+    bar_top: f32 = 0.0
+    bar_bottom: f32 = 0.0
+    gaps: [f32; 8] = [0.0; 8]
 }
 
 @repr(C) @derive(Copy)
@@ -61,16 +64,18 @@ pub struct Busy {
 @repr(C) @derive(Copy)
 pub struct Release { major: i32 = -1, minor: i32 = -1, patch: i32 = -1 }
 
+@derive(Copy, Eq) pub enum Level { Desktop, Top, Taskbar }
+
 @derive(Copy, Eq) pub enum Order { PlayPause, Next, Previous }
 
 pub service Windows {
     fn usage() -> Sample
     fn first_instance() -> bool
     fn covered() -> bool
-    fn set_on_top(on_top: bool)
+    fn set_level(level: Level)
     fn now_ms() -> f64
     fn pointer() -> Pointer
-    fn screen() -> Screen
+    fn screen(taskbar: bool) -> Screen
     fn shape(part: ui.Rect) -> bool
     fn calm() -> bool
     fn music() -> Track
@@ -96,16 +101,16 @@ layer Windows.Live: Windows needs { Native } {
     }
     fn first_instance() -> bool { Native.first_instance() != 0 }
     fn covered() -> bool { Native.covered() != 0 }
-    fn set_on_top(on_top: bool) { Native.set_on_top(if on_top { 1 } else { 0 }) }
+    fn set_level(level: Level) { Native.set_level(match level { .Desktop => 0, .Top => 1, .Taskbar => 2 }) }
     fn now_ms() -> f64 { Native.now_ms() }
     fn pointer() -> Pointer {
         let out = Pointer {}
         Native.pointer(mut out)
         out
     }
-    fn screen() -> Screen {
+    fn screen(taskbar: bool) -> Screen {
         let out = Screen {}
-        Native.screen(mut out)
+        Native.screen(mut out, if taskbar { 1 } else { 0 })
         out
     }
     fn shape(part: ui.Rect) -> bool { Native.shape(part.x, part.y, part.w, part.h) != 0 }
@@ -145,10 +150,10 @@ extern service Native {
     fn read(mut out: Sample) = "metrics_read"
     fn first_instance() -> i32 = "widget_first_instance"
     fn covered() -> i32 = "widget_covered"
-    fn set_on_top(on_top: i32) = "widget_set_on_top"
+    fn set_level(level: i32) = "widget_set_level"
     fn now_ms() -> f64 = "widget_now_ms"
     fn pointer(mut out: Pointer) = "widget_pointer"
-    fn screen(mut out: Screen) = "widget_screen"
+    fn screen(mut out: Screen, taskbar: i32) = "widget_screen"
     fn shape(x: f32, y: f32, w: f32, h: f32) -> i32 = "widget_shape"
     fn calm() -> i32 = "widget_calm"
     fn music(mut out: Track) = "widget_music"

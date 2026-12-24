@@ -7,6 +7,8 @@ test "the place survives a restart" {
         let left = Place { x: -1200.0, y: 48.0, on_top: false, dock_x: 1, dock_y: -1 }
         assert save_place(left)
         assert load_place() == .Some(left)
+        let barred = Place { x: 1500.0, y: 1082.0, dock_y: ON_BAR }
+        assert save_place(barred) && load_place() == .Some(barred)
     }
 }
 

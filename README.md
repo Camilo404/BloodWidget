@@ -13,6 +13,7 @@ It shows the clock and the moon, what is playing, and live graphs of CPU, RAM, G
 - **Meters:** the last minute of CPU, RAM and GPU use, and of the download speed, with the upload speed beside it. The network graph adjusts its scale to the busiest second it shows. Point at a graph to read a past value, or at the title of CPU or RAM to see which program uses the most; a red meter shows it while the pointer is on the widget. A meter turns red when its use stays at 90% or more, or when the GPU stays at 85 °C or more, for five seconds. Those limits can be changed.
 - **Cat:** a small cat walks along the CPU graph. It sweats when the GPU is close to its heat limit, dances to the music and sleeps from 23:00 to 6:00. Sitting, it looks at the pointer; hold the pointer over it to stroke it. A hit on the widget scares it. The settings can send it away.
 - **Docking:** drag or throw it to an edge or corner, and it folds into a gauge there. Thrown, it bounces off the edges of the screen, and each hit shakes the bars.
+- **On the taskbar:** drag it down onto the Windows taskbar and let go, and the meters stay there, in the free space between the icons; point at them and the widget opens upwards. If there is no room, it waits just above the taskbar until there is. This needs the taskbar of the main screen, at the bottom and always visible.
 - **Modules:** reorder or hide each part from the list in the top bar.
 - **Settings:** the same list changes the clock format, the alarm limits, the language, whether the widget starts with Windows, and whether it tells you about new versions.
 - **Out of the way:** keep it above other windows or on the desktop. While on top, it hides when a full-screen app covers its monitor. It also follows the Windows setting for turning animations off.
@@ -66,7 +67,7 @@ GitHub builds and tests every change to `main`. To publish a version, change it 
 | `src/platform/` | The `Windows` service, the only way from Blood to the C code |
 | `src/shared/` | What every part uses: motion, words in both languages, colors, fonts and the dots of the pictures |
 | `native/` | The C code: `media/` for music and sound, `metrics/` for the meters, `system/` for the window, starting with Windows and updates |
-| `installer/` | The Inno Setup installer, and the icon with the script that draws it |
+| `installer/` | The Inno Setup installer and the icon |
 | `scripts/` | Building the widget, and starting it with Windows |
 
 The parts in `src/features/`:

@@ -28,7 +28,7 @@ struct Slot { name: ui.Rect, graph: ui.Rect, bar: ui.Rect, value: ui.Rect }
 fn slot(s: State, i: u64) -> Slot {
     let g = gauge(s)
     let n = i.to_f32()
-    let clock = gauge_clock(s.board)
+    let clock = folded_clock(s)
     let count = std.f32.max(meters(s.board).to_f32(), 1.0)
     match layout(s.dock) {
         .Corner => {
@@ -50,10 +50,12 @@ fn slot(s: State, i: u64) -> Slot {
         }
         .Flat => {
             let first = if clock { 92.0f32 } else { 14.0 }
-            let pitch = std.f32.min(67.0, (WIDTH - first - 7.0) / count)
+            let widest: f32 = if s.dock.side_y == ON_BAR { 139.0 } else { 67.0 }
+            let pitch = std.f32.min(widest, (WIDTH - first - 7.0) / count)
+            let middle = g.y + g.h * 0.5
             let x = g.x + first + n * pitch
-            let bar = ui.Rect.new(x + 26.0, g.y + 18.0, pitch - 33.0, 8.0)
-            Slot { name: ui.Rect.new(x, g.y + 15.0, 24.0, 14.0), graph: bar, bar, value: ui.Rect.new(x + 26.0, g.y + 15.0, pitch - 33.0, 14.0) }
+            let bar = ui.Rect.new(x + 26.0, middle - 4.0, pitch - 33.0, 8.0)
+            Slot { name: ui.Rect.new(x, middle - 7.0, 24.0, 14.0), graph: bar, bar, value: ui.Rect.new(x + 26.0, middle - 7.0, pitch - 33.0, 14.0) }
         }
     }
 }

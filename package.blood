@@ -5,6 +5,6 @@ Package {
     deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.app", source: .Blood, allow_ffi: true }]
     ffi: Ffi {
         symbols: ["metrics_*", "widget_*"]
-        windows: Link { c_sources: ["native/metrics/metrics.c", "native/metrics/gpu.c", "native/metrics/network.c", "native/system/window.c", "native/media/media.c", "native/media/cover.c", "native/media/audio.c", "native/system/autostart.c", "native/metrics/process.c", "native/media/volume.c", "native/system/release.c"], libs: ["winhttp", "shell32"] }
+        windows: Link { c_sources: ["native/metrics/metrics.c", "native/metrics/gpu.c", "native/metrics/network.c", "native/system/window.c", "native/system/taskbar.c", "native/media/media.c", "native/media/cover.c", "native/media/audio.c", "native/system/autostart.c", "native/metrics/process.c", "native/media/volume.c", "native/system/release.c"], libs: ["winhttp", "shell32"] }
     }
 }

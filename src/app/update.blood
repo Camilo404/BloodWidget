@@ -15,12 +15,13 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
             fit_shape(mut s, false)
         }
         .Dropped => {
-            land(mut s.dock, Windows.screen(), s.board.tall)
+            land(mut s.dock, Windows.screen(true), s.board.tall)
+            Windows.set_level(level_of(s.dock.place))
             let _ = save_place(s.dock.place)
         }
         .ToggleOnTop => {
             s.dock.place.on_top = !s.dock.place.on_top
-            Windows.set_on_top(s.dock.place.on_top)
+            Windows.set_level(level_of(s.dock.place))
             let _ = save_place(s.dock.place)
         }
         .PlayPause => {
@@ -78,12 +79,12 @@ fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
     s.calm = Windows.calm()
     look_for_release(mut s)
     hear(mut s, s.now_ms)
-    s.hidden = s.dock.place.on_top && Windows.covered()
+    s.hidden = level_of(s.dock.place) != .Desktop && Windows.covered()
     if s.hidden { ignore(mut s.attention) }
     watch_meteors(mut s)
     tend_pet(mut s)
-    if Windows.pointer().down == 0 && !s.dock.dragging && !sliding(s) { keep_on_screen(mut s.dock, Windows.screen(), s.board.tall) }
-    Windows.set_on_top(s.dock.place.on_top)
+    if Windows.pointer().down == 0 && !s.dock.dragging && !sliding(s) { keep_on_screen(mut s.dock, Windows.screen(on_bar(s.dock.place)), s.board.tall) }
+    Windows.set_level(level_of(s.dock.place))
     fit_shape(mut s, true)
 }
 
@@ -96,7 +97,7 @@ fn on_frame(mut s: State) needs { Windows } {
     attend(mut s.attention, now, at, here)
     if docked(s.dock.place) && unseen(s.attention, now) { s.board.editing = false }
     s.attention.hand = if s.attention.awake && here && at.down == 0 && shut(s) < 0.05 { .Some((at.x, at.y)) } else { .None }
-    if s.dock.dragging && at.down != 0 { follow(mut s.dock, Windows.screen(), s.board.tall, dt) }
+    if s.dock.dragging && at.down != 0 { follow(mut s.dock, Windows.screen(true), s.board.tall, dt) }
     animate(mut s, dt)
     hear(mut s, now)
     watch_programs(mut s, now)

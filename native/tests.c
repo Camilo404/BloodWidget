@@ -2,6 +2,7 @@
 #include "media/cover.c"
 #include "metrics/process.c"
 #include "system/release.c"
+#include "system/taskbar.c"
 #include <stdio.h>
 
 static int checks, failures;
@@ -220,6 +221,17 @@ static void a_release_is_read_from_its_address(void) {
     CHECK(!is_installed());
 }
 
+static void the_taskbar_is_free_between_its_buttons(void) {
+    Span gaps[MOST_GAPS];
+    Span middle[] = { { 1325, 1457 }, { 2338, 2560 }, { 1104, 1149 }, { 1149, 1325 } };
+    CHECK(gaps_between(middle, 4, (Span){ 0, 2560 }, gaps) == 2);
+    CHECK(gaps[0].from == 0 && gaps[0].to == 1104 && gaps[1].from == 1457 && gaps[1].to == 2338);
+    Span nested[] = { { 0, 900 }, { 100, 200 }, { 950, 2560 } };
+    CHECK(gaps_between(nested, 3, (Span){ 0, 2560 }, gaps) == 0);
+    Span many[] = { { 200, 210 }, { 400, 410 }, { 600, 610 }, { 800, 810 }, { 1000, 1010 } };
+    CHECK(gaps_between(many, 5, (Span){ 0, 1200 }, gaps) == MOST_GAPS);
+}
+
 int main(void) {
     if (FAILED(CoInitializeEx(NULL, COINIT_MULTITHREADED))) return 2;
     a_tone_lights_its_own_band();
@@ -233,6 +245,7 @@ int main(void) {
     processes_are_grouped_by_program();
     long_names_are_cut_whole();
     a_release_is_read_from_its_address();
+    the_taskbar_is_free_between_its_buttons();
     printf("native: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

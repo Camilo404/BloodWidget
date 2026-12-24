@@ -4,10 +4,10 @@ layer PretendWindows(now: f64, at: Pointer, hidden: bool): Windows {
     fn usage() -> Sample { Sample { cpu: 50.0 } }
     fn first_instance() -> bool { true }
     fn covered() -> bool { hidden }
-    fn set_on_top(_on_top: bool) {}
+    fn set_level(_level: Level) {}
     fn now_ms() -> f64 { now }
     fn pointer() -> Pointer { at }
-    fn screen() -> Screen { desk() }
+    fn screen(taskbar: bool) -> Screen { if taskbar { barred() } else { desk() } }
     fn shape(_part: ui.Rect) -> bool { true }
     fn calm() -> bool { false }
     fn music() -> Track { Track {} }

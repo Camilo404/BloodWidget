@@ -1,12 +1,15 @@
 #include <windows.h>
 #include <dwmapi.h>
 #include <wchar.h>
+#include "taskbar.h"
 
 #define KEEP_PLACE (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
 #define BACKDROP_ATTRIBUTE 38
 #define BACKDROP_NONE 1
 #define RECHECKS 20
 #define RECHECK_MS 25
+#define LEVEL_DESKTOP 0
+#define LEVEL_TASKBAR 2
 
 static DWORD process_of(HWND w) {
     DWORD pid = 0;
@@ -103,6 +106,15 @@ static void place_on_desktop(HWND own) {
     SetWindowPos(own, after, 0, 0, 0, 0, KEEP_PLACE);
 }
 
+static void belong_to(HWND own, HWND owner) {
+    static HWND given;
+    if (given == owner) return;
+    SetWindowLongPtrW(own, GWLP_HWNDPARENT, (LONG_PTR)owner);
+    if (GetWindow(own, GW_OWNER) != owner) return;
+    given = owner;
+    SetWindowPos(own, HWND_TOPMOST, 0, 0, 0, 0, KEEP_PLACE);
+}
+
 static BOOL on_desktop;
 static int checks_left;
 
@@ -122,7 +134,7 @@ static void CALLBACK windows_changed(HWINEVENTHOOK hook, DWORD event, HWND w, LO
     timer = SetTimer(NULL, 0, RECHECK_MS, recheck);
 }
 
-void widget_set_on_top(int on_top) {
+void widget_set_level(int level) {
     static BOOL hooked;
     HWND own = own_window();
     if (!own) return;
@@ -131,8 +143,9 @@ void widget_set_on_top(int on_top) {
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, NULL, windows_changed, 0, 0, WINEVENT_OUTOFCONTEXT);
         SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, NULL, windows_changed, 0, 0, WINEVENT_OUTOFCONTEXT);
     }
-    on_desktop = !on_top;
-    if (!on_top) place_on_desktop(own);
+    on_desktop = level == LEVEL_DESKTOP;
+    belong_to(own, level == LEVEL_TASKBAR ? taskbar_window() : NULL);
+    if (on_desktop) place_on_desktop(own);
     else if (!is_topmost(own)) SetWindowPos(own, HWND_TOPMOST, 0, 0, 0, 0, KEEP_PLACE);
 }
 
@@ -159,14 +172,14 @@ void widget_pointer(WidgetPointer *out) {
     out->down = GetCapture() == own;
 }
 
-typedef struct { float left, top, right, bottom; int free_left, free_top, free_right, free_bottom; } WidgetScreen;
+typedef struct { float left, top, right, bottom; int free_left, free_top, free_right, free_bottom; float bar_top, bar_bottom, gaps[2 * MOST_GAPS]; } WidgetScreen;
 
 static int nothing_at(LONG x, LONG y) {
     POINT p = { x, y };
     return MonitorFromPoint(p, MONITOR_DEFAULTTONULL) == NULL;
 }
 
-void widget_screen(WidgetScreen *out) {
+void widget_screen(WidgetScreen *out, int with_taskbar) {
     ZeroMemory(out, sizeof *out);
     HWND own = own_window();
     MONITORINFO mi = { .cbSize = sizeof mi };
@@ -182,6 +195,14 @@ void widget_screen(WidgetScreen *out) {
     out->free_top = w.top == m.top && nothing_at(mx, m.top - 1);
     out->free_right = w.right == m.right && nothing_at(m.right, my);
     out->free_bottom = w.bottom == m.bottom && nothing_at(mx, m.bottom);
+    Taskbar bar;
+    if (!with_taskbar || !taskbar_read(monitor_of(own), &bar)) return;
+    out->bar_top = (float)bar.at.top / scale;
+    out->bar_bottom = (float)bar.at.bottom / scale;
+    for (int i = 0; i < bar.count; i++) {
+        out->gaps[2 * i] = (float)bar.gaps[i].from / scale;
+        out->gaps[2 * i + 1] = (float)bar.gaps[i].to / scale;
+    }
 }
 
 int widget_shape(float x, float y, float w, float h) {

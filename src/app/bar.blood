@@ -84,10 +84,12 @@ fn bar_view(mut v: ui.View<Msg>, s: State) {
         }
         v.stack("list", square) { mut v => v.memo("icon", (editing, color), list_icon) }
         if open { v.on_click(.Arrange) }
-        v.stack("level", square) { mut v => v.memo("icon", (on_top, color), level_icon) }
-        if open {
-            v.on_click(.ToggleOnTop)
-            v.describe_switch(on_top)
+        if !on_bar(s.dock.place) {
+            v.stack("level", square) { mut v => v.memo("icon", (on_top, color), level_icon) }
+            if open {
+                v.on_click(.ToggleOnTop)
+                v.describe_switch(on_top)
+            }
         }
         v.stack("close", square) { mut v => v.memo("icon", (), close_icon) }
         if open { v.on_click(.Close) }

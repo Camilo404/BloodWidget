@@ -41,3 +41,31 @@ test "docked at the bottom it grows upwards" {
     assert origin(s, 354.0) == (0.0, 646.0)
     assert origin(s, 434.0) == (0.0, 566.0)
 }
+
+fn barred() -> Screen { Screen { bar_top: 1392.0, bar_bottom: 1440.0, gaps: [0.0, 1104.0, 1457.0, 2338.0, 0.0, 0.0, 0.0, 0.0], ..desk() } }
+
+test "dropped on the taskbar it stays between the icons" {
+    let p = dock(Place { x: 1300.0, y: 1420.0 - 354.0 }, barred(), 354.0)
+    assert p == Place { x: 1465.0, y: 1436.0 - 354.0, dock_y: ON_BAR }
+    assert dock(Place { x: 900.0, y: 1420.0 - 354.0 }, barred(), 354.0).x == 1104.0 - BAR_GAP - WIDTH
+    assert !docked(dock(Place { x: 1500.0, y: 1392.0 - 354.0 }, barred(), 354.0))
+    let s = folded(p)
+    s.dock.floor = floor_of(p, barred())
+    let (_, y) = origin(s.dock, s.board.tall)
+    let g = gauge(s)
+    assert y + g.y == 1396.0 && y + g.bottom() == 1436.0 && !folded_clock(s)
+}
+
+test "without room on the taskbar it waits above it, and goes back" {
+    let full = Screen { gaps: [0.0; 8], ..barred() }
+    let d = dock_at(Place { x: 1500.0, y: 1082.0, dock_y: ON_BAR })
+    keep_on_screen(mut d, full, 354.0)
+    assert on_bar(d.place) && d.floor == 1392.0 && origin(d, 354.0) == (1500.0, 1392.0 - 354.0)
+    keep_on_screen(mut d, barred(), 354.0)
+    assert d.floor == 1436.0 && origin(d, 354.0) == (1500.0, 1436.0 - 354.0)
+}
+
+test "on the taskbar it stays above, whatever its level was" {
+    assert level_of(Place { on_top: false, dock_y: ON_BAR }) == .Taskbar
+    assert level_of(Place { on_top: false, dock_y: 1 }) == .Desktop && level_of(Place {}) == .Top
+}

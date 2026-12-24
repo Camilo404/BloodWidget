@@ -11,7 +11,7 @@ fn parse_place(text: str) -> Option<Place> {
     if parts.len() < 2 { return .None }
     let on_top = parts.len() < 3 || parts[2] != "back"
     let dock_x = if parts.len() > 4 { sign(parts[3]) } else { 0 }
-    let dock_y = if parts.len() > 4 { sign(parts[4]) } else { 0 }
+    let dock_y = if parts.len() > 4 { if parts[4] == "2" { ON_BAR } else { sign(parts[4]) } } else { 0 }
     try {
         .Some(Place { x: std.num.parse_i64(parts[0])?.to_f32(), y: std.num.parse_i64(parts[1])?.to_f32(), on_top, dock_x, dock_y })
     } catch {
