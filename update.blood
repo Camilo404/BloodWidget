@@ -85,11 +85,18 @@ fn on_frame(mut s: State) needs { Windows } {
     if s.dock.dragging && at.down != 0 { follow(mut s.dock, Windows.screen(), s.board.tall, dt) }
     animate(mut s, dt)
     hear(mut s, now)
+    watch_programs(mut s, now)
     let step = if s.calm { 1000.0 } else { std.f32.clamp(dt, 0.0, LONGEST_STEP) }
     hear_sound(mut s, step)
     glide_board(mut s, step)
     glide_player(mut s, step)
     fit_shape(mut s, false)
+}
+
+fn watch_programs(mut s: State, now: f64) needs { Windows } {
+    if !s.attention.awake || now < s.busy_ms + BUSY_GAP { return }
+    s.busy_ms = now
+    s.busy = Windows.busiest()
 }
 
 fn animate(mut s: State, dt: f32) {

@@ -1,12 +1,20 @@
 namespace testblood
 
+const HEAD_H: f32 = 20.0
+
 fn lens(s: State) -> Option<f32> {
     let .Some((x, y)) = s.attention.hand else { return .None }
     if s.board.list > 0.0 || x < PAD || x > PAD + GRAPH_W { return .None }
     for m in CPU..MODULES {
-        if present(s, m) && y >= s.board.y[m] && y < s.board.y[m] + TALL[m] { return .Some(x - PAD) }
+        if present(s, m) && y >= s.board.y[m] + HEAD_H && y < s.board.y[m] + TALL[m] { return .Some(x - PAD) }
     }
     .None
+}
+
+fn on_head(s: State, m: u64) -> bool {
+    let .Some((x, y)) = s.attention.hand else { return false }
+    let top = s.board.y[m]
+    s.board.list == 0.0 && present(s, m) && x >= PAD && x <= PAD + GRAPH_W && y >= top - 4.0 && y < top + HEAD_H
 }
 
 fn slide_of(s: State) -> f32 {
@@ -129,7 +137,9 @@ fn meter_note(mut v: ui.View<Msg>, s: State, k: Meter, ago: str) {
             v.text("mark", "▸ ", mark)
             v.text("ago", ago, said)
         } else {
-            let n = note(s.vitals, k.m)
+            let program: Option<Note> = if s.attention.awake && (on_head(s, k.m) || k.alarm) { busiest_note(s.busy, k.m) } else { .None }
+            if program is .Some(_) { v.text("mark", "▸ ", mark) }
+            let n = program ?? note(s.vitals, k.m)
             if n.before.len() > 0 { v.text("before", n.before, words) }
             if n.figure.len() > 0 { v.text("figure", n.figure, figure) }
             if n.after.len() > 0 { v.text("after", n.after, words) }

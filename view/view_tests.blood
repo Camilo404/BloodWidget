@@ -142,6 +142,14 @@ test "a click under the list changes one setting" {
     assert s.vitals.limits.memory == 95.0 && s.vitals.limits.load == 90.0 && !s.day24
 }
 
+test "pointing at a title and pointing at its graph are different things" {
+    let s = State {}
+    s.attention.hand = .Some((100.0, s.board.y[RAM] + 8.0))
+    assert on_head(s, RAM) && !on_head(s, CPU) && lens(s) is .None
+    s.attention.hand = .Some((100.0, s.board.y[RAM] + 40.0))
+    assert !on_head(s, RAM) && lens(s) == .Some(100.0 - PAD)
+}
+
 test "the lens reads the right second" {
     let h = History {}
     for i in 0..10 { push(mut h, i.to_f32()) }

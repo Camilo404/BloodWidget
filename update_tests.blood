@@ -14,6 +14,7 @@ layer PretendWindows(now: f64, at: Pointer, hidden: bool): Windows {
     fn cover(mut _out: [u8]) -> bool { false }
     fn order_player(_what: Order) {}
     fn sound() -> Sound { Sound {} }
+    fn busiest() -> Busy { Busy { cpu: 12.0 } }
     fn autostart() -> bool { hidden }
     fn set_autostart(_on: bool) -> bool { true }
 }
@@ -113,6 +114,18 @@ test "a changed setting is remembered, and starting with Windows is asked to Win
         s.autostart = true
         send(mut s, .Choose { row: START }, 1000.0, AWAY)
         assert !s.autostart
+    }
+}
+
+test "programs are only watched while the widget is awake" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        let s = fresh(Place { x: 900.0, y: 300.0 }, Board {})
+        send(mut s, .Frame, 5000.0, AWAY)
+        assert s.busy.cpu < 0.0
+        s.attention.awake = true
+        s.attention.seen_ms = 5000.0
+        send(mut s, .Frame, 5010.0, AWAY)
+        assert s.busy.cpu == 12.0
     }
 }
 

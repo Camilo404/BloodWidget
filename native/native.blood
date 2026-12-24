@@ -46,6 +46,16 @@ pub struct Track {
 @repr(C) @derive(Copy)
 pub struct Sound { level: [f32; 32] = [0.0; 32], peak: [f32; 32] = [0.0; 32] }
 
+@repr(C) @derive(Copy)
+pub struct Busy {
+    cpu: f32 = -1.0
+    ram_gb: f32 = -1.0
+    cpu_len: u32 = 0
+    ram_len: u32 = 0
+    cpu_name: [u8; 48] = [0; 48]
+    ram_name: [u8; 48] = [0; 48]
+}
+
 @derive(Copy, Eq) pub enum Order { PlayPause, Next, Previous }
 
 pub service Windows {
@@ -62,6 +72,7 @@ pub service Windows {
     fn cover(mut out: [u8]) -> bool
     fn order_player(what: Order)
     fn sound() -> Sound
+    fn busiest() -> Busy
     fn autostart() -> bool
     fn set_autostart(on: bool) -> bool
 }
@@ -95,6 +106,11 @@ layer Windows.Live: Windows needs { Native } {
     }
     fn cover(mut out: [u8]) -> bool { Native.cover(mut out) != 0 }
     fn order_player(what: Order) { Native.music_do(match what { .PlayPause => 1, .Next => 2, .Previous => 3 }) }
+    fn busiest() -> Busy {
+        let out = Busy {}
+        Native.busiest(mut out)
+        out
+    }
     fn autostart() -> bool { Native.autostart() != 0 }
     fn set_autostart(on: bool) -> bool { Native.set_autostart(if on { 1 } else { 0 }) != 0 }
     fn sound() -> Sound {
@@ -118,6 +134,7 @@ extern service Native {
     fn cover(mut out: [u8]) -> i32 = "widget_cover"
     fn music_do(what: i32) = "widget_music_do"
     fn sound(mut out: Sound) = "widget_sound"
+    fn busiest(mut out: Busy) = "widget_busiest"
     fn autostart() -> i32 = "widget_autostart"
     fn set_autostart(on: i32) -> i32 = "widget_set_autostart"
 }

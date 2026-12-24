@@ -25,6 +25,8 @@ pub struct State {
     board: Board = Board {}
     dock: Dock = Dock {}
     attention: Attention = Attention {}
+    busy: Busy = Busy {}
+    busy_ms: f64 = 0.0
     hidden: bool = false
     calm: bool = false
     day24: bool = false

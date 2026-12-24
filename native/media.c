@@ -7,13 +7,15 @@
 #include "cover.h"
 
 #define POLL_MS 1000
+#define PATROL_MS 10000
 #define HURRY_MS 150
 #define HURRIED_POLLS 10
-#define EAGER_LOOKS 8
+#define EAGER_LOOKS 5
 #define PATIENT_LOOKS 4
 #define LOOK_EVERY 10
 
 enum { TRACK_NONE, TRACK_PAUSED, TRACK_PLAYING };
+enum { NEWS_SESSION = 1, NEWS_TRACK = 2, NEWS_STATE = 4, NEWS_TIME = 8 };
 enum { ORDER_PLAY_PAUSE = 1, ORDER_NEXT, ORDER_PREVIOUS };
 
 typedef struct {
@@ -50,11 +52,58 @@ static const WCHAR *(WINAPI *hs_text)(HSTRING, UINT32 *);
 
 static HRESULT (WINAPI *stream_over)(IUnknown *, REFIID, void **);
 
+typedef struct { INT64 whole, done, said; } Progress;
+
 static SRWLOCK lock = SRWLOCK_INIT;
 static MediaTrack shared;
+static Progress shared_progress;
 static unsigned char shared_cover[COVER_W * COVER_H * 4];
 static HANDLE wake;
-static volatile LONG wanted;
+static volatile LONG wanted, news;
+static unsigned int looks;
+
+typedef struct Ear Ear;
+typedef struct {
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(Ear *, REFIID, void **);
+    ULONG (STDMETHODCALLTYPE *AddRef)(Ear *);
+    ULONG (STDMETHODCALLTYPE *Release)(Ear *);
+    HRESULT (STDMETHODCALLTYPE *Invoke)(Ear *, void *, void *);
+} EarTable;
+struct Ear { const EarTable *table; IID id; LONG what; };
+
+static const IID UNKNOWN_ID = { 0, 0, 0, { 0xc0, 0, 0, 0, 0, 0, 0, 0x46 } };
+static const IID AGILE_ID = { 0x94ea2b94, 0xe9cc, 0x49e0, { 0xc0, 0xff, 0xee, 0x64, 0xca, 0x8f, 0x5b, 0x90 } };
+
+static HRESULT STDMETHODCALLTYPE ear_query(Ear *ear, REFIID id, void **out) {
+    BOOL known = IsEqualIID(id, &UNKNOWN_ID) || IsEqualIID(id, &AGILE_ID) || IsEqualIID(id, &ear->id);
+    *out = known ? ear : NULL;
+    return known ? S_OK : E_NOINTERFACE;
+}
+
+static ULONG STDMETHODCALLTYPE ear_count(Ear *ear) {
+    (void)ear;
+    return 1;
+}
+
+static HRESULT STDMETHODCALLTYPE ear_hears(Ear *ear, void *sender, void *args) {
+    (void)sender, (void)args;
+    InterlockedOr(&news, ear->what);
+    SetEvent(wake);
+    return S_OK;
+}
+
+static const EarTable EAR_TABLE = { ear_query, ear_count, ear_count, ear_hears };
+static Ear session_ear = { &EAR_TABLE, { 0x228bd0ed, 0x1fa2, 0x5e9b, { 0xa6, 0xec, 0x42, 0x56, 0x61, 0x73, 0x10, 0x3b } }, NEWS_SESSION };
+static Ear track_ear = { &EAR_TABLE, { 0x0f2ce2b7, 0xafa7, 0x5ed0, { 0x8c, 0xb6, 0x8c, 0x40, 0xcf, 0x9b, 0x3a, 0x5f } }, NEWS_TRACK };
+static Ear state_ear = { &EAR_TABLE, { 0x2bdf1426, 0xd41f, 0x5896, { 0x89, 0x7f, 0xef, 0xc0, 0xb0, 0xfa, 0x73, 0x92 } }, NEWS_STATE };
+static Ear time_ear = { &EAR_TABLE, { 0xe8bf62af, 0xfac1, 0x5fff, { 0x90, 0x53, 0x0b, 0xf1, 0x91, 0xae, 0x77, 0x7e } }, NEWS_TIME };
+
+typedef struct {
+    Manager *manager;
+    Session *session;
+    BOOL hears_manager, hears_session;
+    EventRegistrationToken track, state, time;
+} Followed;
 
 static BOOL finish(void *op) {
     IAsyncInfo *info;
@@ -118,15 +167,15 @@ static BOOL read_cover(Properties *p, Cover *out) {
     return ok;
 }
 
-static void follow_cover(Properties *p, MediaTrack *now) {
+static void follow_cover(Properties *p, MediaTrack *now, BOOL told) {
     static Cover fresh, shown;
-    static unsigned int number, looks, accent;
+    static unsigned int number, accent;
     static MediaTrack last;
     BOOL renamed = now->title_len != last.title_len || memcmp(now->title, last.title, sizeof last.title)
                 || now->artist_len != last.artist_len || memcmp(now->artist, last.artist, sizeof last.artist);
     if (renamed) looks = 0;
     last = *now;
-    BOOL due = looks++ < EAGER_LOOKS || looks % LOOK_EVERY == 0;
+    BOOL due = looks++ < EAGER_LOOKS || (!told && looks % LOOK_EVERY == 0);
     if (due && (read_cover(p, &fresh) || looks >= PATIENT_LOOKS)
         && (fresh.w != shown.w || memcmp(fresh.pixels, shown.pixels, fresh.w * fresh.h * 4))) {
         shown = fresh;
@@ -142,7 +191,7 @@ static void follow_cover(Properties *p, MediaTrack *now) {
     now->accent = accent;
 }
 
-static void read_names(Session *session, MediaTrack *out) {
+static void read_names(Session *session, MediaTrack *out, BOOL told) {
     PropertiesOp *op = NULL;
     Properties *p = NULL;
     HSTRING text = NULL;
@@ -151,29 +200,32 @@ static void read_names(Session *session, MediaTrack *out) {
         if (SUCCEEDED(p->lpVtbl->get_Title(p, &text))) out->title_len = utf8(text, out->title, sizeof out->title);
         text = NULL;
         if (SUCCEEDED(p->lpVtbl->get_Artist(p, &text))) out->artist_len = utf8(text, out->artist, sizeof out->artist);
-        follow_cover(p, out);
+        follow_cover(p, out, told);
         p->lpVtbl->Release(p);
     }
     op->lpVtbl->Release(op);
 }
 
-static float read_progress(Session *session, BOOL playing) {
+static Progress read_progress(Session *session) {
     Timeline *t = NULL;
     struct __x_ABI_CWindows_CFoundation_CTimeSpan start = { 0 }, end = { 0 }, at = { 0 };
     struct __x_ABI_CWindows_CFoundation_CDateTime said = { 0 };
-    if (FAILED(session->lpVtbl->GetTimelineProperties(session, &t)) || !t) return -1.0f;
+    if (FAILED(session->lpVtbl->GetTimelineProperties(session, &t)) || !t) return (Progress){ 0 };
     t->lpVtbl->get_StartTime(t, &start);
     t->lpVtbl->get_EndTime(t, &end);
     t->lpVtbl->get_Position(t, &at);
     t->lpVtbl->get_LastUpdatedTime(t, &said);
     t->lpVtbl->Release(t);
-    INT64 whole = end.Duration - start.Duration, done = at.Duration - start.Duration;
-    if (whole <= 0) return -1.0f;
+    return (Progress){ end.Duration - start.Duration, at.Duration - start.Duration, said.UniversalTime };
+}
+
+static float progress_now(Progress p, BOOL playing) {
+    if (p.whole <= 0) return -1.0f;
     FILETIME ft;
     GetSystemTimeAsFileTime(&ft);
-    INT64 since = (INT64)(((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime) - said.UniversalTime;
-    if (playing && said.UniversalTime > 0 && since > 0) done += since;
-    return done <= 0 ? 0.0f : done >= whole ? 1.0f : (float)((double)done / (double)whole);
+    INT64 since = (INT64)(((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime) - p.said;
+    if (playing && p.said > 0 && since > 0) p.done += since;
+    return p.done <= 0 ? 0.0f : p.done >= p.whole ? 1.0f : (float)((double)p.done / (double)p.whole);
 }
 
 static void obey(Session *session, LONG what) {
@@ -215,41 +267,75 @@ static int read_state(Session *session) {
     }
 }
 
-static Session *current_session(Manager **manager) {
+static void leave_session(Followed *f) {
+    if (!f->session) return;
+    if (f->track.value) f->session->lpVtbl->remove_MediaPropertiesChanged(f->session, f->track);
+    if (f->state.value) f->session->lpVtbl->remove_PlaybackInfoChanged(f->session, f->state);
+    if (f->time.value) f->session->lpVtbl->remove_TimelinePropertiesChanged(f->session, f->time);
+    f->session->lpVtbl->Release(f->session);
+    f->track.value = f->state.value = f->time.value = 0;
+    f->session = NULL;
+    f->hears_session = FALSE;
+}
+
+static void join_session(Followed *f, Session *session) {
+    leave_session(f);
+    f->session = session;
+    looks = 0;
+    if (!session) return;
+    BOOL track = SUCCEEDED(session->lpVtbl->add_MediaPropertiesChanged(session, (void *)&track_ear, &f->track));
+    BOOL state = SUCCEEDED(session->lpVtbl->add_PlaybackInfoChanged(session, (void *)&state_ear, &f->state));
+    BOOL time = SUCCEEDED(session->lpVtbl->add_TimelinePropertiesChanged(session, (void *)&time_ear, &f->time));
+    f->hears_session = track && state && time;
+}
+
+static void find_session(Followed *f) {
     Session *session = NULL;
-    if (!*manager) *manager = open_manager();
-    if (*manager && FAILED((*manager)->lpVtbl->GetCurrentSession(*manager, &session))) {
-        (*manager)->lpVtbl->Release(*manager);
-        *manager = NULL;
-        return NULL;
+    if (!f->manager) {
+        EventRegistrationToken token;
+        f->manager = open_manager();
+        if (!f->manager) return;
+        f->hears_manager = SUCCEEDED(f->manager->lpVtbl->add_CurrentSessionChanged(f->manager, (void *)&session_ear, &token));
     }
-    return session;
+    if (FAILED(f->manager->lpVtbl->GetCurrentSession(f->manager, &session))) {
+        leave_session(f);
+        f->manager->lpVtbl->Release(f->manager);
+        f->manager = NULL;
+        f->hears_manager = FALSE;
+    } else if (session != f->session) {
+        join_session(f, session);
+    } else if (session) {
+        session->lpVtbl->Release(session);
+    }
 }
 
 static DWORD WINAPI follow_player(void *unused) {
     (void)unused;
     if (!load_runtime()) return 0;
-    Manager *manager = NULL;
+    Followed f = { 0 };
+    MediaTrack now = { 0 };
     for (int hurry = 0;;) {
-        WaitForSingleObject(wake, hurry > 0 ? HURRY_MS : POLL_MS);
+        BOOL told = f.hears_manager && (!f.session || f.hears_session);
+        BOOL settled = told && (now.state == TRACK_NONE || looks >= EAGER_LOOKS);
+        BOOL woken = WaitForSingleObject(wake, hurry > 0 ? HURRY_MS : settled ? PATROL_MS : POLL_MS) == WAIT_OBJECT_0;
         if (hurry > 0) hurry--;
-        LONG what = InterlockedExchange(&wanted, 0);
-        MediaTrack now = { .progress = -1.0f };
-        Session *session = current_session(&manager);
-        if (session) {
-            if (what) {
-                obey(session, what);
-                hurry = HURRIED_POLLS;
-            }
-            now.state = read_state(session);
-            if (now.state != TRACK_NONE) {
-                read_names(session, &now);
-                now.progress = read_progress(session, now.state == TRACK_PLAYING);
-            }
-            session->lpVtbl->Release(session);
+        LONG what = InterlockedExchange(&wanted, 0), heard = InterlockedExchange(&news, 0);
+        if (!woken || !f.manager || (heard & NEWS_SESSION)) find_session(&f);
+        if (heard & NEWS_TRACK) looks = 0;
+        if (f.session && what) {
+            obey(f.session, what);
+            hurry = HURRIED_POLLS;
         }
+        if (!f.session || what || heard != NEWS_TIME) {
+            ZeroMemory(&now, sizeof now);
+            if (f.session) now.state = read_state(f.session);
+            if (now.state != TRACK_NONE) read_names(f.session, &now, told);
+        }
+        Progress progress = { 0 };
+        if (now.state != TRACK_NONE) progress = read_progress(f.session);
         AcquireSRWLockExclusive(&lock);
         shared = now;
+        shared_progress = progress;
         ReleaseSRWLockExclusive(&lock);
     }
 }
@@ -264,7 +350,9 @@ void widget_music(MediaTrack *out) {
     }
     AcquireSRWLockShared(&lock);
     *out = shared;
+    Progress progress = shared_progress;
     ReleaseSRWLockShared(&lock);
+    out->progress = progress_now(progress, out->state == TRACK_PLAYING);
 }
 
 int widget_cover(unsigned char *out, size_t room) {

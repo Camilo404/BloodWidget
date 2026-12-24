@@ -10,7 +10,7 @@ It shows the clock and the moon, what is playing, and live graphs of CPU, RAM, G
 
 - **Clock and moon:** 12-hour or 24-hour clock, date, and the current phase of the moon.
 - **Music:** cover, title, progress and sound bars for whatever is playing through the Windows media controls. Click the cover to play or pause, and scroll over it to change song. The accent color comes from the cover.
-- **Meters:** the last minute of CPU, RAM and GPU use, and of the download speed, with the upload speed beside it. The network graph adjusts its scale to the busiest second it shows. Point at a graph to read a past value. A meter turns red when its use stays at 90% or more, or when the GPU stays at 85 °C or more, for five seconds. Those limits can be changed.
+- **Meters:** the last minute of CPU, RAM and GPU use, and of the download speed, with the upload speed beside it. The network graph adjusts its scale to the busiest second it shows. Point at a graph to read a past value, or at the title of CPU or RAM to see which program uses the most; a red meter shows it while the pointer is on the widget. A meter turns red when its use stays at 90% or more, or when the GPU stays at 85 °C or more, for five seconds. Those limits can be changed.
 - **Docking:** drag or throw it to an edge or corner, and it folds into a gauge there.
 - **Modules:** reorder or hide each part from the list in the top bar.
 - **Settings:** the same list changes the clock format, the alarm limits, and whether the widget starts with Windows.

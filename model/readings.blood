@@ -2,6 +2,7 @@ namespace testblood
 
 const SAMPLES: u64 = 61
 const NO_DATA: f32 = -1.0
+const BUSY_GAP: f64 = 250.0
 const SLOWEST_SCALE: f32 = 1000000.0
 const HOT_SECONDS: u64 = 5
 
@@ -118,9 +119,13 @@ fn short_rate(bytes: f32) -> str {
 
 fn temp_text(celsius: f32) -> str { if celsius > 0.0 { "${(celsius + 0.5).to_i64()}°C" } else { "--°C" } }
 
+fn tenths_text(value: f32) -> str {
+    let tenths = (value * 10.0 + 0.5).to_i64()
+    "${tenths / 10}.${tenths % 10}"
+}
+
 fn gb_text(used: f32, total: f32) -> str {
-    let tenths = (used * 10.0 + 0.5).to_i64()
-    "${tenths / 10}.${tenths % 10} / ${(total + 0.5).to_i64()} GB"
+    "${tenths_text(used)} / ${(total + 0.5).to_i64()} GB"
 }
 
 fn ago_text(seconds: i64) -> str { if seconds == 0 { "ahora" } else { "hace ${seconds} s" } }
@@ -130,6 +135,16 @@ struct Note { before: str = "", figure: str = "", after: str = "" }
 fn gb_note(used: f32, total: f32, after: str) -> Note {
     let parts = gb_text(used, total).split(" / ")
     Note { figure: parts[0].clone(), after: " / ${parts[1]}${after}" }
+}
+
+fn busiest_note(b: Busy, m: u64) -> Option<Note> {
+    if m == CPU && b.cpu >= 0.0 {
+        return .Some(Note { before: "${std.text.from_utf8_lossy(b.cpu_name[0..b.cpu_len.to_u64()])} ", figure: percent_text(b.cpu) })
+    }
+    if m == RAM && b.ram_gb >= 0.0 {
+        return .Some(Note { before: "${std.text.from_utf8_lossy(b.ram_name[0..b.ram_len.to_u64()])} ", figure: "${tenths_text(b.ram_gb)} GB" })
+    }
+    .None
 }
 
 fn note(v: Vitals, m: u64) -> Note {

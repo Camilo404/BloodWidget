@@ -24,6 +24,7 @@ test "Windows reports believable usage" {
         assert a.ram_total_gb > 0.0 && a.ram_used_gb > 0.0 && a.ram_used_gb <= a.ram_total_gb
         assert a.cpu >= NO_DATA && a.cpu <= 100.0
         assert a.gpu >= -1.0 && a.gpu <= 100.0
+        let _ = Windows.busiest()
         assert a.net_down >= NO_DATA && a.net_up >= NO_DATA
     }
 }
@@ -43,6 +44,17 @@ test "the network graph fits its busiest second and raises no alarm" {
     assert v.net.full == SLOWEST_SCALE
     record(mut v, Sample { net_down: NO_DATA, net_up: NO_DATA })
     assert note(v, NET).before == "sin conexión" && filled(v.net, reading(v, NET)) < 0.0
+}
+
+test "the busiest program is named with what it uses" {
+    let b = Busy { cpu: 12.4, ram_gb: 3.24, cpu_len: 2, ram_len: 1 }
+    b.cpu_name[0] = 72
+    b.cpu_name[1] = 105
+    b.ram_name[0] = 65
+    let .Some(cpu) = busiest_note(b, CPU) else { assert false; return }
+    let .Some(ram) = busiest_note(b, RAM) else { assert false; return }
+    assert cpu.before == "Hi " && cpu.figure == "12%" && ram.before == "A " && ram.figure == "3.2 GB"
+    assert busiest_note(b, GPU) is .None && busiest_note(Busy {}, CPU) is .None && busiest_note(Busy {}, RAM) is .None
 }
 
 test "a missing reading leaves a gap, not a zero" {
