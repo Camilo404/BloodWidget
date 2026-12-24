@@ -6,10 +6,11 @@ const MEMORY: u64 = 2
 const HEAT: u64 = 3
 const START: u64 = 4
 const TONGUE: u64 = 5
-const UPDATES: u64 = 6
-const PET: u64 = 7
+const PET: u64 = 6
+// The notice of new versions stays at the bottom of the list.
+const UPDATES: u64 = 7
 const CHOICES: u64 = 8
-const CHOICE_KEYS: [str; 8] = ["hours", "load", "memory", "heat", "start", "language", "updates", "pet"]
+const CHOICE_KEYS: [str; 8] = ["hours", "load", "memory", "heat", "start", "language", "pet", "updates"]
 const LEVELS: [f32; 4] = [80.0, 90.0, 95.0, 0.0]
 const HEATS: [f32; 4] = [75.0, 80.0, 85.0, 0.0]
 
