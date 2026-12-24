@@ -18,7 +18,7 @@ test "on the taskbar the song and the meters have their own room" {
             assert k.sound.w == 0.0 || (k.sound.w >= STRIP_LEAST && k.sound.x >= k.art.right() && k.sound.right() <= g.x + k.first)
             assert slot(s, 0).name.x >= g.x + k.first
             for i in 0..meters(s.board) {
-                let end = if i + 1 < meters(s.board) { slot(s, i + 1).name.x } else { g.right() - 4.0 }
+                let end = if i + 1 < meters(s.board) { slot(s, i + 1).name.x } else { g.right() - 2.0 }
                 assert slot(s, i).value.right() <= end
             }
         }

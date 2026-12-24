@@ -51,7 +51,7 @@ test "the drawings fit in one canvas each" {
     c.begin()
     paint_bar(60.0, false, false, ui.Size { w: GRAPH_W, h: GRAPH_H }, mut c)
     assert c.len() < ui.canvas.CTX_STROKES
-    for w in [100.0f32, 134.0, 184.0] {
+    for w in [100.0f32, 134.0, 184.0, 230.0] {
         c.begin()
         for visual in 0..VISUALS {
             c.begin()

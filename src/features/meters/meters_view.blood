@@ -50,12 +50,12 @@ fn slot(s: State, i: u64) -> Slot {
         }
         .Flat => {
             let k = strip(s)
-            let (first, widest) = if on_strip(s) { (k.first, 139.0f32) } else { (if clock { 92.0f32 } else { 14.0 }, 67.0f32) }
-            let pitch = std.f32.min(widest, (WIDTH - first - 7.0) / count)
+            let first = if on_strip(s) { k.first } else if clock { 92.0f32 } else { 14.0 }
+            let pitch = if on_strip(s) { k.pitch } else { std.f32.min(67.0, (WIDTH - first - 7.0) / count) }
             let middle = g.y + g.h * 0.5
             let x = g.x + first + n * pitch
-            let bar = ui.Rect.new(x + 26.0, middle - 4.0, pitch - 33.0, 8.0)
-            Slot { name: ui.Rect.new(x, middle - 7.0, 24.0, 14.0), graph: bar, bar, value: ui.Rect.new(x + 26.0, middle - 7.0, if on_strip(s) { STRIP_VALUE } else { pitch - 33.0 }, 14.0) }
+            let bar = ui.Rect.new(x + 26.0, middle - 4.0, if on_strip(s) { STRIP_VALUE - 6.0 } else { pitch - 33.0 }, 8.0)
+            Slot { name: ui.Rect.new(x, middle - 7.0, 24.0, 14.0), graph: bar, bar, value: if on_strip(s) { ui.Rect.new(x + STRIP_NAME, middle - 7.0, STRIP_VALUE, 14.0) } else { ui.Rect.new(x + 26.0, middle - 7.0, pitch - 33.0, 14.0) } }
         }
     }
 }
@@ -170,7 +170,8 @@ fn meter_value(mut v: ui.View<Msg>, s: State, k: Meter, value: Option<f32>) {
     let to = k.to.value
     if on_strip(s) && value is .Some(p) {
         let text = if k.m == NET { short_rate(p) } else { percent_text(p) }
-        to.w = std.f32.min(v.measure_text(text, meter_font(k)) + 1.0, STRIP_VALUE)
+        to.w = std.f32.min(v.measure_text(text, meter_font(k)), STRIP_VALUE)
+        to.x += std.f32.max(v.measure_text("00%", meter_font(k)) - to.w, 0.0)
     }
     let at = between(s, ui.Rect.new(PAD + GRAPH_W - 90.0, k.top, 90.0, 18.0), to)
     v.row("value", room(at, faded(mut v, seen), .End)) { mut v =>

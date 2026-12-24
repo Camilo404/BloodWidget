@@ -1,32 +1,37 @@
 namespace testblood
 
 const STRIP_ART: f32 = 28.0
-const STRIP_SONG: f32 = 160.0
-const STRIP_METER: f32 = 59.0
-const STRIP_VALUE: f32 = 32.0
+const STRIP_METER: f32 = 60.0
+const STRIP_LAST: f32 = 55.0
+const STRIP_CLOCK: f32 = 85.0
+const STRIP_NAME: f32 = 24.0
+const STRIP_VALUE: f32 = 28.0
 const STRIP_LEAST: f32 = 10.0
 const STRIP_FRAME: i64 = 50
 
 @derive(Copy)
-struct Strip { art: ui.Rect, sound: ui.Rect, first: f32 }
+struct Strip { art: ui.Rect, sound: ui.Rect, first: f32, pitch: f32 }
 
 fn on_strip(s: State) -> bool { s.dock.side_y == ON_BAR }
 
 fn strip(s: State) -> Strip {
     let g = gauge(s)
     let n = meters(s.board)
-    let block = if n > 3 { STRIP_ART } else { std.f32.min(g.w - 23.0 - STRIP_METER * n.to_f32(), STRIP_SONG) }
+    let gaps = std.f32.max(n.to_f32() - 1.0, 0.0)
+    let last = g.w - (if n == 0 { STRIP_CLOCK } else { STRIP_LAST })
+    let block = if n > 3 { STRIP_ART } else { last - gaps * STRIP_METER - 16.0 }
     let t = s.player.track
     let wide = if t.cover_w > 0 { t.cover_w.to_f32() / t.cover_h.to_f32() } else { 0.0 }
     let tall = if wide > 0.0 { std.f32.min(STRIP_ART, block / wide) } else { STRIP_ART }
     let art = ui.Rect.new(g.x + 6.0, g.y + (g.h - tall) * 0.5, tall * wide, tall)
     let from = if wide > 0.0 { art.w + 6.0 } else { 0.0 }
     let left = if block - from >= STRIP_LEAST { block - from } else { 0.0 }
-    let music = s.board.seen[MUSIC] * (block + 2.0)
+    let first = 14.0 + s.board.seen[MUSIC] * (block + 2.0)
     Strip {
         art
         sound: ui.Rect.new(art.x + from, g.y + (g.h - STRIP_ART) * 0.5, left, STRIP_ART)
-        first: 14.0 + music
+        first
+        pitch: (last - first) / std.f32.max(gaps, 1.0)
     }
 }
 
