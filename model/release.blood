@@ -1,6 +1,6 @@
 namespace testblood
 
-const VERSION: (i32, i32, i32) = (0, 3, 0)
+const VERSION: (i32, i32, i32) = (0, 4, 0)
 
 fn newer(r: Release) -> bool {
     if r.major != VERSION.0 { return r.major > VERSION.0 }
