@@ -32,9 +32,12 @@ pub struct Board {
     held: Option<u64> = .None
     held_from: f32 = 0.0
     carried: bool = false
+    no_gpu: bool = false
 }
 
-fn present(s: State, m: u64) -> bool { s.board.shown[m] && (m != MUSIC || has_media(s)) }
+fn chosen(b: Board, m: u64) -> bool { b.shown[m] && !(m == GPU && b.no_gpu) }
+
+fn present(s: State, m: u64) -> bool { chosen(s.board, m) && (m != MUSIC || has_media(s)) }
 
 struct Plan { y: [f32; 5], seen: [f32; 5], row: [f32; 5], tall: f32, list: f32 }
 
@@ -108,7 +111,7 @@ fn drop_row(mut b: Board) {
 
 fn meters(b: Board) -> u64 {
     let n: u64 = 0
-    for m in CPU..MODULES { if b.shown[m] { n += 1 } }
+    for m in CPU..MODULES { if chosen(b, m) { n += 1 } }
     n
 }
 
@@ -116,7 +119,7 @@ fn rank(b: Board, m: u64) -> u64 {
     let n: u64 = 0
     for other in b.order {
         if other == m { return n }
-        if other >= CPU && b.shown[other] { n += 1 }
+        if other >= CPU && chosen(b, other) { n += 1 }
     }
     n
 }

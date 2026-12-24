@@ -15,7 +15,7 @@ It shows the clock and the moon, what is playing, and live graphs of CPU, RAM an
 - **Modules:** reorder or hide each part from the list in the top bar.
 - **Out of the way:** keep it above other windows or on the desktop. While on top, it hides when a full-screen app covers its monitor. It also follows the Windows setting for turning animations off.
 
-The interface text is in Spanish. GPU readings need an NVIDIA card; without one, the rest still works.
+The interface text is in Spanish. GPU readings come from the NVIDIA driver when there is one, and from the Windows performance counters for any other card; the temperature then depends on the card's driver. With several cards, the counters follow the one with the most memory of its own. Without a GPU, its meter is left out.
 
 ## Requirements
 

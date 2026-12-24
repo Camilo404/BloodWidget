@@ -9,6 +9,7 @@ pub struct Sample {
     vram_used_gb: f32 = 0.0
     vram_total_gb: f32 = 0.0
     gpu_temp: f32 = 0.0
+    no_gpu: i32 = 0
 }
 
 @repr(C) @derive(Copy)

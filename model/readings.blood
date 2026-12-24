@@ -1,6 +1,7 @@
 namespace testblood
 
 const SAMPLES: u64 = 61
+const NO_DATA: f32 = -1.0
 const HIGH: f32 = 90.0
 const HOT_SECONDS: u64 = 5
 const HOT_TEMP: f32 = 85.0
@@ -10,7 +11,7 @@ pub struct History { values: [f32; 61] = [0.0; 61], len: u64 = 0 }
 fn push(mut h: History, value: f32) {
     for i in 1..SAMPLES { h.values[i - 1] = h.values[i] }
     if h.len < SAMPLES { h.len += 1 }
-    h.values[SAMPLES - 1] = std.f32.clamp(value, 0.0, 100.0)
+    h.values[SAMPLES - 1] = if value < 0.0 { NO_DATA } else { std.f32.min(value, 100.0) }
 }
 
 fn peak(h: History) -> f32 {
@@ -31,14 +32,31 @@ pub struct Vitals {
 
 fn record(mut v: Vitals, now: Sample) {
     v.now = now
-    push(mut v.cpu, now.cpu)
-    push(mut v.ram, percent_of(now.ram_used_gb, now.ram_total_gb))
-    push(mut v.gpu, now.gpu)
+    push(mut v.cpu, reading(v, CPU))
+    push(mut v.ram, reading(v, RAM))
+    push(mut v.gpu, reading(v, GPU))
     v.gpu_hot_for = if now.gpu_temp >= HOT_TEMP { v.gpu_hot_for + 1 } else { 0 }
 }
 
+fn seconds_in(ms: f64) -> u64 { (std.f64.clamp(ms, 0.0, 1000.0 * SAMPLES.to_f64()) / 1000.0 + 0.5).to_u64() }
+
+fn record_after(mut v: Vitals, now: Sample, seconds: u64) {
+    if v.cpu.len > 0 && seconds > 1 {
+        for _ in 1..seconds {
+            push(mut v.cpu, NO_DATA)
+            push(mut v.ram, NO_DATA)
+            push(mut v.gpu, NO_DATA)
+        }
+        v.gpu_hot_for = 0
+    }
+    record(mut v, now)
+}
+
 fn reading(v: Vitals, m: u64) -> f32 {
-    if m == CPU { v.now.cpu } else if m == RAM { percent_of(v.now.ram_used_gb, v.now.ram_total_gb) } else { v.now.gpu }
+    let n = v.now
+    if m == CPU { return n.cpu }
+    if m == GPU { return n.gpu }
+    if n.ram_total_gb > 0.0 { percent_of(n.ram_used_gb, n.ram_total_gb) } else { NO_DATA }
 }
 
 fn history(v: Vitals, m: u64) -> view History { if m == CPU { v.cpu } else if m == RAM { v.ram } else { v.gpu } }

@@ -13,9 +13,11 @@ fn level_at(h: History, x: f32, slide: f32, size: ui.Size) -> f32 {
     let i = at.to_i64()
     if i < (SAMPLES - h.len).to_i64() || i < 0 { return size.h }
     let a = i.to_u64()
-    if a + 1 >= SAMPLES { return graph_y(h.values[SAMPLES - 1], size.h) }
+    let from = h.values[std.num.min(a, SAMPLES - 1)]
+    let to = h.values[std.num.min(a + 1, SAMPLES - 1)]
+    if from < 0.0 || to < 0.0 { return size.h }
     let f = at - a.to_f32()
-    graph_y(h.values[a] * (1.0 - f) + h.values[a + 1] * f, size.h)
+    graph_y(from * (1.0 - f) + to * f, size.h)
 }
 
 fn paint_track(size: ui.Size, mut c: ui.canvas.Ctx) {
@@ -45,6 +47,7 @@ fn paint_graph(h: History, alarm: bool, slide: f32, size: ui.Size, mut c: ui.can
         if even { line(mut c, x, top.to_f32() * DOT, x, std.num.min(top + 3, rows).to_f32() * DOT, solid) }
     }
     for i in (SAMPLES - h.len + 1)..SAMPLES {
+        if h.values[i - 1] < 0.0 || h.values[i] < 0.0 { continue }
         let x = (i.to_f32() - slide) * step
         line(mut c, (i.to_f32() - 1.0 - slide) * step, graph_y(h.values[i - 1], size.h), x, graph_y(h.values[i], size.h), edge)
     }
@@ -52,7 +55,7 @@ fn paint_graph(h: History, alarm: bool, slide: f32, size: ui.Size, mut c: ui.can
 
 fn past(h: History, x: f32, slide: f32) -> (i64, Option<f32>) {
     let i = std.f32.clamp(x / STEP + slide + 0.5, 0.0, (SAMPLES - 1).to_f32()).to_u64()
-    ((SAMPLES - 1 - i).to_i64(), if i >= SAMPLES - h.len { .Some(h.values[i]) } else { .None })
+    ((SAMPLES - 1 - i).to_i64(), if i >= SAMPLES - h.len && h.values[i] >= 0.0 { .Some(h.values[i]) } else { .None })
 }
 
 fn paint_scan(s: State, k: Meter, mut c: ui.canvas.Ctx) {

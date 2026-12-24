@@ -37,6 +37,19 @@ test "a hidden module leaves no hole, and hiding all still leaves a card" {
     assert s.board.tall == TOP + TALL[CLOCK] + PAD && gauge_clock(s.board)
 }
 
+test "without a GPU its meter leaves no hole and stays chosen for later" {
+    let s = State {}
+    s.board.no_gpu = true
+    settle_board(mut s)
+    assert s.board.tall == 354.0 - TALL[GPU] - GAP && s.board.seen[GPU] == 0.0
+    assert meters(s.board) == 2 && s.board.shown[GPU] && parse_board(board_text(s.board)).shown[GPU]
+    s.board.order = [4, 0, 1, 2, 3]
+    assert rank(s.board, CPU) == 0 && rank(s.board, RAM) == 1
+    s.board.no_gpu = false
+    settle_board(mut s)
+    assert s.board.tall == 354.0 && meters(s.board) == 3
+}
+
 test "a dragged row passes the others and stays inside the list" {
     let b = Board {}
     lift_row(mut b, GPU)

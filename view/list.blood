@@ -49,7 +49,7 @@ fn list_row(mut v: ui.View<Msg>, s: State, m: u64, shown: f32) {
             v.canvas_static("grip", ui.Size { w: 16.0, h: 10.0 }) { mut c => paint_grip(held, mut c) }
             v.text_box("number", two(place), .Fixed(26.0), .Hug, number)
             v.text_box("name", TITLES[m], .Fixed(62.0), .Hug, name)
-            v.text_box("hint", HINTS[m], .Fixed(146.0), .Hug, words)
+            v.text_box("hint", if m == GPU && s.board.no_gpu { "no detectada" } else { HINTS[m] }, .Fixed(146.0), .Hug, words)
             v.canvas_static("switch", ui.Size { w: 10.0, h: 10.0 }) { mut c => paint_switch(on, color, mut c) }
         }
         if s.board.editing {

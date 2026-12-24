@@ -139,6 +139,15 @@ test "the lens reads the right second" {
     assert none is .None
 }
 
+test "the graph is empty where there was no reading" {
+    let size = ui.Size { w: GRAPH_W, h: GRAPH_H }
+    let h = History {}
+    for value in [80.0f32, 80.0, NO_DATA, 80.0, 80.0] { push(mut h, value) }
+    assert level_at(h, GRAPH_W, 1.0, size) == graph_y(80.0, GRAPH_H)
+    assert level_at(h, GRAPH_W - 1.5 * STEP, 1.0, size) == GRAPH_H
+    assert level_at(h, GRAPH_W - 3.5 * STEP, 1.0, size) < GRAPH_H
+}
+
 test "a restless graph still fits in one canvas" {
     let h = History {}
     for i in 0..SAMPLES { push(mut h, ((i * 37) % 61).to_f32() + 5.0) }

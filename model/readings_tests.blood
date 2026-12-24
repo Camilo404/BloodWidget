@@ -11,7 +11,7 @@ test "history keeps the newest sample last and stays within 0 to 100" {
     let h = History {}
     push(mut h, 10.0)
     push(mut h, 250.0)
-    push(mut h, -1.0)
+    push(mut h, 0.0)
     assert h.values[SAMPLES - 3] == 10.0 && h.values[SAMPLES - 2] == 100.0 && h.values[SAMPLES - 1] == 0.0
     assert h.len == 3
     for _ in 0..SAMPLES { push(mut h, 5.0) }
@@ -22,9 +22,28 @@ test "Windows reports believable usage" {
     provide { Native, Windows.Live } {
         let a = Windows.usage()
         assert a.ram_total_gb > 0.0 && a.ram_used_gb > 0.0 && a.ram_used_gb <= a.ram_total_gb
-        assert a.cpu >= 0.0 && a.cpu <= 100.0
+        assert a.cpu >= NO_DATA && a.cpu <= 100.0
         assert a.gpu >= -1.0 && a.gpu <= 100.0
     }
+}
+
+test "a missing reading leaves a gap, not a zero" {
+    let v = Vitals {}
+    record(mut v, Sample { cpu: 40.0, gpu: NO_DATA })
+    assert v.cpu.values[SAMPLES - 1] == 40.0
+    assert v.ram.values[SAMPLES - 1] == NO_DATA && v.gpu.values[SAMPLES - 1] == NO_DATA
+    assert peak(v.gpu) == 0.0 && !alarmed(v)
+}
+
+test "seconds without a reading leave gaps and calm the alarm" {
+    let v = Vitals {}
+    for _ in 0..5 { record_after(mut v, Sample { cpu: 97.0, gpu_temp: 88.0 }, 1) }
+    assert hot(v, CPU) && hot(v, GPU)
+    record_after(mut v, Sample { cpu: 97.0, gpu_temp: 88.0 }, 3)
+    assert v.cpu.len == 8 && !alarmed(v)
+    assert v.cpu.values[SAMPLES - 4] == 97.0 && v.cpu.values[SAMPLES - 3] == NO_DATA
+    assert v.cpu.values[SAMPLES - 2] == NO_DATA && v.cpu.values[SAMPLES - 1] == 97.0
+    assert seconds_in(1040.0) == 1 && seconds_in(300.0) == 0 && seconds_in(3.0e10) == SAMPLES
 }
 
 test "an unknown temperature is not shown as zero" {

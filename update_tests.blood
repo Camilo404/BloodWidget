@@ -71,6 +71,23 @@ test "a full-screen app hides it, unless it is on the desktop" {
     }
 }
 
+test "after a sleep the graph keeps true times" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        let s = fresh(Place { x: 900.0, y: 300.0 }, Board {})
+        send(mut s, .Tick, 500000.0, AWAY)
+        assert s.vitals.cpu.len == 1
+        send(mut s, .Tick, 501000.0, AWAY)
+        send(mut s, .Tick, 501100.0, AWAY)
+        assert s.vitals.cpu.len == 2 && s.tick_ms == 501000.0
+        send(mut s, .Tick, 511000.0, AWAY)
+        assert s.vitals.cpu.len == 12
+        let (ago, value) = past(s.vitals.cpu, GRAPH_W - 10.0 * STEP, 1.0)
+        assert ago == 10 && value == .Some(50.0)
+        let (_, asleep) = past(s.vitals.cpu, GRAPH_W - 5.0 * STEP, 1.0)
+        assert asleep is .None
+    }
+}
+
 test "a drag to the edge docks there and is remembered" {
     let vars = std.sys.EnvMap.from([("LOCALAPPDATA", "C:/data")])?
     provide { std.sys.Clock.Fixed, std.sys.MemFs, std.sys.Env.Fixed(move vars) } {
