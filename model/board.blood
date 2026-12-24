@@ -16,10 +16,10 @@ const PAD: f32 = 20.0
 const TOP: f32 = 42.0
 const GAP: f32 = 16.0
 const ROWS_Y: f32 = 66.0
-const ROW_H: f32 = 34.0
+const ROW_H: f32 = 32.0
 const CHOICES_Y: f32 = ROWS_Y + 6.0 * ROW_H + 30.0
-const CHOICE_H: f32 = 26.0
-const LIST_H: f32 = CHOICES_Y + 8.0 * CHOICE_H + 12.0
+const CHOICE_H: f32 = 25.0
+const LIST_H: f32 = CHOICES_Y + 9.0 * CHOICE_H + 12.0
 
 @derive(Copy)
 pub struct Board {
@@ -30,7 +30,7 @@ pub struct Board {
     tall: f32 = 448.0
     editing: bool = false
     list: f32 = 0.0
-    row: [f32; 6] = [66.0, 100.0, 134.0, 168.0, 202.0, 236.0]
+    row: [f32; 6] = [66.0, 98.0, 130.0, 162.0, 194.0, 226.0]
     held: Option<u64> = .None
     held_from: f32 = 0.0
     carried: bool = false

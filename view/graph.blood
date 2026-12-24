@@ -19,8 +19,6 @@ fn level_at(h: History, x: f32, slide: f32, size: ui.Size) -> f32 {
     graph_y(from * (1.0 - f) + to * f, size.h)
 }
 
-/// How far the bars rise at `part` of the width. They move like water in a box: a hit from the side
-/// piles them up against that side, and one from above or below makes waves.
 fn swash(shake: (f32, f32), part: f32) -> f32 {
     shake.0 * (2.0 * part - 1.0) * 14.0 - shake.1 * (5.0 + 5.0 * std.f32.cos(6.0 * PI * part))
 }

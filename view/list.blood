@@ -48,8 +48,8 @@ fn choice_row(mut v: ui.View<Msg>, s: State, row: u64, shown: f32) {
     v.row(CHOICE_KEYS[row], room(ui.Rect.new(10.0, CHOICES_Y + row.to_f32() * CHOICE_H, WIDTH - 20.0, CHOICE_H), ui.StyleId.none(), .Start)) { mut v =>
         v.row("row", inside) { mut v =>
             v.text_box("name", choice_name(s.english, row), .Fixed(78.0), .Hug, name)
-            v.text_box("hint", choice_hint(s.english, row), .Fixed(122.0), .Hug, words)
-            v.row("end", ui.Box { w: .Fixed(60.0), h: .Fill, align: .Center, justify: .End }) { mut v => v.text("value", choice_text(s, row), value) }
+            v.text_box("hint", choice_hint(s.english, row), .Fixed(96.0), .Hug, words)
+            v.row("end", ui.Box { w: .Fixed(86.0), h: .Fill, align: .Center, justify: .End }) { mut v => v.text("value", choice_text(s, row), value) }
         }
         if s.board.editing { v.on_click(.Choose { row }) }
     }

@@ -1,4 +1,3 @@
-"""Draws installer/widget.ico pixel by pixel. Needs Pillow; run it only to change the icon."""
 import io
 import struct
 import sys

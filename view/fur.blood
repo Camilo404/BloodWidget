@@ -1,7 +1,5 @@
 namespace testblood
 
-// The cat is put together from ovals, limbs and a head on a small grid, one cell for each pixel, looking to the
-// right. The middle of its feet is at (0, 0) and up is negative. The poses are written in units of `SIZE` cells.
 
 const FUR_W: u64 = 44
 const FUR_H: u64 = 36
@@ -31,7 +29,6 @@ const HEAD: [str; 9] = [
 
 @derive(Copy, Eq) pub enum Eyes { Open, Shut, Happy, Wide }
 
-/// `head` is where its middle is, for the drops, the hearts and the snores.
 pub struct Fur { cells: [u8; 1584], head: (f32, f32) }
 
 fn bare() -> Fur { Fur { cells: [0; 1584], head: (0.0, 0.0) } }
@@ -42,7 +39,6 @@ fn dab(mut f: Fur, x: f32, y: f32, kind: u8) {
     f.cells[row.to_u64() * FUR_W + col.to_u64()] = kind
 }
 
-/// One cell of a pose.
 fn spot(mut f: Fur, x: f32, y: f32, kind: u8) { dab(mut f, x * SIZE, y * SIZE, kind) }
 
 fn oval(mut f: Fur, x: f32, y: f32, rx: f32, ry: f32, tilt: f32, kind: u8) {
@@ -55,7 +51,6 @@ fn oval(mut f: Fur, x: f32, y: f32, rx: f32, ry: f32, tilt: f32, kind: u8) {
     }
 }
 
-/// A leg two pixels wide.
 fn limb(mut f: Fur, x0: f32, y0: f32, x1: f32, y1: f32, kind: u8) {
     let n = std.f32.max((x1 - x0).abs(), (y1 - y0).abs()).to_u64() + 1
     for i in 0..(n + 1) {
@@ -66,7 +61,6 @@ fn limb(mut f: Fur, x0: f32, y0: f32, x1: f32, y1: f32, kind: u8) {
     }
 }
 
-/// A bent tail with a gray tip.
 fn tail(mut f: Fur, a: (f32, f32), b: (f32, f32), c: (f32, f32), wide: u64) {
     for i in 0..25 {
         let t = i.to_f32() / 24.0
@@ -127,7 +121,6 @@ fn face(mut f: Fur, at_x: f32, at_y: f32, eyes: Eyes, look: (f32, f32)) {
 
 fn below(relief: [f32; 44], x: f32) -> f32 { relief[std.f32.clamp(x * SIZE + FEET_X + 0.5, 0.0, 43.0).to_u64()] / SIZE }
 
-/// Every foot stays on the ground while it goes back and lifts while it goes forward.
 fn paw(mut f: Fur, hip: (f32, f32), phase: f32, relief: [f32; 44], kind: u8) {
     let x = hip.0 + 3.5 * std.f32.sin(phase)
     limb(mut f, hip.0, hip.1, x, below(relief, x) - 2.0 * std.f32.max(std.f32.cos(phase), 0.0), kind)
@@ -151,7 +144,6 @@ fn walking(phase: f32, sway: f32, relief: [f32; 44], eyes: Eyes) -> Fur {
     f
 }
 
-/// `lick` is how high the paw is while it washes its face.
 fn sitting(sway: f32, eyes: Eyes, look: (f32, f32), lick: Option<f32>) -> Fur {
     let f = bare()
     tail(mut f, (-6.0, -2.0), (-16.0, 0.0), (-15.0, -7.0 - 2.0 * sway), 2)

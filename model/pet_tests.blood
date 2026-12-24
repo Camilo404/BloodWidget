@@ -123,7 +123,6 @@ test "sitting it looks at the pointer, on either side" {
 test "every foot on the ground touches the slope under it" {
     let relief = [0.0f32; 44]
     for i in 0..44 { relief[i] = (i.to_f32() - RELIEF_MID) * 0.3 }
-    // The near hind foot is down at half a stride, seven cells behind, and the near front one at none, three ahead.
     let hind = walking(PI, 0.0, relief, .Open)
     assert fur_at(hind, 13, 32) != NONE && fur_at(hind, 13, 33) == NONE
     let front = walking(0.0, 0.0, relief, .Open)

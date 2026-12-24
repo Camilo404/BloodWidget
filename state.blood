@@ -28,6 +28,7 @@ pub struct State {
     meteor: Meteor = Meteor {}
     pet: Pet = Pet {}
     pet_on: bool = true
+    visual: u64 = BARS
     vitals: Vitals = Vitals {}
     player: Player = Player {}
     board: Board = Board {}

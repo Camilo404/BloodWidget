@@ -39,8 +39,6 @@ if (-not $SkipTests) {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
 
-# Blood asks the linker for the Visual C++ runtime as a DLL. These copies under the same names put it inside the program.
-# Blood also adds a version of its own. The linker keeps the first one it reads, which is ours.
 $runtime = Join-Path ([IO.Path]::GetTempPath()) "blood-widget-runtime-$PID"
 $libs, $options = $env:LIB, $env:LINK
 try {

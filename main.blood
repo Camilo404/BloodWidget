@@ -2,7 +2,7 @@ namespace testblood
 
 const SLIDE_FRAME: i64 = 4
 const AWAKE_FRAME: i64 = 8
-const SOUND_FRAME: i64 = 33
+const SOUND_FRAME: i64 = 16
 
 fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
     let (x, y) = origin(s.dock, s.board.tall)
@@ -24,15 +24,26 @@ fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
     }
 }
 
-fn send_cover(mut r: ui.app.Runner<ui.app.Main, Msg>, track: Track) -> bool needs { Windows, ui.WindowHost } {
-    let .Some(slot) = ui.ExternalSlot.new(COVER_SLOT) else { return false }
-    let (w, h) = (track.cover_w.to_u64(), track.cover_h.to_u64())
-    let pixels = [0u8; 116736]
-    if !Windows.cover(mut pixels) { return false }
+fn send_cover(mut r: ui.app.Runner<ui.app.Main, Msg>, track: Track, mut art: std.bytes.Bytes) -> bool needs { Windows, ui.WindowHost } {
+    if !Windows.cover(mut art.slice_mut(0, ART_BYTES)) { return false }
+    send_art(mut r, COVER_SLOT, art, track.cover_w.to_u64(), track.cover_h.to_u64())
+}
+
+fn send_art(mut r: ui.app.Runner<ui.app.Main, Msg>, n: u32, pixels: std.bytes.Bytes, w: u64, h: u64) -> bool needs { ui.WindowHost } {
+    let .Some(slot) = ui.ExternalSlot.new(n) else { return false }
     let done = false
-    let _ = r.with_window(ui.app.MAIN) { mut sh => done = sh.upload_external(slot, pixels[0..w * h * 4], w, h, .Rgba8) }
+    let _ = r.with_window(ui.app.MAIN) { mut sh => done = sh.upload_external(slot, pixels.view_of()[0..w * h * 4], w, h, .Rgba8) }
     r.invalidate(ui.app.MAIN)
     done
+}
+
+fn send_drawing(mut r: ui.app.Runner<ui.app.Main, Msg>, look: ArtLook, sound: Sound, art: std.bytes.Bytes, mut drawn: std.bytes.Bytes) -> bool needs { ui.WindowHost } {
+    if look.visual == VINYL {
+        paint_vinyl(look, sound, art.view_of(), mut drawn.slice_mut(0, ART_BYTES))
+        return send_art(mut r, VINYL_SLOT, drawn, DISC, DISC)
+    }
+    paint_print(look, art.view_of(), mut drawn.slice_mut(0, ART_BYTES))
+    send_art(mut r, PRINT_SLOT, drawn, look.w.to_u64(), look.h.to_u64())
 }
 
 fn send_sky(mut r: ui.app.Runner<ui.app.Main, Msg>, look: Look, mut pixels: std.bytes.Bytes) -> bool needs { ui.WindowHost } {
@@ -59,6 +70,9 @@ pub fn main() -> u8 {
         let sent: u32 = 0
         let sky = std.bytes.Bytes.zeroed(SKY_BYTES)
         let above: Option<Look> = .None
+        let art = std.bytes.Bytes.zeroed(ART_BYTES)
+        let drawn = std.bytes.Bytes.zeroed(ART_BYTES)
+        let shown: Option<ArtLook> = .None
         while r.next(
             mut s,
             shell,
@@ -67,7 +81,8 @@ pub fn main() -> u8 {
         ) {
             if r.has_open_error(ui.app.MAIN) { return 2 }
             let track = s.player.track
-            if track.cover != sent && track.cover_w > 0 && send_cover(mut r, track) { sent = track.cover }
+            if track.cover != sent && track.cover_w > 0 && send_cover(mut r, track, mut art) { sent = track.cover }
+            if art_look(s) is .Some(look) && shown != .Some(look) && (look.w == 0 || look.cover == sent) && send_drawing(mut r, look, s.player.sound, art, mut drawn) { shown = .Some(look) }
             if sky_seen(s) && sky_look(s) is .Some(look) && above != .Some(look) && send_sky(mut r, look, mut sky) { above = .Some(look) }
         }
         0

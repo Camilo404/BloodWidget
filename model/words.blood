@@ -4,10 +4,12 @@ const TITLES: [str; 6] = ["RELOJ", "MÚSICA", "CPU", "RAM", "GPU", "RED"]
 const TITLES_EN: [str; 6] = ["CLOCK", "MUSIC", "CPU", "RAM", "GPU", "NET"]
 const HINTS: [str; 6] = ["hora y luna", "cuando suena algo", "uso y pico", "memoria en uso", "uso y calor", "bajada y subida"]
 const HINTS_EN: [str; 6] = ["time and moon", "while it plays", "use and peak", "memory in use", "use and heat", "down and up"]
-const CHOICE_NAMES: [str; 8] = ["HORA", "CPU/GPU", "RAM", "CALOR", "INICIO", "IDIOMA", "GATO", "AVISO"]
-const CHOICE_NAMES_EN: [str; 8] = ["TIME", "CPU/GPU", "RAM", "HEAT", "START", "LANGUAGE", "CAT", "UPDATES"]
-const CHOICE_HINTS: [str; 8] = ["formato", "alarma de uso", "alarma de uso", "alarma de GPU", "con Windows", "de los textos", "en la gráfica", "versión nueva"]
-const CHOICE_HINTS_EN: [str; 8] = ["format", "use alarm", "use alarm", "GPU alarm", "with Windows", "of the texts", "on the graph", "new version"]
+const CHOICE_NAMES: [str; 9] = ["HORA", "CPU/GPU", "RAM", "CALOR", "INICIO", "IDIOMA", "SONIDO", "GATO", "AVISO"]
+const CHOICE_NAMES_EN: [str; 9] = ["TIME", "CPU/GPU", "RAM", "HEAT", "START", "LANGUAGE", "SOUND", "CAT", "UPDATES"]
+const CHOICE_HINTS: [str; 9] = ["formato", "alarma de uso", "alarma de uso", "alarma de GPU", "con Windows", "de los textos", "su dibujo", "en la gráfica", "versión nueva"]
+const CHOICE_HINTS_EN: [str; 9] = ["format", "use alarm", "use alarm", "GPU alarm", "with Windows", "of the texts", "its drawing", "on the graph", "new version"]
+const VISUAL_NAMES: [str; 5] = ["barras", "onda", "osciloscopio", "vinilo", "carátula"]
+const VISUAL_NAMES_EN: [str; 5] = ["bars", "wave", "oscilloscope", "vinyl", "cover"]
 const DAYS: [str; 7] = ["LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM"]
 const DAYS_EN: [str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 const MONTHS: [str; 12] = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"]
@@ -26,6 +28,8 @@ fn hint_of(english: bool, m: u64) -> str { say(english, HINTS[m], HINTS_EN[m]) }
 fn choice_name(english: bool, row: u64) -> str { say(english, CHOICE_NAMES[row], CHOICE_NAMES_EN[row]) }
 
 fn choice_hint(english: bool, row: u64) -> str { say(english, CHOICE_HINTS[row], CHOICE_HINTS_EN[row]) }
+
+fn visual_name(english: bool, i: u64) -> str { say(english, VISUAL_NAMES[i], VISUAL_NAMES_EN[i]) }
 
 fn day_name(english: bool, i: u64) -> str { say(english, DAYS[i], DAYS_EN[i]) }
 

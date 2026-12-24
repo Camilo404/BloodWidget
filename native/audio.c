@@ -17,7 +17,11 @@
 #define STEP_MS 20
 #define BUFFER_100NS 2000000
 
-typedef struct { float level[BANDS], peak[BANDS]; } MediaSound;
+#define TRACE 128
+#define TRACE_STEP 8
+#define QUIETEST 0.02f
+
+typedef struct { float level[BANDS], peak[BANDS], wave[TRACE]; } MediaSound;
 
 static const CLSID DEVICES_CLASS = { 0xbcde0395, 0xe52f, 0x467c, { 0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e } };
 static const IID DEVICES_ID = { 0xa95664d2, 0x9614, 0x4f35, { 0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6 } };
@@ -172,13 +176,41 @@ static float adapt_top(float top, const float *db, float dt) {
     return most > top ? top + (most - top) * 0.3f : fmaxf(top - 3.0f * dt, -55.0f);
 }
 
-static void move_bars(MediaSound *bars, const float *db, float top, float dt) {
+#define HOLD_S 0.25f
+#define GRAVITY 2.4f
+
+static void move_bars(MediaSound *bars, float *air, const float *db, float top, float dt) {
     for (int b = 0; b < BANDS; b++) {
         float goal = db ? fminf(fmaxf((db[b] - top + SHOWN_DB) / SHOWN_DB, 0.0f), 1.0f) : 0.0f;
         float level = bars->level[b];
         bars->level[b] = goal > level ? level + (goal - level) * 0.6f : fmaxf(goal, level - 1.8f * dt);
-        bars->peak[b] = fmaxf(bars->level[b], bars->peak[b] - 0.5f * dt);
+        air[b] += dt;
+        float peak = bars->peak[b] - GRAVITY * fmaxf(air[b] - HOLD_S, 0.0f) * dt;
+        if (peak <= bars->level[b]) {
+            peak = bars->level[b];
+            air[b] = 0.0f;
+        }
+        bars->peak[b] = peak;
     }
+}
+
+static void trace(const float *sound, unsigned int at, float *loud, float *wave) {
+    unsigned int from = SPAN - TRACE * TRACE_STEP;
+    float most = QUIETEST;
+    for (unsigned int i = from; i > 1; i--) {
+        if (sound[(at + i - 1) & (SPAN - 1)] <= 0.0f && sound[(at + i) & (SPAN - 1)] > 0.0f) {
+            from = i;
+            break;
+        }
+    }
+    for (unsigned int i = 0; i < TRACE; i++) {
+        float sum = 0.0f;
+        for (unsigned int k = 0; k < TRACE_STEP; k++) sum += sound[(at + from + i * TRACE_STEP + k) & (SPAN - 1)];
+        wave[i] = sum / TRACE_STEP;
+        most = fmaxf(most, fabsf(wave[i]));
+    }
+    *loud = most > *loud ? most : *loud + (most - *loud) * 0.03f;
+    for (unsigned int i = 0; i < TRACE; i++) wave[i] = fminf(fmaxf(wave[i] / *loud, -1.0f), 1.0f);
 }
 
 static void publish(const MediaSound *now) {
@@ -192,7 +224,8 @@ static DWORD WINAPI follow_sound(void *unused) {
     IMMDeviceEnumerator *devices = NULL;
     Listener speakers = { 0 };
     MediaSound now = { 0 };
-    float top = -20.0f;
+    float air[BANDS] = { 0 };
+    float top = -20.0f, loud = QUIETEST;
     ULONGLONG checked = 0, last = GetTickCount64();
     if (FAILED(CoInitializeEx(NULL, COINIT_MULTITHREADED))) return 0;
     if (FAILED(CoCreateInstance(&DEVICES_CLASS, NULL, CLSCTX_ALL, &DEVICES_ID, (void **)&devices))) return 0;
@@ -219,8 +252,11 @@ static DWORD WINAPI follow_sound(void *unused) {
         if (arrived) {
             measure(speakers.rate, db);
             top = adapt_top(top, db, dt);
+            trace(ring, ring_at, &loud, now.wave);
+        } else {
+            for (int i = 0; i < TRACE; i++) now.wave[i] *= 0.8f;
         }
-        move_bars(&now, arrived ? db : NULL, top, dt);
+        move_bars(&now, air, arrived ? db : NULL, top, dt);
         publish(&now);
         Sleep(STEP_MS);
     }

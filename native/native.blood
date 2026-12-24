@@ -46,7 +46,7 @@ pub struct Track {
 }
 
 @repr(C) @derive(Copy)
-pub struct Sound { level: [f32; 32] = [0.0; 32], peak: [f32; 32] = [0.0; 32] }
+pub struct Sound { level: [f32; 32] = [0.0; 32], peak: [f32; 32] = [0.0; 32], wave: [f32; 128] = [0.0; 128] }
 
 @repr(C) @derive(Copy)
 pub struct Busy {

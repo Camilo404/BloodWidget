@@ -66,18 +66,47 @@ static void bands_stay_inside_the_spectrum(void) {
 
 static void bars_rise_fast_and_fall_to_rest(void) {
     MediaSound bars = { 0 };
+    float air[BANDS] = { 0 };
     float db[BANDS];
     for (int b = 0; b < BANDS; b++) db[b] = -20.0f;
-    for (int i = 0; i < 20; i++) move_bars(&bars, db, -20.0f, 0.02f);
+    for (int i = 0; i < 20; i++) move_bars(&bars, air, db, -20.0f, 0.02f);
     CHECK(near_to(bars.level[0], 1.0f, 0.01f) && bars.peak[0] >= bars.level[0]);
-    move_bars(&bars, NULL, -20.0f, 0.1f);
-    CHECK(bars.level[0] < 0.9f && bars.peak[0] > bars.level[0]);
-    for (int i = 0; i < 200; i++) move_bars(&bars, NULL, -20.0f, 0.02f);
+    move_bars(&bars, air, NULL, -20.0f, 0.1f);
+    CHECK(bars.level[0] < 0.9f && bars.peak[0] > 0.99f);
+    float last = bars.peak[0], fell = 0.0f;
+    for (int i = 0; i < 8; i++) move_bars(&bars, air, NULL, -20.0f, 0.02f);
+    last = bars.peak[0];
+    move_bars(&bars, air, NULL, -20.0f, 0.02f);
+    fell = last - bars.peak[0];
+    last = bars.peak[0];
+    move_bars(&bars, air, NULL, -20.0f, 0.02f);
+    CHECK(fell > 0.0f && last - bars.peak[0] > fell);
+    for (int i = 0; i < 200; i++) move_bars(&bars, air, NULL, -20.0f, 0.02f);
     CHECK(bars.level[0] == 0.0f && bars.peak[0] == 0.0f);
     float top = -20.0f;
     for (int b = 0; b < BANDS; b++) db[b] = -120.0f;
     for (int i = 0; i < 100; i++) top = adapt_top(top, db, 1.0f);
     CHECK(top == -55.0f);
+}
+
+static void a_trace_starts_where_the_sound_rises_and_fills_the_height(void) {
+    static const float tones[] = { 110.0f, 440.0f, 900.0f };
+    float wave[TRACE];
+    for (int t = 0; t < 3; t++) {
+        float loud = QUIETEST;
+        play_tone(tones[t], 0.3f, 48000);
+        trace(ring, 0, &loud, wave);
+        float most = 0.0f;
+        for (int i = 0; i < TRACE; i++) most = fmaxf(most, fabsf(wave[i]));
+        CHECK(near_to(most, 1.0f, 0.01f));
+        CHECK(wave[0] >= 0.0f && wave[1] > wave[0]);
+        CHECK(near_to(loud, 0.3f, 0.02f));
+    }
+    float loud = 1.0f;
+    ZeroMemory(ring, sizeof ring);
+    trace(ring, 5, &loud, wave);
+    for (int i = 0; i < TRACE; i++) CHECK(wave[i] == 0.0f);
+    CHECK(loud < 1.0f && loud > QUIETEST);
 }
 
 static Cover painted(unsigned int main_color, unsigned int other, UINT other_rows) {
@@ -197,6 +226,7 @@ int main(void) {
     a_quieter_tone_reads_lower_and_silence_reads_nothing();
     bands_stay_inside_the_spectrum();
     bars_rise_fast_and_fall_to_rest();
+    a_trace_starts_where_the_sound_rises_and_fills_the_height();
     the_accent_is_the_strongest_color_made_readable();
     covers_keep_their_useful_part();
     broken_covers_are_refused();

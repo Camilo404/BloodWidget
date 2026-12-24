@@ -32,7 +32,6 @@ fn moon_note(s: State, dt: std.time.DateTime) -> str {
     "${seen}${say(s.english, "llena en", "full in")} ${wait} d"
 }
 
-/// What the sky says under the pointer: the shower of these days, or the moon.
 fn sky_note(s: State) -> Option<str> {
     let .Some((x, y)) = s.attention.hand else { return .None }
     let .Some(dt) = s.local else { return .None }
@@ -45,7 +44,6 @@ fn sky_note(s: State) -> Option<str> {
     if on_body || x > sky.x + BODY_X - SWING - MOON_R { .Some(moon_note(s, dt)) } else { .None }
 }
 
-/// A short trail that burns out from its tail.
 fn paint_meteor(m: Meteor, now: f64, mut c: ui.canvas.Ctx) {
     let t = ((now - m.born_ms) / METEOR_MS).to_f32()
     if t < 0.0 || t >= 1.0 { return }

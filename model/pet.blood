@@ -17,7 +17,6 @@ const RELIEF_MID: f32 = 20.0
 
 @derive(Copy, Eq) pub enum Mood { Sit, Walk, Wash, Dance, Sleep, Stretch, Fright, Petted }
 
-/// `x` and `y` are where it stands in the graph. `step` counts beats.
 @derive(Copy)
 pub struct Pet {
     mood: Mood = .Sit
@@ -31,11 +30,9 @@ pub struct Pet {
     bass: f32 = 0.0
 }
 
-/// What goes on around the cat.
 @derive(Copy)
 struct Around { music: bool = false, hot: bool = false, night: bool = false, calm: bool = false, hit: bool = false, hand: bool = false }
 
-/// It lives on the CPU graph, or on the first one there is.
 fn pet_home(s: State) -> Option<u64> {
     for m in CPU..MODULES { if present(s, m) { return .Some(m) } }
     .None
@@ -45,7 +42,6 @@ fn pet_seen(s: State) -> bool {
     s.pet_on && !s.hidden && open_part(s) > 0.01 && s.board.list < 1.0 && pet_home(s) is .Some(_)
 }
 
-/// It starts to sweat a little before the alarm goes off.
 fn pet_hot(s: State) -> bool {
     let limit = s.vitals.limits.heat
     s.vitals.now.gpu_temp >= (if limit > 0.0 { limit - NEARLY_HOT } else { WARM })
@@ -57,12 +53,10 @@ fn bedtime(s: State) -> bool {
     hour >= 23 || hour < 6
 }
 
-/// Whether it needs to be drawn more than once a second.
 fn pet_busy(s: State) -> bool {
     pet_seen(s) && !s.calm && ((s.pet.mood != .Sit && s.pet.mood != .Sleep) || pet_hot(s))
 }
 
-/// Where the pointer is, seen from the feet of the cat.
 fn pet_hand(s: State) -> Option<(f32, f32)> {
     let .Some((x, y)) = s.attention.hand else { return .None }
     let .Some(m) = pet_home(s) else { return .None }
@@ -80,7 +74,6 @@ fn relief_at(s: State, m: u64, x: f32) -> f32 {
     std.f32.clamp(swashed(level_at(history(s.vitals, m), x, slide_of(s), size), x, (s.dock.shake_x.x, s.dock.shake_y.x), size), PET_TOP, GRAPH_H - 1.0)
 }
 
-/// How far the ground is below its feet at every pixel around it, from its tail to its nose.
 fn pet_relief(s: State, m: u64) -> [f32; 44] {
     let out = [0.0f32; 44]
     if s.pet.mood != .Walk { return out }
@@ -92,14 +85,12 @@ fn pet_relief(s: State, m: u64) -> [f32; 44] {
     out
 }
 
-/// On its way it stands between its feet. At rest it sinks a little into a slope, so that it does not float.
 fn pet_ground(s: State, m: u64) -> f32 {
     let (a, b, c) = (relief_at(s, m, s.pet.x - 6.0), relief_at(s, m, s.pet.x), relief_at(s, m, s.pet.x + 6.0))
     let middle = (a + b + c) / 3.0
     if s.pet.mood == .Walk { middle } else { (middle + std.f32.min(a, std.f32.min(b, c))) * 0.5 }
 }
 
-/// A hit scares it, a hand calms it, music wakes it up, and heat does not let it sleep.
 fn pet_mood(mut p: Pet, a: Around, now: f64) {
     if a.hit && !a.calm {
         p.mood = .Fright
@@ -124,7 +115,6 @@ fn pet_mood(mut p: Pet, a: Around, now: f64) {
     p.until_ms = now + (if want == .Stretch { STRETCH_MS } else { 5000.0 + 9000.0 * chance(seed + 1).to_f64() })
 }
 
-/// It hops when the low notes jump over their recent level, or from time to time when they do not.
 fn pet_dance(mut p: Pet, bass: f32, now: f64) {
     let since = now - p.beat_ms
     if since >= BEAT_WAIT || (since >= BEAT_GAP && bass > p.bass * 1.12 + 0.03) {

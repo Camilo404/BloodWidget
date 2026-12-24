@@ -2,7 +2,6 @@
 #ifndef Version
   #error Run build.ps1 -Installer
 #endif
-; The names can be changed to try the installer beside an installed widget.
 #ifndef Name
   #define Name "BloodWidget"
 #endif

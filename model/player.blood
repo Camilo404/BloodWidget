@@ -19,6 +19,7 @@ pub struct Player {
     asked_ms: f64 = 0.0
     skip_ms: f64 = 0.0
     lively: f32 = 0.0
+    motion: Motion = Motion {}
     volume: f32 = 0.0
     volume_ms: f64 = -10000.0
     from: ui.Color = red()
@@ -48,11 +49,13 @@ fn glide_player(mut s: State, dt: f32) {
         s.player.tint = 0.0
     }
     s.player.tint = std.f32.min(s.player.tint + dt / 0.3, 1.0)
-    s.player.lively = approach(s.player.lively, level(playing(s)), 12.0, 0.01, dt)
+    s.player.lively = approach(s.player.lively, level(playing(s)), if s.player.motion.shown == VINYL { 4.0 } else { 12.0 }, 0.01, dt)
+    change_drawing(mut s.player.motion, s.visual, dt)
+    if !s.calm { spin(mut s.player.motion, s.player.track.cover, s.player.lively, dt) }
 }
 
 fn player_moving(s: State) -> bool {
-    s.player.tint < 1.0 || accent_goal(s) != s.player.to || s.player.lively != level(playing(s))
+    s.player.tint < 1.0 || accent_goal(s) != s.player.to || s.player.lively != level(playing(s)) || changing(s.player.motion, s.visual)
 }
 
 fn listening(s: State) -> bool {
@@ -62,11 +65,20 @@ fn listening(s: State) -> bool {
 fn ringing(s: State) -> bool {
     if s.calm || s.hidden || open_part(s) < 0.01 { return false }
     for p in s.player.sound.peak { if p > 0.0 { return true } }
-    false
+    present(s, MUSIC) && drawing_ends(s.player.motion)
 }
 
 fn hear_sound(mut s: State, dt: f32) needs { Windows } {
-    if listening(s) { s.player.sound = Windows.sound() } else { hush(mut s.player.sound, dt) }
+    let last = s.player.sound
+    if listening(s) {
+        let now = Windows.sound()
+        soften(mut now, last, dt)
+        s.player.sound = now
+    } else { hush(mut s.player.sound, dt) }
+    let l = s.player.sound.level
+    for i in 0..128 { s.player.motion.ghost[i] = mix(s.player.motion.ghost[i], last.wave[i], 1.0 - std.f32.exp(0.0 - dt / 0.06)) }
+    feel_pulse(mut s.player.motion, l, dt)
+    send_waves(mut s.player.motion, l, dt)
 }
 
 fn hush(mut sound: Sound, dt: f32) {
@@ -74,6 +86,7 @@ fn hush(mut sound: Sound, dt: f32) {
         sound.level[i] = std.f32.max(sound.level[i] - 3.0 * dt, 0.0)
         sound.peak[i] = std.f32.max(sound.peak[i] - 3.0 * dt, 0.0)
     }
+    for i in 0..128 { sound.wave[i] *= std.f32.max(1.0 - 6.0 * dt, 0.0) }
 }
 
 fn hear(mut s: State, now: f64) needs { Windows } {

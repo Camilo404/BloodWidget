@@ -69,7 +69,6 @@ static BOOL setup_path(WCHAR *out, size_t room) {
     return swprintf(out, room, L"%ls\\BloodWidget\\" SETUP, base) > 0;
 }
 
-/* An update leaves its installer behind, still running when this program opens. */
 static BOOL clean_up(void) {
     WCHAR path[MAX_PATH + 64];
     if (InterlockedOr(&arriving, 0) || !setup_path(path, ARRAYSIZE(path))) return FALSE;
@@ -153,7 +152,6 @@ static BOOL download_setup(ReleaseNumber n, const WCHAR *to) {
     return ok;
 }
 
-/* The installer closes this program. If it ends and the program is still here, the update failed. */
 static void run_setup(const WCHAR *path) {
     WCHAR line[MAX_PATH + 128];
     STARTUPINFOW start = { .cb = sizeof start };

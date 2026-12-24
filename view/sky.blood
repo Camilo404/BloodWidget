@@ -10,7 +10,6 @@ const CLOUDS: [(f32, f32, f32, f32); 6] = [
 ]
 const TONES: [f32; 4] = [9.0, 88.0, 170.0, 242.0]
 
-/// The threshold of an 8x8 Bayer matrix, from 0 to 1.
 fn grain(x: u64, y: u64) -> f32 {
     let v: u64 = 0
     for b in 0..3 {
@@ -40,7 +39,6 @@ fn even(level: f32) -> (u8, u8, u8) {
     (g, g, g)
 }
 
-/// One of four grays, so that the moon is printed and not shaded.
 fn printed(light: f32, x: u64, y: u64) -> (u8, u8, u8) {
     let at = ui.clamp01(light) * 3.0
     let i = std.num.min(at.to_u64(), 2)
@@ -104,7 +102,6 @@ fn paint_path(mut out: [u8]) {
     }
 }
 
-/// In a total eclipse the only light on the moon is red, whatever the accent is.
 fn moon_dot(look: Look, ux: f32, uy: f32, x: u64, y: u64) -> (u8, u8, u8) {
     let light = moon_light(ux, uy, look.age)
     let .Some(s) = look.shade else { return printed(light, x, y) }
@@ -148,7 +145,6 @@ fn paint_land(mut out: [u8]) {
     }
 }
 
-/// Paints straight RGBA texels, `TEXELS` across for each unit of the widget.
 fn paint_sky(look: Look, mut out: [u8]) {
     let h = heavens(look.minute)
     paint_air(look, h, mut out)

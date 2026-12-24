@@ -46,7 +46,6 @@ fn moon_name(age: f32, english: bool) -> str {
 
 fn moon_lit(age: f32) -> f32 { 50.0 * (1.0 - std.f32.cos(2.0 * PI * age)) }
 
-/// The light on one spot of the near side of the moon, with north up. `x` and `y` go from -1 to 1.
 fn moon_light(x: f32, y: f32, age: f32) -> f32 {
     let turn = 2.0 * PI * age
     let edge = std.f32.sqrt(std.f32.max(1.0 - y * y, 0.0)) * std.f32.cos(turn)
