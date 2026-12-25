@@ -1,0 +1,12 @@
+Package: blood-widget
+Version: @VERSION@-1
+Architecture: amd64
+Maintainer: BloodWidget <https://github.com/Camilo404/BloodWidget>
+Section: utils
+Priority: optional
+Homepage: https://github.com/Camilo404/BloodWidget
+Depends: @DEPENDS@, libvulkan1, hicolor-icon-theme
+Recommends: mesa-vulkan-drivers, xdg-utils
+Description: Desktop widget with a clock, music and system meters
+ Clock and sky, music, and live CPU, RAM, GPU and network meters. Leave it at a
+ screen edge and it folds into a gauge.

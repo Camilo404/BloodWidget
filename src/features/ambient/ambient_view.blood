@@ -13,6 +13,7 @@ fn ambient_view(s: State, mut v: ui.View<Msg>) {
         if s.local is .Some(dt) { v.stack("hour", whole()) { mut v => ambient_hour(mut v, s, dt, faded(mut v, seen)) } }
         let heard = seen * s.board.seen[MUSIC]
         if heard > 0.01 { v.stack("song", whole()) { mut v => ambient_song(mut v, s, heard) } }
+        if s.ambient.on { v.key(.Escape, ui.Mods {}, .Leave) }
         let tools = seen * s.ambient.tools
         if tools > 0.01 { v.stack("leave", whole()) { mut v => leave_view(mut v, s, faded(mut v, tools)) } }
     }

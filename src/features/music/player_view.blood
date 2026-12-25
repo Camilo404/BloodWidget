@@ -162,6 +162,12 @@ fn drawing_touch(mut v: ui.View<Msg>, spot: ui.Rect) -> bool {
     v.row("drawing", room(spot, ui.StyleId.none(), .Start)) { mut v =>
         over = touch(mut v, spot)
         v.on_click(.Choose { row: DRAWING })
+        v.on_input { move e =>
+            match e.kind {
+                .Wheel { dy, .. } => if wheel_order(dy, true) is .Some(order) { .Send(order) } else { .Take }
+                _ => .Pass
+            }
+        }
     }
     over
 }
@@ -183,6 +189,7 @@ fn cover_view(mut v: ui.View<Msg>, s: State, spot: ui.Rect, part: f32, seen: f32
 fn hint_text(s: State, over: bool, aim: Option<f32>, next: bool, wide: bool) -> Option<str> {
     if over { return .Some(wheel_hint(s, wide)) }
     if aim is .Some(part) { return .Some("${say(s.english, "ir a", "go to")} ${song_time(part * s.player.track.seconds)}") }
+    if s.now_ms - s.player.volume_ms < VOLUME_SHOWN { return .Some(wheel_hint(s, wide)) }
     if next { return .Some("${say(s.english, "clic:", "click:")} ${visual_name(s.english, (s.visual + 1) % VISUALS)}") }
     .None
 }

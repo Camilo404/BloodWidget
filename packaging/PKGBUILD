@@ -1,0 +1,22 @@
+# scripts/package.sh arch fills in the version and runs this beside the project.
+pkgname=blood-widget
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Desktop widget with a clock, music and system meters'
+arch=(x86_64)
+url='https://github.com/Camilo404/BloodWidget'
+license=(MIT OFL-1.1)
+depends=(curl dbus fontconfig freetype2 gdk-pixbuf2 glib2 harfbuzz libpulse libxcb libxkbcommon systemd-libs vulkan-icd-loader wayland)
+makedepends=(clang git patch unzip)
+optdepends=('nvidia-utils: readings of NVIDIA cards' 'xdg-utils: open the page of a new version')
+options=(!debug !strip)
+
+build() {
+    cd "$WIDGET_SOURCE"
+    ./scripts/build.sh ${WIDGET_BUILD_OPTIONS:-}
+}
+
+package() {
+    cd "$WIDGET_SOURCE"
+    ./scripts/install-files.sh "$pkgdir/usr" /usr
+}

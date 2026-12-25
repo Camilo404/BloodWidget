@@ -69,16 +69,34 @@ jobs:
             BloodWidget-Setup.exe
           if-no-files-found: error
 
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        system: [arch, fedora, debian]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test and build the package
+        run: ./scripts/package.sh ${{ matrix.system }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.system }}
+          path: dist/*
+          if-no-files-found: error
+
   release:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: widget
+          merge-multiple: true
 
       - name: Publish the release
         env:
@@ -88,11 +106,13 @@ jobs:
           {
             echo 'Download `BloodWidget-Setup.exe` to install the widget, or `widget.exe` to run it without installing. It needs 64-bit Windows 10 or 11.'
             echo
+            echo 'On Linux, install the `.pkg.tar.zst` on Arch, the `.rpm` on Fedora or the `.deb` on Debian.'
+            echo
             echo 'The programs are not signed, so Windows may show a SmartScreen warning the first time.'
             echo
             echo 'SHA-256:'
             echo '```'
-            sha256sum BloodWidget-Setup.exe widget.exe
+            sha256sum BloodWidget-Setup.exe widget.exe blood-widget*
             echo '```'
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" BloodWidget-Setup.exe widget.exe --verify-tag --title "BloodWidget ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes
+          gh release create "$GITHUB_REF_NAME" BloodWidget-Setup.exe widget.exe blood-widget* --verify-tag --title "BloodWidget ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes

@@ -44,3 +44,10 @@ test "a damaged list of modules still has each one once" {
     let b = parse_board("ram -clock\r\n")
     assert b.order[0] == RAM && b.order[1] == CLOCK && !b.shown[CLOCK] && b.shown[MUSIC]
 }
+
+test "each system keeps its settings where they belong" {
+    for (name, base, dir) in [("LOCALAPPDATA", "C:/data", "C:/data/BloodWidget"), ("XDG_CONFIG_HOME", "/conf", "/conf/BloodWidget"), ("HOME", "/home/me", "/home/me/.config/BloodWidget")] {
+        let vars = std.sys.EnvMap.from([(name.clone(), base.clone())])?
+        provide { std.sys.Env.Fixed(move vars) } { assert data_dir() == .Some(dir.clone()) }
+    }
+}
