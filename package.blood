@@ -6,5 +6,11 @@ Package {
     ffi: Ffi {
         symbols: ["metrics_*", "widget_*"]
         windows: Link { c_sources: ["native/metrics/metrics.c", "native/metrics/gpu.c", "native/metrics/network.c", "native/system/window.c", "native/system/taskbar.c", "native/media/media.c", "native/media/cover.c", "native/media/audio.c", "native/system/autostart.c", "native/metrics/process.c", "native/media/volume.c", "native/system/release.c"], libs: ["winhttp", "shell32", "powrprof"] }
+        linux: Link {
+            c_sources: ["native/linux/window.c", "native/linux/hypr.c", "native/linux/idle.c", "native/linux/screens.c", "native/linux/meters.c", "native/linux/gpu.c", "native/linux/media.c", "native/linux/cover.c", "native/linux/sound.c", "native/linux/system.c", "native/linux/fonts.c"]
+            c_flags: ["-std=c23", "-D_GNU_SOURCE", "-I/usr/include/gdk-pixbuf-2.0", "-I/usr/include/glib-2.0"]
+            include_dirs: ["native/linux/system"]
+            libs: ["m", "dl", "pthread", "wayland-client", "xcb", "xcb-randr", "xcb-shape", "fontconfig", "pulse", "systemd", "curl", "gdk_pixbuf-2.0", "gio-2.0", "gobject-2.0", "glib-2.0"]
+        }
     }
 }

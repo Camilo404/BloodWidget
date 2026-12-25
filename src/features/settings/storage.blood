@@ -51,8 +51,10 @@ fn parse_board(text: str) -> Board {
 }
 
 fn data_dir() -> Option<str> needs { std.sys.Env } {
-    let .Some(base) = std.sys.Env.var("LOCALAPPDATA") else { return .None }
-    .Some(std.path.join(base, "BloodWidget"))
+    if std.sys.Env.var("LOCALAPPDATA") is .Some(base) { return .Some(std.path.join(base, "BloodWidget")) }
+    if std.sys.Env.var("XDG_CONFIG_HOME") is .Some(base) && base.starts_with("/") { return .Some(std.path.join(base, "BloodWidget")) }
+    let .Some(home) = std.sys.Env.var("HOME") else { return .None }
+    .Some(std.path.join(std.path.join(home, ".config"), "BloodWidget"))
 }
 
 fn save(name: str, text: str) -> bool needs { std.sys.Env, std.sys.Fs } {

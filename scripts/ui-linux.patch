@@ -1,0 +1,612 @@
+--- a/pkg/ui/linux/panel_linux.h
++++ b/pkg/ui/linux/panel_linux.h
+@@ -0,0 +1,27 @@
++// What a program's own C code may read and change in the layer-shell panels it opened, by title.
++// Call these from the thread that runs the window. They return false without such a panel.
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++
++typedef struct {
++    int32_t x, y;               // its origin, across all outputs
++    double hand_x, hand_y;      // the pointer, from that origin
++    bool inside, down, focused;
++    bool on_output;             // false after its output is gone
++    bool x11;                   // a window of X11, where there is no layer shell
++    int32_t output_x, output_y; // the corner of its output
++} BloodLinuxPanel;
++
++// Where the pointer is across all outputs, for compositors that can tell. Used while dragging.
++typedef bool (*BloodLinuxCursor)(double *x, double *y);
++void blood_linux_panel_cursor_source(BloodLinuxCursor source);
++
++bool blood_linux_panel_read(const char *title, BloodLinuxPanel *out);
++// Moves it to the output with that corner; it keeps its origin.
++bool blood_linux_panel_output(const char *title, int32_t x, int32_t y);
++// Values of zwlr_layer_shell_v1: layer 0 background to 3 overlay; keyboard 0 none, 1 exclusive, 2 on demand.
++bool blood_linux_panel_layer(const char *title, uint32_t layer, uint32_t keyboard);
++// The part that takes the pointer: x, y, w and h, or all of it with NULL.
++bool blood_linux_panel_touch(const char *title, const int32_t *part);
++void blood_linux_panel_hide_cursor(const char *title, bool hide);
+--- a/pkg/ui/linux/shell_linux.c
++++ b/pkg/ui/linux/shell_linux.c
+@@ -1881,7 +1881,7 @@
+     return 0uLL;
+ #endif
+ #if UI_LINUX_HAS_WGPU
+-    uint64_t caps = UI_CAP_UI_SCALE;
++    uint64_t caps = UI_CAP_UI_SCALE | UI_CAP_EXTERNAL_TEX;
+     // Before open, only an X11-only session guarantees positioning. Window.open
+     // also probes the selected backend in case Wayland falls back to X11.
+     const char *wl = getenv("WAYLAND_DISPLAY");
+@@ -2255,10 +2255,28 @@
+     uint64_t host, uint64_t slot, const uint8_t *pixels, uint64_t pixels_len,
+     uint64_t w, uint64_t h, uint64_t row_bytes, uint64_t order
+ ) {
+-    (void)host; (void)slot; (void)pixels; (void)pixels_len; (void)w; (void)h; (void)row_bytes; (void)order;
+-    return 0u;
++    if (slot == 0u || slot > UI_MAX_EXTERNAL || !pixels || w == 0u || h == 0u || w > 16384u || h > 16384u) return 0u;
++    uint64_t row = w * 4u;
++    if (row_bytes < row || row_bytes > pixels_len || (h - 1u) * row_bytes + row > pixels_len) return 0u;
++    uint8_t *tight = NULL;
++    if (row_bytes != row || order != 0u) {
++        tight = malloc((size_t)(row * h));
++        if (!tight) return 0u;
++        for (uint64_t y = 0; y < h; y++) memcpy(tight + y * row, pixels + y * row_bytes, (size_t)row);
++        for (uint64_t i = 0; order != 0u && i < row * h; i += 4u) {
++            uint8_t first = tight[i];
++            tight[i] = tight[i + 2u];
++            tight[i + 2u] = first;
++        }
++    }
++    uint64_t id = UI_IMAGE_EXTERNAL | slot;
++    uint64_t done = blood_linux_image(host, id, tight ? tight : pixels, row * h, w, h);
++    free(tight);
++    return done == id;
++}
++uint64_t blood_ui_clear_external_texture(uint64_t host, uint64_t slot) {
++    return slot && slot <= UI_MAX_EXTERNAL ? blood_linux_image_release(host, UI_IMAGE_EXTERNAL | slot) : 0u;
+ }
+-uint64_t blood_ui_clear_external_texture(uint64_t host, uint64_t slot) { (void)host; (void)slot; return 0u; }
+ // This backend has no external texture leases.
+ uint64_t blood_ui_gpu_fence(uint64_t host, uint64_t token) { (void)host; (void)token; return 0u; }
+ uint64_t blood_ui_evict_icon(uint64_t host, const uint8_t *key, uint64_t key_len) {
+@@ -2275,13 +2293,16 @@
+ 
+ uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
+     BORROW_SHELL(s, host);
+-    return s && !s->dead && s->kind == UI_SURFACE_XCB && xy_out && xy_cap >= 2
+-        && x11_panel_origin(s, xy_out);
++    if (!s || s->dead || !xy_out || xy_cap < 2) return 0u;
++    return s->kind == UI_SURFACE_WAYLAND ? wayland_panel_origin(s, xy_out)
++        : s->kind == UI_SURFACE_XCB && x11_panel_origin(s, xy_out);
+ }
+ 
+ uint64_t blood_ui_set_panel_origin(uint64_t host, float x, float y) {
+     BORROW_SHELL(s, host);
+-    return s && !s->dead && s->kind == UI_SURFACE_XCB && x11_set_panel_origin(s, x, y);
++    if (!s || s->dead) return 0u;
++    return s->kind == UI_SURFACE_WAYLAND ? wayland_set_panel_origin(s, x, y)
++        : s->kind == UI_SURFACE_XCB && x11_set_panel_origin(s, x, y);
+ }
+ uint64_t blood_ui_hide_to_app(uint64_t host, int32_t target_pid) { (void)host; (void)target_pid; return 0u; }
+ int32_t  blood_ui_launch_prev_pid(uint64_t host) { (void)host; return 0; }
+--- a/pkg/ui/linux/shell_linux.h
++++ b/pkg/ui/linux/shell_linux.h
+@@ -3,6 +3,7 @@
+ #ifndef _POSIX_C_SOURCE
+ #define _POSIX_C_SOURCE 200809L
+ #endif
++#include "panel_linux.h"
+ #include "ui_linux.h"
+ #include "../ui_ime.h"
+ #include "../ui_inbox.h"
+@@ -203,6 +204,9 @@
+     xcb_window_t      xwin;
+     xcb_window_t      xroot;
+     bool              x11_positioned;
++    float             x11_want_x, x11_want_y; // the origin asked for, in points
++    uint32_t          x11_layer;              // what blood_linux_panel_layer asked for, plus one
++    xcb_cursor_t      x11_blank;              // made on first use
+     uint16_t          xscr_w, xscr_h;
+     xcb_atom_t        wm_protocols, wm_delete, net_state, net_full, net_above, net_workarea;
+     uint32_t          x11_last_rel_time;
+@@ -322,6 +326,12 @@
+ UI_LINUX_INTERNAL uint64_t wayland_set_visible(LinuxShell *s);
+ UI_LINUX_INTERNAL uint64_t wayland_toggle_fullscreen(LinuxShell *s);
+ UI_LINUX_INTERNAL void     wayland_set_title(LinuxShell *s);
++UI_LINUX_INTERNAL bool     wayland_panel_origin(LinuxShell *s, float *xy);
++UI_LINUX_INTERNAL bool     x11_panel_read(LinuxShell *s, BloodLinuxPanel *out);
++UI_LINUX_INTERNAL bool     x11_panel_layer(LinuxShell *s, uint32_t layer, uint32_t keyboard);
++UI_LINUX_INTERNAL bool     x11_panel_touch(LinuxShell *s, const int32_t *part);
++UI_LINUX_INTERNAL void     x11_panel_hide_cursor(LinuxShell *s, bool hide);
++UI_LINUX_INTERNAL bool     wayland_set_panel_origin(LinuxShell *s, float x, float y);
+ UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
+ UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMetrics *out);
+ #if UI_LINUX_HAS_TEXT_INPUT
+--- a/pkg/ui/linux/text_linux.c
++++ b/pkg/ui/linux/text_linux.c
+@@ -37,7 +37,7 @@
+ _Static_assert(SHAPE_CACHE_MAX_GLYPHS <= SHAPE_CAP, "SHAPE_CACHE_MAX_GLYPHS must fit SHAPE_CAP");
+ #define MAX_LINES    64u
+ #define PATH_CAP     1024u
+-#define GLYPH_MAX_PX 256u
++#define GLYPH_MAX_PX 384u
+ // The fallback face takes the slot after the last registrable one.
+ #define FALLBACK_SLOT UI_FACE_SLOTS
+ 
+--- a/pkg/ui/linux/wayland_linux.c
++++ b/pkg/ui/linux/wayland_linux.c
+@@ -38,6 +38,8 @@
+     LayerRequest request;
+     uint32_t requested_w, requested_h;
+     bool closed;
++    bool placed;    // x and y hold an origin asked for with blood_ui_set_panel_origin
++    int32_t x, y;   // in the compositor's space, across all outputs
+     char app_id[256]; // from the opening title: later titles do not rename the app
+ } WaylandRegistry;
+ 
+@@ -54,6 +56,9 @@
+ }
+ #endif
+ 
++static bool panel_cursor(LinuxShell *s);
++static void panel_place(LinuxShell *s);
++
+ #define WL_CLIP_MAX              (4u * 1024u * 1024u)
+ #define WL_CLIP_TIMEOUT_NS       100000000uLL
+ #define WL_CLIP_HARD_TIMEOUT_NS  500000000uLL
+@@ -564,6 +569,7 @@
+     double us = (double)ui_scale_of(s);
+     s->ptr_x = wl_fixed_to_double(x) / us;
+     s->ptr_y = wl_fixed_to_double(y) / us;
++    if (s->ptr_down) (void)panel_cursor(s);
+     push_point(s, EV_MOVE, xkb_mods(s->xkb_st), s->ptr_x, s->ptr_y);
+ }
+ // A press and a release carry the point they happened at, so the host can tell a click from a drag.
+@@ -572,6 +578,7 @@
+     LinuxShell *s = d;
+     if (state == WL_POINTER_BUTTON_STATE_PRESSED) wl_clip_set_serial(s, ser);
+     if (button == 0x110u) {
++        if (s->ptr_down) (void)panel_cursor(s);
+         s->ptr_down = state == WL_POINTER_BUTTON_STATE_PRESSED;
+         push_point(s, s->ptr_down ? EV_DOWN : EV_UP, xkb_mods(s->xkb_st), s->ptr_x, s->ptr_y);
+     }
+@@ -697,6 +704,7 @@
+             s->active_out = i;
+             s->has_active_out = true;
+             follow_output_scale(s);
++            panel_place(s);
+             break;
+         }
+     }
+@@ -853,8 +861,10 @@
+ static void layer_closed(void *data, struct zwlr_layer_surface_v1 *surface) {
+     (void)surface;
+     LinuxShell *s = data;
+-    wayland_registry(s)->closed = true;
+-    if (s->gpu) shell_die(s);
++    WaylandRegistry *reg = wayland_registry(s);
++    reg->closed = true;
++    // A placed panel outlives its output: blood_linux_panel_output shows it on another.
++    if (s->gpu && !reg->placed) shell_die(s);
+ }
+ static const struct zwlr_layer_surface_v1_listener layer_l = {
+     .configure = layer_configure, .closed = layer_closed
+@@ -1012,7 +1022,10 @@
+     return true;
+ }
+ 
++static void panel_list(LinuxShell *s, bool add);
++
+ UI_LINUX_INTERNAL void teardown_wayland(LinuxShell *s) {
++    panel_list(s, false);
+     wl_clip_release(s);
+ #if UI_LINUX_HAS_TEXT_INPUT
+     if (s->ti) { zwp_text_input_v3_destroy(s->ti); s->ti = NULL; }
+@@ -1073,6 +1086,9 @@
+     if (wl_registry_add_listener(s->wl_reg, &reg_l, reg) < 0) { free(reg); goto fail; }
+     if (wl_display_roundtrip(s->wl_dpy) < 0 || wl_display_roundtrip(s->wl_dpy) < 0) goto fail;
+     if (!s->wl_comp || (!reg->manager && !s->xdg_base)) goto fail;
++    // A plain window has no place of its own: where there is no layer shell, X11 can give a panel one.
++    const char *x11 = getenv("DISPLAY");
++    if (s->is_panel && !reg->manager && x11 && x11[0]) goto fail;
+     int32_t sc = 1;
+     if (s->wl_comp_ver >= 3u) {
+         for (uint32_t i = 0; i < s->out_n; i++) if (s->out_scale[i] > sc) sc = s->out_scale[i];
+@@ -1129,6 +1145,7 @@
+     s->gpu = ui_gpu_create(&sd, gw, gh, es);
+     if (!s->gpu) goto fail;
+     s->kind = UI_SURFACE_WAYLAND;
++    if (reg->surface) panel_list(s, true);
+     // The size above assumed the largest limit; a smaller one can break its fit to buffer_scale.
+     // Re-check without eagerly configuring the swapchain when (gw, gh, es) did not change.
+     if (ui_gpu_max_dim(s->gpu) < UI_MAX_IMAGE_DIM) {
+@@ -1292,6 +1309,178 @@
+     return 1;
+ }
+ 
++// ---- Placed panels: an origin for layer surfaces, and what the program's own C code may ask of them.
++static LinuxShell *g_panels[4];
++static BloodLinuxCursor g_cursor;
++
++static void panel_list(LinuxShell *s, bool add) {
++    for (size_t i = 0; i < sizeof g_panels / sizeof *g_panels; i++) {
++        if (g_panels[i] == (add ? NULL : s)) { g_panels[i] = add ? s : NULL; return; }
++    }
++}
++
++static LinuxShell *panel_named(const char *title) {
++    for (size_t i = 0; i < sizeof g_panels / sizeof *g_panels; i++) {
++        LinuxShell *s = g_panels[i];
++        if (s && !s->dead && strcmp(s->title, title) == 0) return s;
++    }
++    return NULL;
++}
++
++static bool panel_output(const LinuxShell *s, uint32_t *out) {
++    WaylandRegistry *reg = wayland_registry(s);
++    uint32_t i = s->has_active_out ? s->active_out : reg->request.output;
++    if (i >= s->out_n || !s->wl_out[i]) return false;
++    *out = i;
++    return true;
++}
++
++// The shown buffer may not divide by a pending scale: then the next frame commits.
++static void panel_commit(LinuxShell *s) {
++    if (s->configured && !s->wl_scale_pending) wl_surface_commit(s->wl_surf);
++    if (wl_display_flush(s->wl_dpy) < 0 && errno != EAGAIN) shell_die(s);
++}
++
++static void panel_place(LinuxShell *s) {
++    WaylandRegistry *reg = wayland_registry(s);
++    if (!reg || !reg->surface || !reg->placed) return;
++    uint32_t out = 0;
++    bool known = panel_output(s, &out);
++    LayerRequest *r = &reg->request;
++    int32_t left = reg->x - (known ? s->out_x[out] : 0), top = reg->y - (known ? s->out_y[out] : 0);
++    uint32_t corner = ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT;
++    if (r->anchors == corner && r->left == left && r->top == top) return;
++    r->anchors = corner;
++    r->left = left;
++    r->top = top;
++    r->zone = -1; // measured from the corner of the output, not from the bars on it
++    if (!s->configured) return; // showing the window replays the request
++    zwlr_layer_surface_v1_set_anchor(reg->surface, r->anchors);
++    zwlr_layer_surface_v1_set_margin(reg->surface, r->top, r->right, r->bottom, r->left);
++    zwlr_layer_surface_v1_set_exclusive_zone(reg->surface, r->zone);
++    panel_commit(s);
++}
++
++// While a panel is dragged its own coordinates are late by the moves the compositor has not shown.
++static bool panel_cursor(LinuxShell *s) {
++    WaylandRegistry *reg = wayland_registry(s);
++    double x, y;
++    if (!reg || !reg->placed || !g_cursor || !g_cursor(&x, &y)) return false;
++    s->ptr_x = x - reg->x;
++    s->ptr_y = y - reg->y;
++    return true;
++}
++
++// A layer surface stays on its output for life: another output needs another one.
++static bool panel_rehome(LinuxShell *s, uint32_t output) {
++    WaylandRegistry *reg = wayland_registry(s);
++    bool shown = ui_shell_core_is_visible(&s->core);
++    if (shown) {
++        ui_shell_core_set_visible(&s->core, false);
++        (void)wayland_set_visible(s);
++        if (s->dead) return false;
++    }
++    zwlr_layer_surface_v1_destroy(reg->surface);
++    reg->surface = zwlr_layer_shell_v1_get_layer_surface(reg->manager, s->wl_surf, s->wl_out[output], reg->request.layer, reg->app_id);
++    if (!reg->surface || zwlr_layer_surface_v1_add_listener(reg->surface, &layer_l, s) < 0) { shell_die(s); return false; }
++    reg->closed = false;
++    reg->request.output = output;
++    s->active_out = output;
++    s->has_active_out = true;
++    panel_place(s);
++    if (!shown) return true;
++    ui_shell_core_set_visible(&s->core, true);
++    if (!wayland_set_visible(s)) return false;
++    ui_linux_request_repaint(s);
++    return true;
++}
++
++UI_LINUX_INTERNAL bool wayland_panel_origin(LinuxShell *s, float *xy) {
++    WaylandRegistry *reg = wayland_registry(s);
++    if (!reg || !reg->surface) return false;
++    xy[0] = (float)reg->x;
++    xy[1] = (float)reg->y;
++    return true;
++}
++
++UI_LINUX_INTERNAL bool wayland_set_panel_origin(LinuxShell *s, float x, float y) {
++    WaylandRegistry *reg = wayland_registry(s);
++    if (!reg || !reg->surface || !isfinite(x) || !isfinite(y) || fabsf(x) > 1e6f || fabsf(y) > 1e6f) return false;
++    reg->x = (int32_t)lroundf(x);
++    reg->y = (int32_t)lroundf(y);
++    reg->placed = true;
++    panel_place(s);
++    return !s->dead;
++}
++
++void blood_linux_panel_cursor_source(BloodLinuxCursor source) { g_cursor = source; }
++
++bool blood_linux_panel_read(const char *title, BloodLinuxPanel *out) {
++    LinuxShell *s = panel_named(title);
++    if (s && s->kind == UI_SURFACE_XCB) return x11_panel_read(s, out);
++    const WaylandRegistry *reg = s ? wayland_registry(s) : NULL;
++    if (!reg || !reg->surface) return false;
++    uint32_t at = 0;
++    bool known = panel_output(s, &at);
++    *out = (BloodLinuxPanel){
++        .x = reg->x, .y = reg->y, .hand_x = s->ptr_x, .hand_y = s->ptr_y,
++        .inside = s->ptr_inside, .down = s->ptr_down, .focused = s->focused, .on_output = known && !reg->closed,
++        .output_x = known ? s->out_x[at] : 0, .output_y = known ? s->out_y[at] : 0,
++    };
++    return true;
++}
++
++bool blood_linux_panel_output(const char *title, int32_t x, int32_t y) {
++    LinuxShell *s = panel_named(title);
++    if (s && s->kind == UI_SURFACE_XCB) return true;
++    WaylandRegistry *reg = s ? wayland_registry(s) : NULL;
++    if (!reg || !reg->surface) return false;
++    uint32_t at = 0;
++    bool known = panel_output(s, &at);
++    if (known && !reg->closed && s->out_x[at] == x && s->out_y[at] == y) return true;
++    for (uint32_t i = 0; i < s->out_n; i++) {
++        if (s->wl_out[i] && s->out_w_px[i] > 0 && s->out_x[i] == x && s->out_y[i] == y) return panel_rehome(s, i);
++    }
++    return false;
++}
++
++bool blood_linux_panel_layer(const char *title, uint32_t layer, uint32_t keyboard) {
++    LinuxShell *s = panel_named(title);
++    if (s && s->kind == UI_SURFACE_XCB) return x11_panel_layer(s, layer, keyboard);
++    WaylandRegistry *reg = s ? wayland_registry(s) : NULL;
++    if (!reg || !reg->surface) return false;
++    if (reg->request.layer == layer && reg->request.keyboard == keyboard) return true;
++    reg->request.layer = layer;
++    reg->request.keyboard = keyboard;
++    if (zwlr_layer_surface_v1_get_version(reg->surface) >= ZWLR_LAYER_SURFACE_V1_SET_LAYER_SINCE_VERSION)
++        zwlr_layer_surface_v1_set_layer(reg->surface, layer);
++    zwlr_layer_surface_v1_set_keyboard_interactivity(reg->surface, keyboard);
++    panel_commit(s);
++    return true;
++}
++
++bool blood_linux_panel_touch(const char *title, const int32_t *part) {
++    LinuxShell *s = panel_named(title);
++    if (!s) return false;
++    if (s->kind == UI_SURFACE_XCB) return x11_panel_touch(s, part);
++    struct wl_region *region = part ? wl_compositor_create_region(s->wl_comp) : NULL;
++    if (part && !region) return false;
++    if (region) wl_region_add(region, part[0], part[1], part[2], part[3]);
++    wl_surface_set_input_region(s->wl_surf, region);
++    if (region) wl_region_destroy(region);
++    panel_commit(s);
++    return true;
++}
++
++void blood_linux_panel_hide_cursor(const char *title, bool hide) {
++    LinuxShell *s = panel_named(title);
++    if (s && s->kind == UI_SURFACE_XCB) { x11_panel_hide_cursor(s, hide); return; }
++    if (!s || !s->wl_ptr || !s->ptr_inside) return;
++    if (hide) wl_pointer_set_cursor(s->wl_ptr, s->ptr_serial, NULL, 0, 0);
++    else (void)apply_cursor(s, s->cur_kind);
++    if (wl_display_flush(s->wl_dpy) < 0 && errno != EAGAIN) shell_die(s);
++}
++
+ UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMetrics *out) {
+     if (s->out_n == 0) return 0u;
+     uint32_t idx = (s->has_active_out && s->active_out < s->out_n) ? s->active_out : 0u;
+--- a/pkg/ui/linux/x11_linux.c
++++ b/pkg/ui/linux/x11_linux.c
+@@ -9,6 +9,10 @@
+ UI_LINUX_DEP_LIB("xcb-randr");
+ #endif
+ #endif
++#if __has_include(<xcb/shape.h>)
++#  include <xcb/shape.h>
++#  define X11_HAS_SHAPE 1
++#endif
+ 
+ // Pure X11 key repeat classification (no xcb types) so the host and the unit test share one rule:
+ // X11 reports repeats as a release immediately followed by a press with the same keycode and time.
+@@ -140,6 +144,8 @@
+     if (!(px >= INT16_MIN && px <= INT16_MAX && py >= INT16_MIN && py <= INT16_MAX)) return false;
+     if (px >= s->xscr_w || py >= s->xscr_h ||
+         px + s->w_pt * effective_scale(s) <= 0 || py + s->h_pt * effective_scale(s) <= 0) return false;
++    s->x11_want_x = x;
++    s->x11_want_y = y;
+     if (!s->x11_positioned) {
+         s->x11_positioned = true;
+         x11_apply_min_size(s);
+@@ -1079,6 +1085,7 @@
+     if (!s->no_key) ev_mask |= XCB_EVENT_MASK_KEY_PRESS | XCB_EVENT_MASK_KEY_RELEASE | XCB_EVENT_MASK_FOCUS_CHANGE;
+     if (!s->ignores_mouse) {
+         ev_mask |= XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION;
++        if (s->is_panel) ev_mask |= XCB_EVENT_MASK_ENTER_WINDOW | XCB_EVENT_MASK_LEAVE_WINDOW;
+     }
+     bool override_redirect = s->no_key || s->is_overlay;
+     xcb_visualid_t argb = s->is_panel ? x11_argb_visual(scr) : XCB_NONE;
+@@ -1120,19 +1127,26 @@
+                 xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, s->xwin, wm_type, XCB_ATOM_ATOM, 32, 1, &kind_atom);
+             }
+         }
+-        xcb_atom_t states[2] = { s->net_above, intern(s->xcb, "_NET_WM_STATE_STICKY") };
++        xcb_atom_t states[4] = { s->net_above, intern(s->xcb, "_NET_WM_STATE_STICKY"),
++                                 intern(s->xcb, "_NET_WM_STATE_SKIP_TASKBAR"), intern(s->xcb, "_NET_WM_STATE_SKIP_PAGER") };
+         uint32_t sn = 0;
+-        for (uint32_t i = 0; i < 2; i++) if (states[i] != XCB_ATOM_NONE) states[sn++] = states[i];
++        for (uint32_t i = 0; i < 4; i++) if (states[i] != XCB_ATOM_NONE) states[sn++] = states[i];
+         if (s->net_state != XCB_ATOM_NONE && sn > 0) {
+             xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, s->xwin, s->net_state, XCB_ATOM_ATOM, 32, sn, states);
+         }
+     }
++    if (s->is_panel && !override_redirect) {
++        xcb_atom_t motif = intern(s->xcb, "_MOTIF_WM_HINTS");
++        const uint32_t bare[5] = { 2u, 0u, 0u, 0u, 0u }; // no title bar and no border
++        if (motif != XCB_ATOM_NONE) xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, s->xwin, motif, motif, 32, 5, bare);
++    }
+     x11_set_identity(s);
+     if (ui_shell_core_is_visible(&s->core)) xcb_map_window(s->xcb, s->xwin);
+     xcb_flush(s->xcb);
+     UiSurface sd = { .kind = UI_SURFACE_XCB, .display = s->xcb, .xcb_window = s->xwin };
+     s->gpu = ui_gpu_create(&sd, s->w_pt, s->h_pt, s->scale);
+     s->kind = UI_SURFACE_XCB;
++    if (s->is_panel) panel_list(s, true);
+     return s->gpu != NULL;
+ }
+ 
+@@ -1156,6 +1170,13 @@
+          | ((mods & XCB_MOD_MASK_4) ? MOD_SUPER : 0u);
+ }
+ 
++// A panel that is dragged gets positions in a window that has not moved yet: count from where it goes.
++static void x11_dragged(const LinuxShell *s, int16_t root_x, int16_t root_y, float at[2]) {
++    if (!s->is_panel || !s->x11_positioned) return;
++    at[0] = (root_x / s->scale - s->x11_want_x) * s->scale / effective_scale(s);
++    at[1] = (root_y / s->scale - s->x11_want_y) * s->scale / effective_scale(s);
++}
++
+ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
+     X11ClipState *cs = x11_clip_find(s);
+     xcb_generic_event_t *ev;
+@@ -1212,15 +1233,24 @@
+         } else if (type == XCB_MOTION_NOTIFY) {
+             if (!s->ignores_mouse) {
+                 const xcb_motion_notify_event_t *mn = (const xcb_motion_notify_event_t *)ev;
+-                push_point(s, EV_MOVE, x11_pointer_mods(s, mn->state),
+-                           mn->event_x / effective_scale(s), mn->event_y / effective_scale(s));
++                float at[2] = { mn->event_x / effective_scale(s), mn->event_y / effective_scale(s) };
++                if (mn->state & XCB_BUTTON_MASK_1) x11_dragged(s, mn->root_x, mn->root_y, at);
++                push_point(s, EV_MOVE, x11_pointer_mods(s, mn->state), at[0], at[1]);
++            }
++        } else if (type == XCB_ENTER_NOTIFY || type == XCB_LEAVE_NOTIFY) {
++            // Xwayland keeps the last position over windows that are not of X11: only this tells.
++            const xcb_enter_notify_event_t *en = (const xcb_enter_notify_event_t *)ev;
++            if (en->mode != XCB_NOTIFY_MODE_GRAB && en->detail != XCB_NOTIFY_DETAIL_INFERIOR) {
++                s->ptr_inside = type == XCB_ENTER_NOTIFY;
++                if (!s->ptr_inside && !s->ignores_mouse) push_point(s, EV_MOVE, x11_pointer_mods(s, en->state), -1.0f, -1.0f);
+             }
+         } else if (type == XCB_BUTTON_PRESS || type == XCB_BUTTON_RELEASE) {
+             if (!s->ignores_mouse) {
+                 const xcb_button_press_event_t *bp = (const xcb_button_press_event_t *)ev;
+                 if (bp->detail == 1) {
+-                    push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state),
+-                               bp->event_x / effective_scale(s), bp->event_y / effective_scale(s));
++                    float at[2] = { bp->event_x / effective_scale(s), bp->event_y / effective_scale(s) };
++                    if (type == XCB_BUTTON_RELEASE) x11_dragged(s, bp->root_x, bp->root_y, at);
++                    push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state), at[0], at[1]);
+                 } else if (type == XCB_BUTTON_PRESS && (bp->detail == 4 || bp->detail == 5)) {
+                     ui_linux_push(s, (HostEvent){ .kind = EV_SCROLL, .mods = x11_pointer_mods(s, bp->state),
+                                                  .b = (bp->detail == 4 ? 24 : -24) * 16, .t_ns = mono_ns() });
+@@ -1490,7 +1520,9 @@
+     s->x11_xkb_names_len = 0u;
+     if (s->xkb_st) { xkb_state_unref(s->xkb_st); s->xkb_st = NULL; }
+     if (s->xkb_map) { xkb_keymap_unref(s->xkb_map); s->xkb_map = NULL; }
++    panel_list(s, false);
+     if (s->xcb) {
++        if (s->x11_blank) xcb_free_cursor(s->xcb, s->x11_blank);
+         if (s->xwin) { xcb_destroy_window(s->xcb, s->xwin); s->xwin = 0; }
+         if (s->x11_argb_colormap) xcb_free_colormap(s->xcb, s->x11_argb_colormap);
+         xcb_disconnect(s->xcb);
+@@ -1662,3 +1694,86 @@
+ #else
+ typedef int ui_linux_x11_stub_t;
+ #endif
++
++// ---- What panel_linux.h asks of a panel, for desktops without the layer shell.
++UI_LINUX_INTERNAL bool x11_panel_read(LinuxShell *s, BloodLinuxPanel *out) {
++    float at[2];
++    if (!x11_panel_origin(s, at)) return false;
++    xcb_query_pointer_reply_t *p = xcb_query_pointer_reply(s->xcb, xcb_query_pointer(s->xcb, s->xroot), NULL);
++    if (!p) return false;
++    // The child of the root is the panel, or the frame a window manager put around it.
++    bool ours = p->child == s->xwin;
++    if (!ours && p->child != XCB_NONE) {
++        xcb_query_pointer_reply_t *in = xcb_query_pointer_reply(s->xcb, xcb_query_pointer(s->xcb, p->child), NULL);
++        ours = in && in->child == s->xwin;
++        free(in);
++    }
++    double x = p->root_x / s->scale - at[0], y = p->root_y / s->scale - at[1];
++    *out = (BloodLinuxPanel){
++        .x = (int32_t)lroundf(at[0]), .y = (int32_t)lroundf(at[1]), .hand_x = x, .hand_y = y,
++        .inside = ours && s->ptr_inside && x >= 0 && y >= 0 && x < s->w_pt && y < s->h_pt,
++        .down = (p->mask & XCB_BUTTON_MASK_1) != 0, .focused = s->focused, .on_output = true, .x11 = true,
++    };
++    free(p);
++    return true;
++}
++
++static void x11_ask_root(LinuxShell *s, xcb_atom_t what, uint32_t a, uint32_t b, uint32_t c) {
++    xcb_client_message_event_t cm = { .response_type = XCB_CLIENT_MESSAGE, .format = 32, .window = s->xwin, .type = what };
++    cm.data.data32[0] = a;
++    cm.data.data32[1] = b;
++    cm.data.data32[3] = c;
++    xcb_send_event(s->xcb, 0, s->xroot, XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY, (const char *)&cm);
++}
++
++UI_LINUX_INTERNAL bool x11_panel_layer(LinuxShell *s, uint32_t layer, uint32_t keyboard) {
++    if (!ui_shell_core_is_visible(&s->core)) return false; // a window manager only listens for shown windows
++    if (s->x11_layer != layer + 1u) {
++        s->x11_layer = layer + 1u;
++        x11_ask_root(s, s->net_state, layer >= 2u, s->net_above, 1u);
++        x11_ask_root(s, s->net_state, layer < 2u, intern(s->xcb, "_NET_WM_STATE_BELOW"), 1u);
++        x11_ask_root(s, s->net_state, layer == 3u, s->net_full, 1u);
++    }
++    if (keyboard == 1u && !s->focused) {
++        xcb_atom_t active = intern(s->xcb, "_NET_ACTIVE_WINDOW");
++        if (active != XCB_ATOM_NONE) x11_ask_root(s, active, 2u, XCB_CURRENT_TIME, 0u);
++    }
++    xcb_flush(s->xcb);
++    return true;
++}
++
++UI_LINUX_INTERNAL bool x11_panel_touch(LinuxShell *s, const int32_t *part) {
++#ifdef X11_HAS_SHAPE
++    const xcb_query_extension_reply_t *shape = xcb_get_extension_data(s->xcb, &xcb_shape_id);
++    if (!shape || !shape->present) return false;
++    float k = effective_scale(s);
++    if (part) {
++        xcb_rectangle_t r = { (int16_t)floorf((float)part[0] * k), (int16_t)floorf((float)part[1] * k),
++                              (uint16_t)ceilf((float)part[2] * k), (uint16_t)ceilf((float)part[3] * k) };
++        xcb_shape_rectangles(s->xcb, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT, XCB_CLIP_ORDERING_UNSORTED, s->xwin, 0, 0, 1, &r);
++    } else xcb_shape_mask(s->xcb, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT, s->xwin, 0, 0, XCB_NONE);
++    xcb_flush(s->xcb);
++    return true;
++#else
++    (void)s, (void)part;
++    return false;
++#endif
++}
++
++UI_LINUX_INTERNAL void x11_panel_hide_cursor(LinuxShell *s, bool hide) {
++    if (hide && !s->x11_blank) {
++        xcb_pixmap_t dot = xcb_generate_id(s->xcb);
++        xcb_create_pixmap(s->xcb, 1, dot, s->xroot, 1, 1);
++        xcb_gcontext_t gc = xcb_generate_id(s->xcb);
++        uint32_t zero = 0;
++        xcb_create_gc(s->xcb, gc, dot, XCB_GC_FOREGROUND, &zero);
++        xcb_poly_fill_rectangle(s->xcb, dot, gc, 1, &(xcb_rectangle_t){ 0, 0, 1, 1 });
++        s->x11_blank = xcb_generate_id(s->xcb);
++        xcb_create_cursor(s->xcb, s->x11_blank, dot, dot, 0, 0, 0, 0, 0, 0, 0, 0);
++        xcb_free_gc(s->xcb, gc);
++        xcb_free_pixmap(s->xcb, dot);
++    }
++    uint32_t cursor = hide ? s->x11_blank : XCB_NONE;
++    xcb_change_window_attributes(s->xcb, s->xwin, XCB_CW_CURSOR, &cursor);
++    xcb_flush(s->xcb);
++}
+--- a/pkg/ui/package.blood
++++ b/pkg/ui/package.blood
+@@ -43,7 +43,6 @@
+                 "optional=freetype",
+                 "optional=dbus-1",
+             ]
+-            ld_flags: ["-L/usr/local/lib", "-Wl,-rpath,/usr/local/lib"]
+         }
+         // Zero-external-DLL Windows native desktop shell: owned D3D12 + DirectWrite + Win32/DComp + UIA.
+         windows: Link {
