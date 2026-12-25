@@ -28,7 +28,8 @@ static int lock_file = -1;
 static struct timespec last_call;
 static Monitor monitors[MOST_MONITORS];
 static int monitor_count;
-static bool resting;
+static bool resting, reshape;
+static float zoom = 1.0f;
 
 static bool due(double *last, double every) {
     double now = now_ms();
@@ -112,13 +113,21 @@ void widget_set_level(int level) {
     blood_linux_panel_layer(WIDGET, level == LEVEL_DESKTOP ? LAYER_BOTTOM : LAYER_TOP, KEYS_NONE);
 }
 
+void widget_zoom(float k) {
+    reshape = k != zoom;
+    zoom = k;
+}
+
 double widget_now_ms(void) { return now_ms(); }
 
 void widget_pointer(WidgetPointer *out) {
     BloodLinuxPanel own;
     memset(out, 0, sizeof *out);
     if (!blood_linux_panel_read(WIDGET, &own)) return;
-    *out = (WidgetPointer){ (float)own.hand_x, (float)own.hand_y, own.inside, own.down };
+    *out = (WidgetPointer){
+        (float)own.hand_x, (float)own.hand_y, own.inside, own.down,
+        (float)(own.x + own.hand_x * zoom), (float)(own.y + own.hand_y * zoom),
+    };
 }
 
 static bool nothing_at(int x, int y) {
@@ -134,10 +143,10 @@ void widget_screen(WidgetScreen *out, int with_taskbar) {
     if (!m) return;
     Box all = m->whole;
     int x = (all.left + all.right) / 2, y = (all.top + all.bottom) / 2;
-    out->left = (float)m->free.left;
-    out->top = (float)m->free.top;
-    out->right = (float)m->free.right;
-    out->bottom = (float)m->free.bottom;
+    out->left = (float)m->free.left / zoom;
+    out->top = (float)m->free.top / zoom;
+    out->right = (float)m->free.right / zoom;
+    out->bottom = (float)m->free.bottom / zoom;
     out->free_left = nothing_at(all.left - 1, y);
     out->free_top = nothing_at(x, all.top - 1);
     out->free_right = nothing_at(all.right, y);
@@ -147,10 +156,11 @@ void widget_screen(WidgetScreen *out, int with_taskbar) {
 int widget_shape(float x, float y, float w, float h) {
     static float last[4] = { -1.0f };
     float now[4] = { x, y, w, h };
-    if (!memcmp(now, last, sizeof now)) return 1;
+    if (!reshape && !memcmp(now, last, sizeof now)) return 1;
     int32_t part[4] = { (int32_t)floorf(x), (int32_t)floorf(y), (int32_t)ceilf(w), (int32_t)ceilf(h) };
     if (!blood_linux_panel_touch(WIDGET, w > 0.0f ? part : NULL)) return 0;
     memcpy(last, now, sizeof now);
+    reshape = false;
     return 1;
 }
 

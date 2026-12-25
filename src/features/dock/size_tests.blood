@@ -1,0 +1,85 @@
+namespace testblood
+
+fn near(a: f32, b: f32) -> bool { (a - b).abs() < 0.01 }
+
+test "a new size keeps the corner that is docked in its place" {
+    for (dock_x, dock_y) in [(0i32, 0i32), (1, 0), (1, 1), (-1, 1), (0, -1)] {
+        for size in [75i64, 113, 150] {
+            let d = dock_at(Place { x: 800.0, y: 400.0, dock_x, dock_y })
+            d.floor = 700.0
+            scale_dock(mut d, size, 300.0)
+            let k = zoom_of(d)
+            assert if dock_x > 0 { near((d.place.x + WIDTH) * k, 1100.0) } else { near(d.place.x * k, 800.0) }
+            assert if dock_y > 0 { near((d.place.y + 300.0) * k, 700.0) && near(d.floor * k, 700.0) } else { near(d.place.y * k, 400.0) }
+        }
+    }
+}
+
+test "pulling the free corner away makes it larger from any side" {
+    for (dock_x, dock_y) in [(0i32, 0i32), (1, 0), (1, 1), (-1, 1)] {
+        let d = dock_at(Place { dock_x, dock_y })
+        let (x, y) = (if dock_x > 0 { -150.0f32 } else { 150.0 }, if dock_y > 0 { -150.0f32 } else { 150.0 })
+        assert pinched(d, 300.0, x, y) == 150 && pinched(d, 300.0, 0.0 - x * 0.5, 0.0 - y * 0.5) == 75
+        assert pinched(d, 300.0, 0.0, 0.0) == FULL
+    }
+}
+
+test "the sizes go round, skip what does not fit, and follow a size made by hand" {
+    assert next_size(100, LARGEST) == 125 && next_size(150, LARGEST) == 75 && next_size(113, LARGEST) == 125
+    assert next_size(125, 134) == 75 && size_place(110) == 1 && size_place(160) == 3
+    let short = Screen { right: 1000.0, bottom: WINDOW_H * 1.25 }
+    assert largest_on(short, 1.0) == 125 && largest_on(desk(), 1.0) == LARGEST && largest_on(Screen {}, 1.0) == LARGEST
+}
+
+test "a large gauge does not sit on a taskbar that is lower than it" {
+    let bar = Screen { bar_top: 928.0, bar_bottom: 960.0, ..barred() }
+    assert bar_spot(1300.0, fits_bar(bar, 1.0)) is .Some(_) && bar_spot(1300.0, fits_bar(bar, 1.5)) is .None
+    assert bar_spot(1300.0, fits_bar(barred(), 1.1)) is .Some(_)
+}
+
+test "the size survives a restart, and a strange one is ignored" {
+    let s = State {}
+    s.dock.size = 113
+    let again = State {}
+    read_prefs(mut again, prefs_text(s))
+    assert again.dock.size == 113 && choice_text(again, SCALE) == "113%"
+    for text in ["size 20", "size 900", "size x"] { read_prefs(mut again, text) }
+    assert again.dock.size == 113
+}
+
+test "a click on the size changes it and is remembered" {
+    let vars = std.sys.EnvMap.from([("LOCALAPPDATA", "C:/data")])?
+    provide { std.sys.Clock.Fixed, std.sys.MemFs, std.sys.Env.Fixed(move vars) } {
+        let s = fresh(cornered(), Board {})
+        send(mut s, .Choose { row: SCALE }, 1000.0, AWAY)
+        assert s.dock.size == 125 && s.dock.place.x == desk().right - WIDTH && s.dock.place.y == 0.0
+        let again = State {}
+        load_prefs(mut again)
+        assert again.dock.size == 125 && load_place() is .Some(p) && p.dock_x == 1
+    }
+}
+
+test "the corner is dragged without moving the widget" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        let s = fresh(Place { x: 500.0, y: 300.0 }, Board {})
+        send(mut s, .Pinch, 1000.0, Pointer { desk_x: 800.0, desk_y: 600.0, down: 1 })
+        assert s.dock.pinch.on && s.dock.size == FULL
+        send(mut s, .Pinch, 1010.0, Pointer { desk_x: 860.0, desk_y: 600.0 + 0.2 * s.board.tall, down: 1 })
+        assert s.dock.size == 120 && near(s.dock.place.x * 1.2, 500.0) && near(s.dock.place.y * 1.2, 300.0)
+        send(mut s, .Pinched, 1020.0, AWAY)
+        assert !s.dock.pinch.on && s.dock.size == 120
+    }
+}
+
+test "the corner takes the drag, not the card" {
+    let s = State {}
+    s.attention.awake = true
+    s.attention.life = 1.0
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let y = s.board.tall - 6.0
+    w.input_with(mut s, .Down { x: WIDTH - 6.0, y }, draw, on_list_only)
+    w.input_with(mut s, .Move { x: WIDTH + 20.0, y: y + 20.0 }, draw, on_list_only)
+    assert s.dock.pinch.on && s.dock.place.x == START_X
+}

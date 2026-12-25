@@ -5,6 +5,8 @@ namespace testblood
     Close
     DragBy { dx: f32, dy: f32 }
     Dropped
+    Pinch
+    Pinched
     ToggleOnTop
     Arrange
     Tab { options: bool }

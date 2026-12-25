@@ -11,6 +11,7 @@ fn on_list_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds
         .MoveRow { by } => move_row(mut s.board, by)
         .DropRow => drop_row(mut s.board)
         .Choose { row } => choose(mut s, row)
+        .Pinch => s.dock.pinch.on = true
         .DragBy { dx, .. } => s.dock.place.x += dx + 1000.0
         _ => {}
     }

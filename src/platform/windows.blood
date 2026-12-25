@@ -15,7 +15,7 @@ pub struct Sample {
 }
 
 @repr(C) @derive(Copy)
-pub struct Pointer { x: f32 = 0.0, y: f32 = 0.0, inside: i32 = 0, down: i32 = 0 }
+pub struct Pointer { x: f32 = 0.0, y: f32 = 0.0, inside: i32 = 0, down: i32 = 0, desk_x: f32 = 0.0, desk_y: f32 = 0.0 }
 
 @repr(C) @derive(Copy)
 pub struct Screen {
@@ -80,6 +80,7 @@ pub service Windows {
     fn now_ms() -> f64
     fn pointer() -> Pointer
     fn screen(taskbar: bool) -> Screen
+    fn zoom(k: f32)
     fn shape(part: ui.Rect) -> bool
     fn calm() -> bool
     fn music() -> Track
@@ -121,6 +122,7 @@ layer Windows.Live: Windows needs { Native } {
         Native.screen(mut out, if taskbar { 1 } else { 0 })
         out
     }
+    fn zoom(k: f32) { Native.zoom(k) }
     fn shape(part: ui.Rect) -> bool { Native.shape(part.x, part.y, part.w, part.h) != 0 }
     fn calm() -> bool { Native.calm() != 0 }
     fn music() -> Track {
@@ -170,6 +172,7 @@ extern service Native {
     fn now_ms() -> f64 = "widget_now_ms"
     fn pointer(mut out: Pointer) = "widget_pointer"
     fn screen(mut out: Screen, taskbar: i32) = "widget_screen"
+    fn zoom(k: f32) = "widget_zoom"
     fn shape(x: f32, y: f32, w: f32, h: f32) -> i32 = "widget_shape"
     fn calm() -> i32 = "widget_calm"
     fn music(mut out: Track) = "widget_music"

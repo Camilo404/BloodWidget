@@ -33,7 +33,7 @@ typedef struct {
     unsigned int can_seek;
 } MediaTrack;
 
-typedef struct { float x, y; int inside, down; } WidgetPointer;
+typedef struct { float x, y; int inside, down; float desk_x, desk_y; } WidgetPointer;
 
 typedef struct {
     float left, top, right, bottom;

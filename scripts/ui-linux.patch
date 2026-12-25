@@ -9,7 +9,7 @@
 +
 +typedef struct {
 +    int32_t x, y;               // its origin, across all outputs
-+    double hand_x, hand_y;      // the pointer, from that origin
++    double hand_x, hand_y;      // the pointer, from that origin, in the points of its content
 +    bool inside, down, focused;
 +    bool on_output;             // false after its output is gone
 +    bool x11;                   // a window of X11, where there is no layer shell
@@ -222,7 +222,7 @@
      // The size above assumed the largest limit; a smaller one can break its fit to buffer_scale.
      // Re-check without eagerly configuring the swapchain when (gw, gh, es) did not change.
      if (ui_gpu_max_dim(s->gpu) < UI_MAX_IMAGE_DIM) {
-@@ -1292,6 +1309,178 @@
+@@ -1292,6 +1309,180 @@
      return 1;
  }
  
@@ -283,8 +283,8 @@
 +    WaylandRegistry *reg = wayland_registry(s);
 +    double x, y;
 +    if (!reg || !reg->placed || !g_cursor || !g_cursor(&x, &y)) return false;
-+    s->ptr_x = x - reg->x;
-+    s->ptr_y = y - reg->y;
++    s->ptr_x = (x - reg->x) / ui_scale_of(s);
++    s->ptr_y = (y - reg->y) / ui_scale_of(s);
 +    return true;
 +}
 +
@@ -382,7 +382,9 @@
 +    if (s->kind == UI_SURFACE_XCB) return x11_panel_touch(s, part);
 +    struct wl_region *region = part ? wl_compositor_create_region(s->wl_comp) : NULL;
 +    if (part && !region) return false;
-+    if (region) wl_region_add(region, part[0], part[1], part[2], part[3]);
++    float k = ui_scale_of(s);
++    if (region) wl_region_add(region, (int32_t)floorf((float)part[0] * k), (int32_t)floorf((float)part[1] * k),
++                              (int32_t)ceilf((float)part[2] * k), (int32_t)ceilf((float)part[3] * k));
 +    wl_surface_set_input_region(s->wl_surf, region);
 +    if (region) wl_region_destroy(region);
 +    panel_commit(s);
@@ -531,7 +533,7 @@
 +        ours = in && in->child == s->xwin;
 +        free(in);
 +    }
-+    double x = p->root_x / s->scale - at[0], y = p->root_y / s->scale - at[1];
++    double k = ui_scale_of(s), x = (p->root_x / s->scale - at[0]) / k, y = (p->root_y / s->scale - at[1]) / k;
 +    *out = (BloodLinuxPanel){
 +        .x = (int32_t)lroundf(at[0]), .y = (int32_t)lroundf(at[1]), .hand_x = x, .hand_y = y,
 +        .inside = ours && s->ptr_inside && x >= 0 && y >= 0 && x < s->w_pt && y < s->h_pt,

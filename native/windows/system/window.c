@@ -44,6 +44,14 @@ int widget_called(void) { return call && WaitForSingleObject(call, 0) == WAIT_OB
 
 static float scale_of(HWND w) { return (float)GetDpiForWindow(w) / 96.0f; }
 
+static float zoom = 1.0f;
+static BOOL reshape;
+
+void widget_zoom(float k) {
+    reshape = k != zoom;
+    zoom = k;
+}
+
 static BOOL fills_monitor(HWND w, LONG slack) {
     MONITORINFO mi = { .cbSize = sizeof mi };
     RECT r;
@@ -172,7 +180,9 @@ void widget_pointer(WidgetPointer *out) {
     POINT p;
     RECT r;
     if (!own || !GetCursorPos(&p) || !GetWindowRect(own, &r)) return;
-    float scale = scale_of(own);
+    float dpi = scale_of(own), scale = dpi * zoom;
+    out->desk_x = (float)p.x / dpi;
+    out->desk_y = (float)p.y / dpi;
     out->x = (float)(p.x - r.left) / scale;
     out->y = (float)(p.y - r.top) / scale;
     out->inside = GetAncestor(WindowFromPoint(p), GA_ROOT) == own;
@@ -189,7 +199,7 @@ void widget_screen(WidgetScreen *out, int with_taskbar) {
     HWND own = own_window();
     MONITORINFO mi = { .cbSize = sizeof mi };
     if (!own || !GetMonitorInfoW(monitor_of(own), &mi)) return;
-    float scale = scale_of(own);
+    float scale = scale_of(own) * zoom;
     RECT m = mi.rcMonitor, w = mi.rcWork;
     LONG mx = (m.left + m.right) / 2, my = (m.top + m.bottom) / 2;
     out->left = (float)w.left / scale;
@@ -221,10 +231,10 @@ int widget_shape(float x, float y, float w, float h) {
         cleared = TRUE;
     }
     float now[4] = { x, y, w, h };
-    if (!memcmp(now, last, sizeof now)) return 1;
+    if (!reshape && !memcmp(now, last, sizeof now)) return 1;
     HRGN part = NULL;
     if (w > 0.0f) {
-        float scale = scale_of(own);
+        float scale = scale_of(own) * zoom;
         part = CreateRectRgn((int)(x * scale), (int)(y * scale), (int)((x + w) * scale + 0.99f), (int)((y + h) * scale + 0.99f));
         if (!part) return 0;
     }
@@ -233,6 +243,7 @@ int widget_shape(float x, float y, float w, float h) {
         return 0;
     }
     memcpy(last, now, sizeof now);
+    reshape = FALSE;
     return 1;
 }
 

@@ -1,0 +1,122 @@
+namespace testblood
+
+const FULL: i64 = 100
+const SMALLEST: i64 = 75
+const LARGEST: i64 = 160
+const SIZES: [i64; 4] = [75, 100, 125, 150]
+const CORNER: f32 = 16.0
+
+@derive(Copy)
+pub struct Pinch { on: bool = false, from: i64 = FULL, x: f32 = 0.0, y: f32 = 0.0 }
+
+fn zoom_of(d: Dock) -> f32 { d.size.to_f32() / FULL.to_f32() }
+
+fn largest_on(on: Screen, zoom: f32) -> i64 {
+    if !known(on) { return LARGEST }
+    std.num.clamp(((on.bottom - on.top) * zoom / WINDOW_H * FULL.to_f32()).to_i64(), SMALLEST, LARGEST)
+}
+
+fn next_size(now: i64, most: i64) -> i64 {
+    for one in SIZES { if one > now && one <= most { return one } }
+    SIZES[0]
+}
+
+fn size_place(now: i64) -> u64 {
+    let best: u64 = 0
+    for i in 0..4 { if (SIZES[i] - now).abs() < (SIZES[best] - now).abs() { best = i } }
+    best
+}
+
+fn scale_dock(mut d: Dock, size: i64, tall: f32) {
+    let k = zoom_of(d) / (size.to_f32() / FULL.to_f32())
+    let (x, y) = (d.place.x, if d.place.dock_y > 0 { d.floor - tall } else { d.place.y })
+    d.size = size
+    d.floor = d.floor * k
+    d.place.x = if d.place.dock_x > 0 { (x + WIDTH) * k - WIDTH } else { x * k }
+    d.place.y = if d.place.dock_y > 0 { d.floor - tall } else { y * k }
+    d.slip_x = still(0.0)
+    d.slip_y = still(0.0)
+    d.fly_x = Flight {}
+    d.fly_y = Flight {}
+}
+
+fn pinched(d: Dock, tall: f32, x: f32, y: f32) -> i64 {
+    let across = if d.place.dock_x > 0 { 0.0 - WIDTH } else { WIDTH }
+    let down = if d.place.dock_y > 0 { 0.0 - tall } else { tall }
+    let more = ((x - d.pinch.x) * across + (y - d.pinch.y) * down) / (across * across + down * down)
+    d.pinch.from + std.f32.floor(more * FULL.to_f32() + 0.5).to_i64()
+}
+
+fn fits_bar(on: Screen, zoom: f32) -> Screen {
+    if zoom > 1.0 && on.bar_bottom - on.bar_top < BAR_H - 0.5 { Screen { gaps: [0.0; 8], ..on } } else { on }
+}
+
+fn screen_of(s: State, taskbar: bool) -> Screen needs { Windows } { fits_bar(Windows.screen(taskbar), zoom_of(s.dock)) }
+
+fn set_size(mut s: State, size: i64) needs { Windows } {
+    let size = std.num.clamp(size, SMALLEST, largest_on(Windows.screen(false), zoom_of(s.dock)))
+    if size == s.dock.size { return }
+    scale_dock(mut s.dock, size, s.board.tall)
+    Windows.zoom(zoom_of(s.dock))
+    s.shape = ui.Rect.zero()
+}
+
+fn step_size(mut s: State) needs { Windows } {
+    set_size(mut s, next_size(s.dock.size, largest_on(Windows.screen(false), zoom_of(s.dock))))
+    let on = screen_of(s, on_bar(s.dock.place))
+    if known(on) {
+        s.dock.place = flush(s.dock.place, on, s.board.tall)
+        s.dock.floor = floor_of(s.dock.place, on)
+    }
+    fit_shape(mut s, true)
+}
+
+fn pinch(mut s: State) needs { Windows } {
+    let at = Windows.pointer()
+    if !s.dock.pinch.on {
+        s.dock.pinch = Pinch { on: true, from: s.dock.size, x: at.desk_x, y: at.desk_y }
+        return
+    }
+    set_size(mut s, pinched(s.dock, s.board.tall, at.desk_x, at.desk_y))
+    fit_shape(mut s, false)
+}
+
+fn corner_spot(s: State) -> ui.Rect {
+    let at = card(s)
+    ui.Rect.new(
+        if s.dock.place.dock_x > 0 { at.x } else { at.right() - CORNER },
+        if s.dock.place.dock_y > 0 { at.y } else { at.bottom() - CORNER }, CORNER, CORNER,
+    )
+}
+
+fn paint_corner(left: bool, top: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
+    let st = pen(DOT, color)
+    for row in 0..3 {
+        for col in 0..(row + 1) {
+            let (x, y) = (11.0 - col.to_f32() * 4.0, 4.0 + row.to_f32() * 4.0)
+            let y = if top { CORNER - y } else { y }
+            let x = if left { CORNER - x } else { x }
+            line(mut c, x - 1.0, y, x + 1.0, y, st)
+        }
+    }
+}
+
+fn corner_view(mut v: ui.View<Msg>, s: State) {
+    let seen = if s.dock.pinch.on { 1.0 } else { open_part(s) * s.attention.life * (1.0 - s.board.list) }
+    if seen < 0.01 { return }
+    let (left, top) = (s.dock.place.dock_x > 0, s.dock.place.dock_y > 0)
+    let faint = faded(mut v, seen)
+    let button = v.style(ui.Style { hover_bg: .Some(gray(44)) })
+    v.row("spot", room(corner_spot(s), faint, .End)) { mut v =>
+        v.stack("touch", ui.Box { w: .Fixed(CORNER), h: .Fixed(CORNER), style: button }) { mut v =>
+            v.canvas("ink", ui.Size { w: CORNER, h: CORNER }) { mut c, _ => paint_corner(left, top, if s.dock.pinch.on { accent(s) } else { gray(110) }, mut c) }
+        }
+        v.on_drag { ev =>
+            match ev.kind {
+                .Start => .Some(.Pinch)
+                .Move => .Some(.Pinch)
+                _ => .Some(.Pinched)
+            }
+        }
+    }
+}

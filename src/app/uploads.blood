@@ -11,6 +11,13 @@ const FAR_BYTES: u64 = SKY_W * LARGEST_CELL * SKY_H * LARGEST_CELL * 4
 @derive(Copy)
 struct Far { cover: u32 = 0, print: Option<ArtLook> = .None, sky: Option<Look> = .None, cell: u64 = 0 }
 
+fn send_size(mut r: ui.app.Runner<Pane, Msg>, size: i64) -> bool needs { ui.WindowHost } {
+    let done = false
+    let _ = r.with_window(.Widget) { mut sh => done = sh.set_ui_scale((size * 10).to_u64()) }
+    r.invalidate(.Widget)
+    done
+}
+
 fn send_cover(mut r: ui.app.Runner<Pane, Msg>, track: Track, mut art: std.bytes.Bytes) -> bool needs { Windows, ui.WindowHost } {
     if !Windows.cover(mut art.slice_mut(0, ART_BYTES)) { return false }
     send_art(mut r, .Widget, COVER_SLOT, art, track.cover_w.to_u64(), track.cover_h.to_u64())

@@ -31,13 +31,14 @@ Then open BloodWidget from the app launcher. It needs a graphics driver with Vul
 ## Features
 
 - **Docking:** drag or throw it to an edge or a corner. At the edges, the gauge shows the hour, the cover, the sound and the meters in numbers; in a corner, the hour, the date and the meters.
+- **Size:** drag the dotted corner of the open widget to make it from 75% to 160% of its size, or click SIZE in the settings. A gauge too tall for the taskbar waits just above it.
 - **Taskbar:** drop it on the Windows taskbar and it stays in the free space between the icons, or just above while there is no room. It needs the taskbar of the main screen, at the bottom and always visible. Only on Windows.
 - **Clock and sky:** the sun and the moon cross the sky with the hour, with the real phase, lunar eclipses and meteor showers, all worked out offline. It does not know where you are: sunrise and sunset are always drawn at 6:00 and 18:00.
 - **Music:** whatever plays through the media controls of Windows, or through MPRIS on Linux, drawn as bars, waves, an oscilloscope or a printed cover.
 - **Meters:** CPU, RAM, GPU and network use, with the busiest program. One shows its last minute as a graph and the others are bars; click a bar to open its graph instead. They turn red when use or GPU heat stays high; you choose the limits.
 - **Cat:** it walks along the open graph, dances to the music and sleeps at night. It can be sent away.
 - **Ambient mode:** after 2, 5 or 10 minutes without touching the PC, the clock, the sky and the cover fill the screen where the widget is, and the music is handled there as in the widget. The pointer hides when it stays still; Esc or the X brings everything back. The moon in the top bar starts it at once. It waits while a full-screen app is open there or a program keeps the display on, such as a video. It is off until you turn it on in the settings.
-- **Settings:** one page to choose and reorder the parts, and another for the clock format, the ambient mode, the alarms, the language (English or Spanish), starting with the PC, and notices of new versions. Scroll, or drag the bar at the right, to see them all.
+- **Settings:** one page to choose and reorder the parts, and another for the clock format, the ambient mode, the size, the alarms, the language (English or Spanish), starting with the PC, and notices of new versions. Scroll, or drag the bar at the right, to see them all.
 - **Finding it:** open it again and the widget that is already running unfolds and comes to the front for a few seconds.
 - **Out of the way:** keep it on top or on the desktop. On top, it hides behind full-screen apps. It follows the setting of the system for animations.
 

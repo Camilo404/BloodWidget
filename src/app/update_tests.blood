@@ -9,6 +9,7 @@ layer PretendWindows(now: f64, at: Pointer, hidden: bool, idle: f32, leave: bool
     fn now_ms() -> f64 { now }
     fn pointer() -> Pointer { at }
     fn screen(taskbar: bool) -> Screen { if taskbar { barred() } else { desk() } }
+    fn zoom(_k: f32) {}
     fn shape(_part: ui.Rect) -> bool { true }
     fn calm() -> bool { false }
     fn music() -> Track { Track {} }

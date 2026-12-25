@@ -50,6 +50,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         v.stack("empty", whole()) { mut v => empty_view(mut v, s) }
         v.stack("list", whole()) { mut v => list_view(mut v, s) }
         v.stack("bar", whole()) { mut v => bar_view(mut v, s) }
+        v.stack("corner", whole()) { mut v => corner_view(mut v, s) }
         if s.dock.lit.x > 0.0 { v.canvas("edge", ui.Size { w: WIDTH, h: WINDOW_H }) { mut c, _ => paint_edge(s, mut c) } }
     }
     v.on_input { move e =>

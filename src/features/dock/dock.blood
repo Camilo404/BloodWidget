@@ -23,6 +23,8 @@ pub struct Place {
 pub struct Dock {
     place: Place = Place {}
     floor: f32 = 0.0
+    size: i64 = FULL
+    pinch: Pinch = Pinch {}
     side_x: i32 = 0
     side_y: i32 = 0
     fold_x: ui.motion.Pose = still(0.0)
@@ -78,7 +80,8 @@ fn known(on: Screen) -> bool { on.right > on.left }
 
 fn origin(d: Dock, tall: f32) -> (f32, f32) {
     let y = if d.place.dock_y > 0 { d.floor - tall } else { d.place.y }
-    (std.f32.floor(d.place.x + d.slip_x.x + 0.5), std.f32.floor(y + d.slip_y.x + 0.5))
+    let k = zoom_of(d)
+    (std.f32.floor((d.place.x + d.slip_x.x) * k + 0.5) / k, std.f32.floor((y + d.slip_y.x) * k + 0.5) / k)
 }
 
 fn flush(p: Place, on: Screen, tall: f32) -> Place {

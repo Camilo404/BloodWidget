@@ -6,10 +6,11 @@ const SOUND_FRAME: i64 = 16
 
 fn shell(s: State, mut sh: ui.app.Shell<Pane, Msg>) {
     let (x, y) = origin(s.dock, s.board.tall)
+    let k = zoom_of(s.dock)
     sh.window_with(Pane.Widget, "BloodWidget", ui.app.WindowSpec {
         kind: .FloatingPanel {
             size: ui.app.Size.new(WIDTH, WINDOW_H)
-            origin: .Some(ui.app.Point.new(x, y))
+            origin: .Some(ui.app.Point.new(std.f32.floor(x * k + 0.5), std.f32.floor(y * k + 0.5)))
             close: .Close
             visible: !s.hidden
         }
@@ -40,6 +41,7 @@ pub fn main() -> u8 {
         s.english = Windows.english()
         load_prefs(mut s)
         settle_board(mut s)
+        Windows.zoom(zoom_of(s.dock))
         let boot = ui.Cmds.new<Msg>()
         update(mut s, .Tick, mut boot)
         let r = ui.app.Runner.open<Pane, Msg>()
@@ -47,6 +49,7 @@ pub fn main() -> u8 {
         r.font(FACE_DISPLAY, "Impact")
         r.font(FACE_STRONG, "Cascadia Mono", 2)
         let sent: u32 = 0
+        let sized = FULL
         let sky = std.bytes.Bytes.zeroed(SKY_BYTES)
         let above: Option<Look> = .None
         let art = std.bytes.Bytes.zeroed(ART_BYTES)
@@ -61,6 +64,7 @@ pub fn main() -> u8 {
             { mut s, move msg, mut cmds => update(mut s, move msg, mut cmds) },
         ) {
             if r.has_open_error(Pane.Widget) { return 2 }
+            if s.dock.size != sized && send_size(mut r, s.dock.size) { sized = s.dock.size }
             let track = s.player.track
             if track.cover != sent && track.cover_w > 0 && send_cover(mut r, track, mut art) { sent = track.cover }
             if art_look(s) is .Some(look) && shown != .Some(look) && look.cover == sent && send_print(mut r, look, art, mut drawn) { shown = .Some(look) }

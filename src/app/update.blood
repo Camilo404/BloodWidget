@@ -19,8 +19,15 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
             fit_shape(mut s, false)
         }
         .Dropped => {
-            land(mut s.dock, Windows.screen(true), s.board.tall)
+            land(mut s.dock, screen_of(s, true), s.board.tall)
             keep_place(s)
+        }
+        .Pinch => pinch(mut s)
+        .Pinched => {
+            s.dock.pinch.on = false
+            fit_shape(mut s, true)
+            let _ = save_prefs(s)
+            let _ = save_place(s.dock.place)
         }
         .ToggleOnTop => {
             s.dock.place.on_top = !s.dock.place.on_top
@@ -68,6 +75,10 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
                 let _ = Windows.set_autostart(!s.autostart)
                 s.autostart = Windows.autostart()
             } else {
+                if row == SCALE {
+                    step_size(mut s)
+                    let _ = save_place(s.dock.place)
+                }
                 choose(mut s, row)
                 if row == UPDATES { look_for_release(mut s) }
                 let _ = save_prefs(s)
@@ -117,7 +128,7 @@ fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
     watch_rest(mut s)
     watch_meteors(mut s)
     tend_pet(mut s)
-    if Windows.pointer().down == 0 && !s.dock.dragging && !sliding(s) { keep_on_screen(mut s.dock, Windows.screen(on_bar(s.dock.place)), s.board.tall) }
+    if Windows.pointer().down == 0 && !s.dock.dragging && !s.dock.pinch.on && !sliding(s) { keep_on_screen(mut s.dock, screen_of(s, on_bar(s.dock.place)), s.board.tall) }
     Windows.set_level(level_now(s))
     fit_shape(mut s, true)
 }
@@ -132,7 +143,7 @@ fn on_frame(mut s: State) needs { Windows } {
     attend(mut s.attention, now, at, here)
     if docked(s.dock.place) && unseen(s.attention, now) { s.board.editing = false }
     s.attention.hand = if s.attention.awake && here && at.down == 0 && shut(s) < 0.05 { .Some((at.x, at.y)) } else { .None }
-    if s.dock.dragging && at.down != 0 { follow(mut s.dock, Windows.screen(true), s.board.tall, dt) }
+    if s.dock.dragging && at.down != 0 { follow(mut s.dock, screen_of(s, true), s.board.tall, dt) }
     animate(mut s, dt)
     hear(mut s, now)
     watch_programs(mut s, now)
@@ -169,7 +180,7 @@ fn tell_time(mut s: State) needs { std.sys.Clock } {
 }
 
 fn fit_shape(mut s: State, again: bool) needs { Windows } {
-    let still = !sliding(s) && !board_moving(s) && !s.dock.dragging
+    let still = !sliding(s) && !board_moving(s) && !s.dock.dragging && !s.dock.pinch.on
     let want = if still { card(s) } else { ui.Rect.zero() }
     if want == s.shape && !again { return }
     if Windows.shape(want) { s.shape = want }
