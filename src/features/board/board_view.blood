@@ -99,7 +99,7 @@ fn sheet_view(mut v: ui.View<Msg>, s: State, shown: f32) {
         v.row("how", room(on_sheet(PAD, 74.0, 260.0, 18.0), faded(mut v, parts), .Start)) { mut v =>
             v.text("what", say(s.english, "arrastra: orden. ", "drag: order. "), calm)
             v.text("mark", "▸ ", mark)
-            v.text("text", say(s.english, "clic: ver u ocultar", "click: show or hide"), bright)
+            v.text("text", say(s.english, "clic: ver o no", "click: show or hide"), bright)
         }
         for m in 0..MODULES { if s.board.held != .Some(m) { list_row(mut v, s, m, parts) } }
         if s.board.held is .Some(m) { list_row(mut v, s, m, parts) }

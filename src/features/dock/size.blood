@@ -122,12 +122,16 @@ fn set_size(mut s: State, size: i64) needs { Windows } {
 
 fn step_size(mut s: State) needs { Windows } {
     set_size(mut s, next_size(s.dock.size, most_size(s)))
+    bring_in(mut s)
+    fit_shape(mut s, true)
+}
+
+fn bring_in(mut s: State) needs { Windows } {
     let on = Windows.screen(on_bar(s.dock.place))
     if known(on) {
         s.dock.place = flush(s.dock.place, on, s.board.tall)
         s.dock.floor = floor_of(s.dock.place, on)
     }
-    fit_shape(mut s, true)
 }
 
 fn pinch(mut s: State) needs { Windows } {

@@ -59,6 +59,31 @@ test "the pointer opens the gauge only if it stays" {
     }
 }
 
+test "made larger by its corner it ends whole on the screen" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        for (by, moves) in [(200.0f32, true), (-100.0, false)] {
+            let s = fresh(Place { x: 1200.0, y: 2400.0 }, Board {})
+            let from = Pointer { desk_x: 1490.0, desk_y: 1400.0, down: 1, inside: 1 }
+            let to = Pointer { desk_x: 1490.0 + by, desk_y: 1400.0 + by, down: 1, inside: 1 }
+            send(mut s, .Pinch, 1000.0, from)
+            send(mut s, .Pinch, 1010.0, to)
+            let held = s.dock.place
+            send(mut s, .Pinched, 1020.0, to)
+            assert (s.dock.size > FULL) == moves && (s.dock.place != held) == moves
+            assert !moves || s.dock.place.y + s.board.tall <= desk().bottom
+        }
+    }
+}
+
+test "it finds its place on the taskbar in the first frame" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        let s = fresh(Place { x: 600.0, y: 900.0, dock_y: ON_BAR }, Board {})
+        assert !s.placed
+        send(mut s, .Frame, 1000.0, AWAY)
+        assert s.placed && s.dock.floor == floor_of(s.dock.place, barred()) && s.dock.floor > barred().bar_top
+    }
+}
+
 test "left alone it falls asleep, and only a docked one closes its list" {
     provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
         for (place, stays) in [(cornered(), false), (Place { x: 900.0, y: 300.0 }, true)] {

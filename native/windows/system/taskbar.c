@@ -110,12 +110,25 @@ static DWORD WINAPI follow_taskbar(void *unused) {
     }
 }
 
+static BOOL guess_taskbar(Taskbar *out) {
+    static ULONGLONG asked_at;
+    ULONGLONG at = GetTickCount64();
+    if (!asked_at) asked_at = at;
+    HWND bar = taskbar_window();
+    if (at - asked_at > BAR_STALE_MS || !bar || !lies_at_bottom(bar, &out->at)) return FALSE;
+    out->gaps[0] = (Span){ out->at.left, out->at.right };
+    out->count = 1;
+    return TRUE;
+}
+
 BOOL taskbar_read(HMONITOR on, Taskbar *out) {
     start_worker(&bar_wake, FALSE, follow_taskbar);
     if (bar_wake) SetEvent(bar_wake);
     AcquireSRWLockShared(&bar_lock);
     *out = bar_latest;
-    BOOL fresh = bar_latest_at && GetTickCount64() - bar_latest_at <= BAR_STALE_MS;
+    BOOL looked = bar_latest_at != 0;
+    BOOL fresh = looked && GetTickCount64() - bar_latest_at <= BAR_STALE_MS;
     ReleaseSRWLockShared(&bar_lock);
+    if (!looked) fresh = guess_taskbar(out);
     return fresh && out->count > 0 && MonitorFromRect(&out->at, MONITOR_DEFAULTTONEAREST) == on;
 }

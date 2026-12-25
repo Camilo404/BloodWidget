@@ -235,6 +235,16 @@ static void the_taskbar_is_free_between_its_buttons(void) {
     CHECK(gaps_between(many, 5, (Span){ 0, 1200 }, gaps) == MOST_GAPS);
 }
 
+static void the_taskbar_is_all_free_until_it_is_read(void) {
+    Taskbar bar;
+    RECT at;
+    HWND window = taskbar_window();
+    ZeroMemory(&bar, sizeof bar);
+    BOOL here = window && lies_at_bottom(window, &at);
+    CHECK(guess_taskbar(&bar) == here);
+    CHECK(!here || (bar.count == 1 && bar.gaps[0].from == at.left && bar.gaps[0].to == at.right));
+}
+
 int main(void) {
     if (FAILED(CoInitializeEx(NULL, COINIT_MULTITHREADED))) return 2;
     a_tone_lights_its_own_band();
@@ -249,6 +259,7 @@ int main(void) {
     long_names_are_cut_whole();
     a_release_is_read_from_its_address();
     the_taskbar_is_free_between_its_buttons();
+    the_taskbar_is_all_free_until_it_is_read();
     printf("native: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

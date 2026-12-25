@@ -28,6 +28,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
         .Pinch => pinch(mut s)
         .Pinched => {
             s.dock.pinch.on = false
+            if s.dock.size > s.dock.pinch.from { bring_in(mut s) }
             fit_shape(mut s, true)
             let _ = save_prefs(s)
             let _ = save_place(kept_place(s.dock))
@@ -132,11 +133,17 @@ fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
     watch_meteors(mut s)
     tend_pet(mut s)
     if Windows.pointer().down == 0 && !s.dock.dragging && !s.dock.pinch.on && !sliding(s) {
-        fit_bar(mut s)
-        keep_on_screen(mut s.dock, Windows.screen(on_bar(s.dock.place)), s.board.tall)
+        settle_place(mut s)
     }
     Windows.set_level(level_now(s))
     fit_shape(mut s, true)
+}
+
+fn settle_place(mut s: State) needs { Windows } {
+    fit_bar(mut s)
+    let on = Windows.screen(on_bar(s.dock.place))
+    keep_on_screen(mut s.dock, on, s.board.tall)
+    s.placed = known(on)
 }
 
 fn on_frame(mut s: State) needs { Windows } {
@@ -150,6 +157,7 @@ fn on_frame(mut s: State) needs { Windows } {
     if docked(s.dock.place) && unseen(s.attention, now) { s.board.editing = false }
     s.attention.hand = if s.attention.awake && here && at.down == 0 && shut(s) < 0.05 { .Some((at.x, at.y)) } else { .None }
     if s.dock.dragging && at.down != 0 { follow(mut s.dock, Windows.screen(true), s.board.tall, dt) }
+    if !s.placed && !s.dock.dragging { settle_place(mut s) }
     animate(mut s, dt)
     hear(mut s, now)
     watch_programs(mut s, now)

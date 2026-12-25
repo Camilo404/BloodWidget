@@ -45,6 +45,7 @@ pub struct State {
     busy: Busy = Busy {}
     busy_ms: f64 = 0.0
     hidden: bool = false
+    placed: bool = false
     raised: bool = false
     calm: bool = false
     day24: bool = false
