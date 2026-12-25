@@ -1,0 +1,108 @@
+namespace testblood
+
+fn with_tools() -> State {
+    let s = State {}
+    s.board.no_tools = false
+    settle_board(mut s)
+    s
+}
+
+fn on_tools_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .Pick { text } => s.tools.last.kind = if text { PICK_TEXT } else { PICK_COLOR }
+        .CopyColor { i } => s.tools.last.value = i.to_i32() + 100
+        _ => {}
+    }
+    move cmds
+}
+
+test "a color is written and read in the same way" {
+    for c in [0u32, 0xffffff, 0xd4213d, 0x00000a] { assert read_hex(hex(c)) == .Some(c) }
+    assert hex(0x00ab0f) == "00AB0F"
+    for text in ["", "12345", "1234567", "12345G", "d4213d", "ñ1234"] { assert read_hex(text) is .None }
+}
+
+test "the newest color comes first, once, and the oldest leaves" {
+    let t = Tools {}
+    for c in 1u32..10 { keep_color(mut t, c) }
+    assert t.count == 8 && t.colors == [9, 8, 7, 6, 5, 4, 3, 2]
+    keep_color(mut t, 5)
+    assert t.count == 8 && t.colors == [5, 9, 8, 7, 6, 4, 3, 2]
+    let few = Tools {}
+    keep_color(mut few, 7)
+    keep_color(mut few, 0)
+    keep_color(mut few, 7)
+    assert few.count == 2 && few.colors[0] == 7 && few.colors[1] == 0
+}
+
+test "the colors survive a restart, and damaged ones are left out" {
+    let s = State {}
+    assert !prefs_text(s).contains("colors")
+    for c in [0xd4213du32, 0x000000, 0x00ff7f] { keep_color(mut s.tools, c) }
+    let again = State {}
+    read_prefs(mut again, prefs_text(s))
+    assert again.tools.count == 3 && again.tools.colors == s.tools.colors
+    read_prefs(mut again, "colors 112233,zz,445566,,1")
+    assert again.tools.count == 2 && again.tools.colors[1] == 0x445566
+}
+
+test "the tools have a place only where they work" {
+    let s = State {}
+    assert !chosen(s.board, TOOLS) && s.board.tall == 336.0
+    let able = with_tools()
+    assert chosen(able.board, TOOLS) && able.board.tall == 336.0 + GAP + EACH[TOOLS].tall && meters(able.board) == 4
+}
+
+test "a click on each tool and on a color asks for it" {
+    let s = with_tools()
+    keep_color(mut s.tools, 0x112233)
+    keep_color(mut s.tools, 0x445566)
+    let top = s.board.spot[TOOLS].y
+    for (x, y, kind, value) in [(40.0f32, 10.0f32, PICK_COLOR, 0i32), (120.0, 10.0, PICK_TEXT, 0), (PAD + 40.0, 36.0, 0, 101), (PAD + 140.0, 36.0, 0, 0)] {
+        s.tools.last = Pick {}
+        let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        w.input_with(mut s, .Down { x, y: top + y }, draw, on_tools_only)
+        w.input_with(mut s, .Up { x, y: top + y }, draw, on_tools_only)
+        assert s.tools.last.kind == kind && s.tools.last.value == value
+    }
+}
+
+test "a picked color is kept, and the widget stays a moment to tell it" {
+    let vars = std.sys.EnvMap.from([("LOCALAPPDATA", "C:/data")])?
+    provide { std.sys.Clock.Fixed, std.sys.Env.Fixed(move vars), std.sys.MemFs } {
+        let s = fresh(cornered(), Board { no_tools: false })
+        send(mut s, .Pick { text: false }, 1000.0, AWAY)
+        assert s.tools.busy && moving(s)
+        send(mut s, .Frame, 1010.0, AWAY)
+        assert !s.tools.busy && s.tools.count == 1 && s.tools.colors[0] == 0x123456 && tools_note(s) == "copiado"
+        send(mut s, .Frame, 1000.0 + CALL_STAY, AWAY)
+        assert s.attention.awake
+        send(mut s, .Frame, 1100.0 + CALL_STAY + LINGER, AWAY)
+        assert !s.attention.awake
+        let again = State {}
+        load_prefs(mut again)
+        assert again.tools.colors[0] == 0x123456
+    }
+}
+
+test "each ending is told in few letters, and leaving says nothing" {
+    let s = with_tools()
+    s.now_ms = 1000.0
+    s.tools.told_ms = 1000.0
+    for en in [false, true] {
+        s.english = en
+        for result in [0i32, 2, 3] {
+            for kind in [PICK_COLOR, PICK_TEXT] {
+                for value in [0i32, 42, 65535] {
+                    s.tools.last = Pick { kind, result, value }
+                    let n = tools_note(s).len()
+                    assert n > 0 && n <= 13
+                }
+            }
+        }
+    }
+    s.now_ms += TOLD_MS
+    assert tools_note(s) == ""
+}

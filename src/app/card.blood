@@ -45,7 +45,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         v.row("card", room(at, ui.StyleId.none(), .Start)) { mut v => v.rect("face", ui.Box { w: .Fixed(at.w), h: .Fixed(at.h), style: face }) }
         v.stack("clock", whole()) { mut v => clock_view(mut v, s) }
         v.stack("player", whole()) { mut v => player_view(mut v, s) }
-        for m in CPU..MODULES { v.stack(EACH[m].key, whole()) { mut v => meter(mut v, s, m) } }
+        for m in CPU..TOOLS { v.stack(EACH[m].key, whole()) { mut v => meter(mut v, s, m) } }
+        v.stack("tools", whole()) { mut v => tools_view(mut v, s) }
         v.stack("pet", whole()) { mut v => pet_view(mut v, s) }
         v.stack("empty", whole()) { mut v => empty_view(mut v, s) }
         v.stack("list", whole()) { mut v => list_view(mut v, s) }

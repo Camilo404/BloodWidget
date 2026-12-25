@@ -28,7 +28,7 @@ fn board_text(b: Board) -> str {
 
 fn parse_board(text: str) -> Board {
     let b = Board {}
-    let named: [bool; 7] = [false; 7]
+    let named: [bool; 8] = [false; 8]
     let n: u64 = 0
     for word in text.trim().split(" ") {
         for m in 0..MODULES {

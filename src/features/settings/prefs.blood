@@ -96,7 +96,8 @@ fn on_off(on: bool) -> str { if on { "on" } else { "off" } }
 fn prefs_text(s: State) -> str {
     let l = s.vitals.limits
     let tongue = if s.tongue_chosen { "language ${if s.english { "en" } else { "es" }}\n" } else { "" }
-    "hours ${if s.day24 { "24" } else { "12" }}\nload ${l.load.to_i64()}\nmemory ${l.memory.to_i64()}\nheat ${l.heat.to_i64()}\nupdates ${on_off(s.updates)}\nsound ${VISUAL_KEYS[s.visual]}\npet ${on_off(s.pet_on)}\nambient ${s.ambient.after.to_i64()}\nsize ${s.dock.chosen}\ntheme ${if s.theme_auto { "auto" } else { THEMES[s.theme].key }}\ncity ${city_key(s)}\nopen ${EACH[s.board.lead].key}\n${tongue}"
+    let colors = if s.tools.count > 0 { "colors ${colors_text(s.tools)}\n" } else { "" }
+    "hours ${if s.day24 { "24" } else { "12" }}\nload ${l.load.to_i64()}\nmemory ${l.memory.to_i64()}\nheat ${l.heat.to_i64()}\nupdates ${on_off(s.updates)}\nsound ${VISUAL_KEYS[s.visual]}\npet ${on_off(s.pet_on)}\nambient ${s.ambient.after.to_i64()}\nsize ${s.dock.chosen}\ntheme ${if s.theme_auto { "auto" } else { THEMES[s.theme].key }}\ncity ${city_key(s)}\nopen ${EACH[s.board.lead].key}\n${tongue}${colors}"
 }
 
 fn read_prefs(mut s: State, text: str) {
@@ -134,7 +135,8 @@ fn read_choice(mut s: State, key: str, value: str) {
         s.dock.chosen = read_size(value, s.dock.chosen)
         s.dock.size = s.dock.chosen
     }
-    if key == "open" { for m in CPU..MODULES { if value == EACH[m].key { s.board.lead = m } } }
+    if key == "colors" { read_colors(mut s.tools, value) }
+    if key == "open" { for m in CPU..TOOLS { if value == EACH[m].key { s.board.lead = m } } }
     if key == CHOICE_KEYS[LOAD] { s.vitals.limits.load = named(LEVELS, value, l.load) }
     if key == CHOICE_KEYS[MEMORY] { s.vitals.limits.memory = named(LEVELS, value, l.memory) }
     if key == CHOICE_KEYS[HEAT] { s.vitals.limits.heat = named(HEATS, value, l.heat) }

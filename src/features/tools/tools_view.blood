@@ -1,0 +1,78 @@
+namespace testblood
+
+const TOOL_H: f32 = 20.0
+const SWATCH: ui.Size = ui.Size { w: 29.0, h: 16.0 }
+const SWATCH_STEP: f32 = 33.0
+const SWATCH_KEYS: [str; 8] = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"]
+
+fn paint_dropper(color: ui.Color, mut c: ui.canvas.Ctx) {
+    line(mut c, 9.0, 2.0, 12.0, 5.0, pen(3.0, color))
+    line(mut c, 6.5, 4.5, 9.5, 7.5, pen(1.0, color))
+    line(mut c, 7.5, 6.5, 2.5, 11.5, pen(2.0, color))
+}
+
+fn paint_reader(color: ui.Color, mut c: ui.canvas.Ctx) {
+    let st = pen(1.0, color)
+    for x in [0.5f32, 13.5] {
+        line(mut c, x, 1.0, x, 4.0, st)
+        line(mut c, x, 10.0, x, 13.0, st)
+    }
+    for y in [0.5f32, 13.5] {
+        line(mut c, 0.0, y, 3.0, y, st)
+        line(mut c, 11.0, y, 14.0, y, st)
+    }
+    line(mut c, 4.0, 4.0, 10.0, 4.0, pen(2.0, color))
+    line(mut c, 7.0, 4.0, 7.0, 11.0, pen(2.0, color))
+}
+
+fn paint_swatch(t: u64, fill: Option<ui.Color>, mut c: ui.canvas.Ctx) {
+    if fill is .Some(color) { line(mut c, 0.0, SWATCH.h * 0.5, SWATCH.w, SWATCH.h * 0.5, pen(SWATCH.h, color)) }
+    let st = pen(1.0, gray(t, if fill is .Some(_) { 96 } else { 44 }))
+    line(mut c, 0.0, 0.5, SWATCH.w, 0.5, st)
+    line(mut c, 0.0, SWATCH.h - 0.5, SWATCH.w, SWATCH.h - 0.5, st)
+    line(mut c, 0.5, 0.0, 0.5, SWATCH.h, st)
+    line(mut c, SWATCH.w - 0.5, 0.0, SWATCH.w - 0.5, SWATCH.h, st)
+}
+
+fn tools_view(mut v: ui.View<Msg>, s: State) {
+    let seen = open_part(s) * s.board.spot[TOOLS].seen * (1.0 - s.board.list)
+    if seen < 0.01 { return }
+    let t = s.theme
+    let open = seen > 0.7
+    let color = accent(s)
+    let top = s.board.spot[TOOLS].y
+    let faint = faded(mut v, seen)
+    let name = letters(mut v, ink(t), strong(14.0))
+    let button = v.style(ui.Style { hover_bg: .Some(gray(t, 44)) })
+    let over: Option<u64> = .None
+    v.row("swatches", room(ui.Rect.new(PAD, top + 28.0, GRAPH_W, SWATCH.h), faint, .Start)) { mut v =>
+        let here = v.scope_id()
+        for i in 0..SWATCHES {
+            let full = i < s.tools.count
+            if full && v.is_hovered(here.child(SWATCH_KEYS[i])) { over = .Some(i) }
+            let fill: Option<ui.Color> = if full { .Some(solid(s.tools.colors[i])) } else { .None }
+            v.stack(SWATCH_KEYS[i], ui.Box { w: .Fixed(if i + 1 == SWATCHES { SWATCH.w } else { SWATCH_STEP }), h: .Fixed(SWATCH.h) }) { mut v =>
+                v.canvas("ink", SWATCH) { mut c, _ => paint_swatch(t, fill, mut c) }
+            }
+            if open && full { v.on_click(.CopyColor { i }) }
+        }
+    }
+    v.row("tools", room(ui.Rect.new(PAD - 4.0, top, 156.0, TOOL_H), faint, .Start)) { mut v =>
+        for text in [false, true] {
+            v.row(if text { "text" } else { "color" }, ui.Box { w: .Fixed(76.0), h: .Fixed(TOOL_H), pad: ui.Insets.xy(4.0, 0.0), align: .Center, style: button }) { mut v =>
+                v.canvas("icon", ui.Size { w: 19.0, h: 14.0 }) { mut c, _ => if text { paint_reader(color, mut c) } else { paint_dropper(color, mut c) } }
+                v.text("name", if text { say(s.english, "TEXTO", "TEXT") } else { "COLOR" }, name)
+            }
+            if open { v.on_click(.Pick { text }) }
+        }
+    }
+    let told = tools_note(s)
+    let shown = if over is .Some(i) && !tools_told(s) { "#${hex(s.tools.colors[i])}" } else { told }
+    if shown.len() == 0 { return }
+    let mark = letters(mut v, color, mono())
+    let words = letters(mut v, ink(t), mono())
+    v.row("told", room(ui.Rect.new(PAD + 150.0, top, GRAPH_W - 150.0, TOOL_H), faint, .End)) { mut v =>
+        v.text("mark", "▸ ", mark)
+        v.text("text", shown, words)
+    }
+}

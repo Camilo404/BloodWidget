@@ -1,7 +1,7 @@
 namespace testblood
 
 const HEAD_H: f32 = 20.0
-const LATE: f32 = 0.27 / (MODULES - CPU - 1).to_f32()
+const LATE: f32 = 0.27 / (TOOLS - CPU - 1).to_f32()
 
 fn lens(s: State) -> Option<f32> {
     let .Some((x, y)) = s.attention.hand else { return .None }

@@ -11,5 +11,5 @@ test "pointing at a title and pointing at its graph are different things" {
 }
 
 test "every graph is drawn whole once the widget is open" {
-    for i in 0..(MODULES - CPU) { assert drawn_part(0.0, i) == 1.0 && drawn_part(1.0, i) == 0.0 }
+    for i in 0..(TOOLS - CPU) { assert drawn_part(0.0, i) == 1.0 && drawn_part(1.0, i) == 0.0 }
 }

@@ -28,6 +28,10 @@ layer PretendWindows(now: f64, at: Pointer, hidden: bool, idle: f32, leave: bool
     fn busiest() -> Busy { Busy { cpu: 12.0 } }
     fn autostart() -> bool { hidden }
     fn set_autostart(_on: bool) -> bool { true }
+    fn can_pick() -> bool { true }
+    fn pick(_text: bool, _english: bool) {}
+    fn picked() -> Pick { Pick { serial: 1, kind: PICK_COLOR, value: 0x123456 } }
+    fn copy_color(_color: u32) -> bool { true }
 }
 
 const CALLED: f64 = 70000.0

@@ -7,7 +7,10 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
     if s.ambient.on && !(msg is .Tick) && !(msg is .Frame) && !(msg is .Wake) { s.ambient.moved_ms = Windows.now_ms() }
     match move msg {
         .Tick => on_tick(mut s)
-        .Frame => on_frame(mut s)
+        .Frame => {
+            on_frame(mut s)
+            if watch_tools(mut s) { let _ = save_prefs(s) }
+        }
         .Close => cmds.quit()
         .Wake => {
             s.now_ms = Windows.now_ms()
@@ -54,6 +57,11 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
         }
         .Rest => ask_rest(mut s, Windows.now_ms())
         .Leave => leave_rest(mut s)
+        .Pick { text } => {
+            s.now_ms = Windows.now_ms()
+            start_pick(mut s, text)
+        }
+        .CopyColor { i } => copy_swatch(mut s, i, Windows.now_ms())
         .Volume { by } => turn_volume(mut s, by, Windows.now_ms())
         .Arrange => {
             s.board.editing = !s.board.editing
@@ -123,6 +131,7 @@ fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
         s.board.no_battery = s.vitals.now.no_battery != 0
         s.tick_ms = s.now_ms
     }
+    s.board.no_tools = !Windows.can_pick()
     s.calm = Windows.calm()
     look_for_release(mut s)
     hear(mut s, s.now_ms)

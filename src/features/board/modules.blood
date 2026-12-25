@@ -3,7 +3,7 @@ namespace testblood
 // To add a module: one line here, its number, and its place in the arrays of Board and parse_board, which need a written size.
 struct Module { key: str, title: str, title_en: str, hint: str, hint_en: str, tall: f32 }
 
-const EACH: [Module; 7] = [
+const EACH: [Module; 8] = [
     Module { key: "clock", title: "RELOJ", title_en: "CLOCK", hint: "hora y luna", hint_en: "time and moon", tall: 66.0 },
     Module { key: "music", title: "MÚSICA", title_en: "MUSIC", hint: "cuando suena algo", hint_en: "while it plays", tall: 64.0 },
     Module { key: "cpu", title: "CPU", title_en: "CPU", hint: "uso y pico", hint_en: "use and peak", tall: 64.0 },
@@ -11,6 +11,7 @@ const EACH: [Module; 7] = [
     Module { key: "gpu", title: "GPU", title_en: "GPU", hint: "uso y calor", hint_en: "use and heat", tall: 64.0 },
     Module { key: "net", title: "RED", title_en: "NET", hint: "bajada y subida", hint_en: "down and up", tall: 64.0 },
     Module { key: "battery", title: "BAT", title_en: "BAT", hint: "carga y tiempo", hint_en: "charge and time", tall: 64.0 },
+    Module { key: "tools", title: "ÚTILES", title_en: "TOOLS", hint: "color y texto", hint_en: "color and text", tall: 44.0 },
 ]
 const MODULES: u64 = EACH.len
 const CLOCK: u64 = 0
@@ -20,6 +21,7 @@ const RAM: u64 = 3
 const GPU: u64 = 4
 const NET: u64 = 5
 const BATTERY: u64 = 6
+const TOOLS: u64 = 7
 
 const PAD: f32 = 20.0
 const TOP: f32 = 42.0
@@ -27,7 +29,7 @@ const GAP: f32 = 18.0
 const METER_GAP: f32 = 14.0
 const SHUT_H: f32 = 28.0
 const ROWS_Y: f32 = 96.0
-const ROW_H: f32 = 32.0
+const ROW_H: f32 = 28.0
 const WIDTH: f32 = 300.0
 const WINDOW_H: f32 = tallest()
 const LIST_H: f32 = first_tall()
@@ -35,12 +37,12 @@ const LIST_H: f32 = first_tall()
 @derive(Copy, Eq)
 pub struct Spot { y: f32 = 0.0, seen: f32 = 0.0, open: f32 = 0.0, row: f32 = 0.0 }
 
-fn is_meter(m: u64) -> bool { m >= CPU }
+fn is_meter(m: u64) -> bool { m >= CPU && m < TOOLS }
 
 fn height_of(m: u64, open: bool) -> f32 { if is_meter(m) && !open { SHUT_H } else { EACH[m].tall } }
 
-fn lay(order: [u64; 7], here: [bool; 7], lead: Option<u64>) -> ([Spot; 7], f32) {
-    let out = [Spot {}; 7]
+fn lay(order: [u64; 8], here: [bool; 8], lead: Option<u64>) -> ([Spot; 8], f32) {
+    let out = [Spot {}; 8]
     let end: f32 = 0.0
     let last = CLOCK
     for i in 0..MODULES {
@@ -55,20 +57,21 @@ fn lay(order: [u64; 7], here: [bool; 7], lead: Option<u64>) -> ([Spot; 7], f32) 
     (out, if end == 0.0 { TOP + EACH[CLOCK].tall + PAD } else { end + PAD })
 }
 
-fn in_order() -> [u64; 7] {
-    let out = [0u64; 7]
+fn in_order() -> [u64; 8] {
+    let out = [0u64; 8]
     for m in 0..MODULES { out[m] = m }
     out
 }
 
-fn at_first() -> [bool; 7] {
-    let out = [true; 7]
+fn at_first() -> [bool; 8] {
+    let out = [true; 8]
     out[MUSIC] = false
     out[BATTERY] = false
+    out[TOOLS] = false
     out
 }
 
-fn first_spots() -> [Spot; 7] { lay(in_order(), at_first(), .Some(CPU)).0 }
+fn first_spots() -> [Spot; 8] { lay(in_order(), at_first(), .Some(CPU)).0 }
 
 fn first_tall() -> f32 { lay(in_order(), at_first(), .Some(CPU)).1 }
 

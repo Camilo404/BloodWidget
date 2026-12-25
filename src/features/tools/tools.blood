@@ -1,0 +1,112 @@
+namespace testblood
+
+const SWATCHES: u64 = 8
+const TOLD_MS: f64 = 4000.0
+const PICK_COLOR: i32 = 1
+const PICK_TEXT: i32 = 2
+const PICK_DONE: i32 = 0
+const PICK_CANCELLED: i32 = 1
+const PICK_NO_READER: i32 = 3
+const PICK_READING: i32 = 2
+const DIGITS: [str; 16] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"]
+
+@derive(Copy)
+pub struct Tools {
+    colors: [u32; 8] = [0; 8]
+    count: u64 = 0
+    busy: bool = false
+    last: Pick = Pick {}
+    told_ms: f64 = -10000.0
+}
+
+fn hex(c: u32) -> str {
+    let out = ""
+    for i in 0u32..6 { out = "${out}${DIGITS[(c >> (20 - 4 * i) & 15).to_u64()]}" }
+    out
+}
+
+fn read_hex(text: str) -> Option<u32> {
+    if text.len() != 6 { return .None }
+    let out: u32 = 0
+    for b in std.bytes.of_str(text) {
+        let digit: u32 = if b >= '0' && b <= '9' { (b - '0').to_u32() } else if b >= 'A' && b <= 'F' { (b - 'A').to_u32() + 10 } else { return .None }
+        out = out * 16 + digit
+    }
+    .Some(out)
+}
+
+fn keep_color(mut t: Tools, c: u32) {
+    let at = std.num.min(t.count, SWATCHES - 1)
+    for i in 0..t.count { if t.colors[i] == c { at = i } }
+    if at == t.count { t.count += 1 }
+    while at > 0 {
+        t.colors[at] = t.colors[at - 1]
+        at -= 1
+    }
+    t.colors[0] = c
+}
+
+fn colors_text(t: Tools) -> str {
+    let out = ""
+    for i in 0..t.count { out = "${out}${if i > 0 { "," } else { "" }}${hex(t.colors[i])}" }
+    out
+}
+
+fn read_colors(mut t: Tools, text: str) {
+    t.count = 0
+    for word in text.split(",") {
+        if t.count == SWATCHES { return }
+        if read_hex(word) is .Some(c) {
+            t.colors[t.count] = c
+            t.count += 1
+        }
+    }
+}
+
+fn start_pick(mut s: State, text: bool) needs { Windows } {
+    if s.tools.busy || s.board.no_tools { return }
+    Windows.pick(text, s.english)
+    s.tools.busy = true
+    s.tools.told_ms = -TOLD_MS
+}
+
+fn watch_tools(mut s: State) -> bool needs { Windows } {
+    if !s.tools.busy { return false }
+    s.attention.seen_ms = s.now_ms
+    let p = Windows.picked()
+    if p.state != 0 {
+        s.tools.last = p
+        return false
+    }
+    s.tools.busy = false
+    s.tools.last = p
+    s.attention.awake = true
+    s.attention.touched = false
+    if p.result == PICK_CANCELLED { return false }
+    s.tools.told_ms = s.now_ms
+    s.attention.seen_ms = s.now_ms + CALL_STAY
+    if p.kind != PICK_COLOR || p.result != PICK_DONE { return false }
+    keep_color(mut s.tools, p.value.to_u32())
+    true
+}
+
+fn copy_swatch(mut s: State, i: u64, now: f64) needs { Windows } {
+    if i >= s.tools.count { return }
+    let ok = Windows.copy_color(s.tools.colors[i])
+    s.tools.last = Pick { kind: PICK_COLOR, result: if ok { PICK_DONE } else { 2 }, value: s.tools.colors[i].to_i32() }
+    s.now_ms = now
+    s.tools.told_ms = now
+}
+
+fn tools_told(s: State) -> bool { s.now_ms - s.tools.told_ms < TOLD_MS }
+
+fn tools_note(s: State) -> str {
+    let p = s.tools.last
+    if s.tools.busy { return if p.state == PICK_READING { say(s.english, "leyendo", "reading") } else { say(s.english, "elige", "choose") } }
+    if !tools_told(s) { return "" }
+    if p.result == PICK_NO_READER { return say(s.english, "sin lector", "no reader") }
+    if p.result != PICK_DONE { return say(s.english, "no copiado", "not copied") }
+    if p.kind == PICK_COLOR { return say(s.english, "copiado", "copied") }
+    if p.value == 0 { return say(s.english, "sin texto", "no text") }
+    say(s.english, "${p.value} letras", "${p.value} letters")
+}

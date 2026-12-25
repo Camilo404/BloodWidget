@@ -71,6 +71,9 @@ pub struct Release { major: i32 = -1, minor: i32 = -1, patch: i32 = -1 }
 @repr(C) @derive(Copy)
 pub struct Rest { idle_ms: f32 = 0.0, scale: f32 = 1.0, x: f32 = 0.0, y: f32 = 0.0, w: f32 = 0.0, h: f32 = 0.0, hand_x: f32 = 0.0, hand_y: f32 = 0.0, busy: i32 = 0, leave: i32 = 0 }
 
+@repr(C) @derive(Copy)
+pub struct Pick { serial: i32 = 0, state: i32 = 0, kind: i32 = 0, result: i32 = 0, value: i32 = 0 }
+
 @derive(Copy, Eq) pub enum Level { Desktop, Top, Taskbar }
 
 @derive(Copy, Eq) pub enum Order { PlayPause, Next, Previous }
@@ -103,6 +106,10 @@ pub service Windows {
     fn busiest() -> Busy
     fn autostart() -> bool
     fn set_autostart(on: bool) -> bool
+    fn can_pick() -> bool
+    fn pick(text: bool, english: bool)
+    fn picked() -> Pick
+    fn copy_color(color: u32) -> bool
 }
 
 layer Windows.Live: Windows needs { Native } {
@@ -160,6 +167,14 @@ layer Windows.Live: Windows needs { Native } {
     }
     fn autostart() -> bool { Native.autostart() != 0 }
     fn set_autostart(on: bool) -> bool { Native.set_autostart(if on { 1 } else { 0 }) != 0 }
+    fn can_pick() -> bool { Native.can_pick() != 0 }
+    fn pick(text: bool, english: bool) { Native.pick(if text { PICK_TEXT } else { PICK_COLOR }, if english { 1 } else { 0 }) }
+    fn picked() -> Pick {
+        let out = Pick {}
+        Native.picked(mut out)
+        out
+    }
+    fn copy_color(color: u32) -> bool { Native.copy_color(color) != 0 }
     fn sound() -> Sound {
         let out = Sound {}
         Native.sound(mut out)
@@ -195,4 +210,8 @@ extern service Native {
     fn busiest(mut out: Busy) = "widget_busiest"
     fn autostart() -> i32 = "widget_autostart"
     fn set_autostart(on: i32) -> i32 = "widget_set_autostart"
+    fn can_pick() -> i32 = "widget_can_pick"
+    fn pick(what: i32, english: i32) = "widget_pick"
+    fn picked(mut out: Pick) = "widget_picked"
+    fn copy_color(color: u32) -> i32 = "widget_copy_color"
 }

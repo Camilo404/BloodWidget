@@ -37,6 +37,7 @@ Then open BloodWidget from the app launcher. It needs a graphics driver with Vul
 - **Music:** whatever plays through the media controls of Windows, or through MPRIS on Linux, drawn as bars, waves, an oscilloscope or a printed cover. If a song plays but this PC makes no sound for five seconds, it says so: it may be muted, or playing on another device, as Spotify can do.
 - **Meters:** CPU, RAM, GPU and network use, with the busiest program. One shows its last minute as a graph and the others are bars; click a bar to open its graph instead. They turn red when use or GPU heat stays high; you choose the limits.
 - **Battery:** in a laptop, one more meter with the charge and the time left, or the time until it is full. It turns red at 20% if it is not plugged in.
+- **Tools:** COLOR freezes the screen and shows it enlarged around the pointer; click, or move with the arrow keys and press Enter, and the color is copied as `#D4213D`. The last eight stay in the widget, and a click copies one again. TEXT copies the words inside the area you drag over, in any window or picture, read by Windows itself in the languages you have installed; it can mistake a letter, so check what matters. Esc leaves both. Only on Windows.
 - **Cat:** it walks along the open graph, dances to the music and sleeps at night or when the battery is low. It runs after the pointer when you move it over the graph, watches the falling stars, and stays up the night a meteor shower is at its peak. It can be sent away.
 - **Ambient mode:** after 2, 5 or 10 minutes without touching the PC, the clock, the sky and the cover fill the screen where the widget is, and the music is handled there as in the widget. The pointer hides when it stays still; Esc or the X brings everything back. The moon in the top bar starts it at once. It waits while a full-screen app is open there or a program keeps the display on, such as a video. It is off until you turn it on in the settings.
 - **Themes:** dark, pink, light or night; click THEME in the settings. Choose auto to have the light one while the sun is up and the night one after sunset, at the hours of your city. The dark one takes its color from the cover of the song, and the others keep their own.
@@ -58,6 +59,7 @@ GPU readings come from the NVIDIA driver, or from the Windows performance counte
 
 - The settings stay in `%LOCALAPPDATA%\BloodWidget`, or in `~/.config/BloodWidget` on Linux. Delete that folder to reset the widget.
 - It listens to the speakers' output to draw the sound, never to a microphone, and stores no audio.
+- The color and text tools look at the screen only when you click them. The picture stays in memory, is read on this PC and is forgotten at once; only the last colors are saved.
 - It uses the internet for new versions only if you turn that on: it asks GitHub once a day, and downloads nothing until you click the arrow in the top bar. On Linux the arrow opens the page of the release.
 - On Linux, some players such as Spotify give the address of the cover and not the picture, so the widget downloads it from there.
 
@@ -94,7 +96,7 @@ You need Clang 19 or later, `curl`, `git`, `patch`, `pkg-config`, `unzip` and th
 | Path | What it holds |
 |---|---|
 | `src/app/` | The window, the state and the events |
-| `src/features/` | One folder for each part: `ambient`, `board`, `clock`, `dock`, `meters`, `music`, `pet`, `settings` and `sky` |
+| `src/features/` | One folder for each part: `ambient`, `board`, `clock`, `dock`, `meters`, `music`, `pet`, `settings`, `sky` and `tools` |
 | `src/platform/` | The `Windows` service, the only way from Blood to C |
 | `src/shared/` | Motion, words, colors and fonts |
 | `native/` | The C code: `windows/` and `linux/` have the same functions for each system, and `shared/` what both use: the sound and color math, and in `widget.h` the data they hand to Blood, which must match `src/platform/windows.blood` |

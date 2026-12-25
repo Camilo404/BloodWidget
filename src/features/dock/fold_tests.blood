@@ -47,11 +47,12 @@ test "the gauge fits whatever modules show" {
         for (dock_x, dock_y) in [(1i32, 0i32), (0, -1), (1, -1), (-1, 1), (0, ON_BAR)] {
             let s = folded(Place { dock_x, dock_y })
             s.board.no_battery = false
+            s.board.no_tools = false
             for m in 0..MODULES { s.board.shown[m] = bits >> m & 1 == 1 }
             settle_board(mut s)
             let g = gauge(s)
             assert g.x >= 0.0 && g.y >= 0.0 && g.right() <= WIDTH && g.bottom() <= WINDOW_H
-            for m in CPU..MODULES {
+            for m in CPU..TOOLS {
                 let bar = slot(s, rank(s.board, m)).graph
                 if s.board.shown[m] { assert bar.x > g.x && bar.right() < g.right() && bar.y > g.y && bar.bottom() < g.bottom() }
             }

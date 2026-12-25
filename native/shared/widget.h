@@ -9,6 +9,9 @@ static const float GB = 1024.0f * 1024.0f * 1024.0f;
 enum { LEVEL_DESKTOP, LEVEL_TOP, LEVEL_TASKBAR };
 enum { TRACK_NONE, TRACK_PAUSED, TRACK_PLAYING };
 enum { POWER_BATTERY, POWER_CHARGING, POWER_PLUGGED };
+enum { PICK_COLOR = 1, PICK_TEXT };
+enum { PICK_IDLE, PICK_CHOOSING, PICK_READING };
+enum { PICK_DONE, PICK_CANCELLED, PICK_FAILED, PICK_NO_READER };
 enum { ORDER_PLAY_PAUSE = 1, ORDER_NEXT, ORDER_PREVIOUS, ORDER_SEEK };
 
 typedef struct {
@@ -47,6 +50,8 @@ typedef struct {
 } WidgetScreen;
 
 typedef struct { float idle_ms, scale, x, y, w, h, hand_x, hand_y; int busy, leave; } WidgetRest;
+
+typedef struct { int serial, state, kind, result, value; } WidgetPick;
 
 typedef struct { int major, minor, patch; } ReleaseNumber;
 

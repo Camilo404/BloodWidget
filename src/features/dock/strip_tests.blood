@@ -46,7 +46,7 @@ test "without a song the gauge is only as wide as its numbers, and it grows with
         for count in 1u64..5 {
             let s = barred_music(128)
             s.dock = dock_at(Place { dock_y })
-            for m in CPU..MODULES { s.board.shown[m] = m - CPU < count }
+            for m in CPU..TOOLS { s.board.shown[m] = m - CPU < count }
             settle_board(mut s)
             assert gauge(s).w == WIDTH
             let last: f32 = 0.0
@@ -107,7 +107,7 @@ test "at every edge the hour, the song and the meters fit without touching" {
                 let s = barred_music(cover_w)
                 s.dock = dock_at(Place { dock_x, dock_y })
                 s.board.no_battery = false
-                for m in CPU..MODULES { s.board.shown[m] = bits >> (m - CPU) & 1 == 1 }
+                for m in CPU..TOOLS { s.board.shown[m] = bits >> (m - CPU) & 1 == 1 }
                 s.board.shown[CLOCK] = bits % 32 < 16
                 s.board.shown[MUSIC] = bits % 3 != 0
                 settle_board(mut s)
@@ -146,7 +146,7 @@ test "along an edge there is room for four meters, the first ones, and elsewhere
         settle_board(mut s)
         assert left_out(s, rank(s.board, BATTERY)) != all && !left_out(s, 3)
         if !all { assert gauge(s).w == before.w }
-        s.board.order = [BATTERY, CLOCK, MUSIC, CPU, RAM, GPU, NET]
+        s.board.order = [BATTERY, CLOCK, MUSIC, CPU, RAM, GPU, NET, TOOLS]
         assert !left_out(s, rank(s.board, BATTERY)) && left_out(s, rank(s.board, NET)) != all
     }
 }

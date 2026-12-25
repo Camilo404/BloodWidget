@@ -29,7 +29,7 @@ $env:LIB = "$msvc\lib\x64;$ucrt;$um"
 if (-not $SkipTests) {
     $tests = Join-Path ([IO.Path]::GetTempPath()) "blood-widget-tests-$PID.exe"
     try {
-        clang -O1 -Wall -Wextra native\windows\tests.c -lole32 -lwinhttp -lshell32 -luser32 -lpowrprof -o $tests
+        clang -O1 -Wall -Wextra native\windows\tests.c -lole32 -lwinhttp -lshell32 -luser32 -lpowrprof -lgdi32 -o $tests
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         & $tests
         if ($LASTEXITCODE) { exit $LASTEXITCODE }

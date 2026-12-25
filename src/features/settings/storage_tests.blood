@@ -25,22 +25,22 @@ test "a file from before the on-top setting still loads" {
 test "the modules survive a restart" {
     let vars = std.sys.EnvMap.from([("LOCALAPPDATA", "C:/data")])?
     provide { std.sys.MemFs, std.sys.Env.Fixed(move vars) } {
-        assert load_board().order == [0, 1, 2, 3, 4, 5, 6]
-        assert save_board(Board { order: [4, 0, 1, 2, 3, 5, 6], shown: [true, false, true, true, true, true, true] })
+        assert load_board().order == [0, 1, 2, 3, 4, 5, 6, 7]
+        assert save_board(Board { order: [4, 0, 1, 2, 3, 5, 6, 7], shown: [true, false, true, true, true, true, true, true] })
         let b = load_board()
-        assert b.order == [4, 0, 1, 2, 3, 5, 6] && b.shown == [true, false, true, true, true, true, true]
+        assert b.order == [4, 0, 1, 2, 3, 5, 6, 7] && b.shown == [true, false, true, true, true, true, true, true]
     }
 }
 
 test "a damaged list of modules still has each one once" {
     for text in ["", "gpu", "gpu gpu -gpu what", "ram -clock\n", "-clock -music -cpu -ram -gpu clock"] {
         let b = parse_board(text)
-        let seen: [bool; 7] = [false; 7]
+        let seen: [bool; 8] = [false; 8]
         for m in b.order { seen[m] = true }
-        assert seen == [true; 7]
+        assert seen == [true; 8]
     }
     let older = parse_board("gpu clock -music cpu ram")
-    assert older.order == [4, 0, 1, 2, 3, 5, 6] && older.shown[NET] && !older.shown[MUSIC]
+    assert older.order == [4, 0, 1, 2, 3, 5, 6, 7] && older.shown[NET] && !older.shown[MUSIC]
     let b = parse_board("ram -clock\r\n")
     assert b.order[0] == RAM && b.order[1] == CLOCK && !b.shown[CLOCK] && b.shown[MUSIC]
 }

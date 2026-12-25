@@ -168,7 +168,7 @@ fn list_row(mut v: ui.View<Msg>, s: State, m: u64, shown: f32) {
             v.canvas_static("grip", ui.Size { w: 16.0, h: 10.0 }) { mut c => paint_grip(t, held, mut c) }
             v.text_box("number", two(place), .Fixed(26.0), .Hug, number)
             v.text_box("name", title_of(s.english, m), .Fixed(62.0), .Hug, name)
-            v.text_box("hint", if (m == GPU && s.board.no_gpu) || (m == BATTERY && s.board.no_battery) { say(s.english, "no detectada", "not detected") } else { hint_of(s.english, m) }, .Fixed(146.0), .Hug, words)
+            v.text_box("hint", if m == TOOLS && s.board.no_tools { say(s.english, "solo en Windows", "only on Windows") } else if (m == GPU && s.board.no_gpu) || (m == BATTERY && s.board.no_battery) { say(s.english, "no detectada", "not detected") } else { hint_of(s.english, m) }, .Fixed(146.0), .Hug, words)
             v.canvas_static("switch", ui.Size { w: 10.0, h: 10.0 }) { mut c => paint_switch(t, on, color, mut c) }
         }
         if s.board.editing && !s.board.options {

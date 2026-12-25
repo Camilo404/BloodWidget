@@ -18,9 +18,10 @@ test "the tallest order of all the modules fills the window exactly" {
     let s = with_music()
     assert s.board.tall == 418.0
     s.board.no_battery = false
-    s.board.order = [CPU, CLOCK, RAM, MUSIC, GPU, NET, BATTERY]
+    s.board.no_tools = false
+    s.board.order = [CPU, CLOCK, RAM, MUSIC, GPU, TOOLS, NET, BATTERY]
     settle_board(mut s)
-    assert s.board.tall == WINDOW_H && WINDOW_H == 468.0 && LIST_H == 336.0 && LIST_H <= WINDOW_H
+    assert s.board.tall == WINDOW_H && WINDOW_H == 534.0 && LIST_H == 336.0 && LIST_H <= WINDOW_H
 }
 
 test "modules make room for the music and close the gap after it" {
@@ -37,7 +38,7 @@ test "a hidden module leaves no hole, and hiding all still leaves a card" {
     s.board.shown[CLOCK] = false
     settle_board(mut s)
     assert s.board.spot[CPU].y == TOP && s.board.tall == 336.0 - EACH[CLOCK].tall - GAP
-    s.board.shown = [false; 7]
+    s.board.shown = [false; 8]
     settle_board(mut s)
     assert s.board.tall == TOP + EACH[CLOCK].tall + PAD && gauge_clock(s.board)
 }
@@ -48,7 +49,7 @@ test "without a GPU its meter leaves no hole and stays chosen for later" {
     settle_board(mut s)
     assert s.board.tall == 336.0 - SHUT_H - METER_GAP && s.board.spot[GPU].seen == 0.0
     assert meters(s.board) == 3 && s.board.shown[GPU] && parse_board(board_text(s.board)).shown[GPU]
-    s.board.order = [4, 0, 1, 2, 3, 5, 6]
+    s.board.order = [4, 0, 1, 2, 3, 5, 6, 7]
     assert rank(s.board, CPU) == 0 && rank(s.board, RAM) == 1
     s.board.no_gpu = false
     settle_board(mut s)
@@ -59,14 +60,14 @@ test "a dragged row passes the others and stays inside the list" {
     let b = Board {}
     lift_row(mut b, GPU)
     move_row(mut b, -2.0 * ROW_H)
-    assert b.order == [0, 1, 4, 2, 3, 5, 6]
+    assert b.order == [0, 1, 4, 2, 3, 5, 6, 7]
     move_row(mut b, -900.0)
-    assert b.order == [4, 0, 1, 2, 3, 5, 6] && b.spot[GPU].row == ROWS_Y
+    assert b.order == [4, 0, 1, 2, 3, 5, 6, 7] && b.spot[GPU].row == ROWS_Y
     move_row(mut b, 900.0)
-    assert b.order == [0, 1, 2, 3, 5, 6, 4]
+    assert b.order == [0, 1, 2, 3, 5, 6, 7, 4]
     b.held = .None
     move_row(mut b, -900.0)
-    assert b.order == [0, 1, 2, 3, 5, 6, 4]
+    assert b.order == [0, 1, 2, 3, 5, 6, 7, 4]
 }
 
 test "one meter is open at a time, and another takes over when it hides" {
@@ -78,7 +79,7 @@ test "one meter is open at a time, and another takes over when it hides" {
     s.board.no_gpu = true
     settle_board(mut s)
     assert lead_of(s.board) == .Some(CPU) && s.board.spot[CPU].open == 1.0 && s.board.lead == GPU
-    s.board.shown = [true, true, false, false, false, false, false]
+    s.board.shown = [true, true, false, false, false, false, false, false]
     assert lead_of(s.board) is .None
 }
 

@@ -35,15 +35,15 @@ test "in the list a click hides and a drag moves" {
     let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Down { x: 100.0, y: 180.0 }, draw, on_list_only)
-    w.input_with(mut s, .Up { x: 100.0, y: 180.0 }, draw, on_list_only)
-    assert !s.board.shown[CPU] && s.board.held is .None && s.board.order == [0, 1, 2, 3, 4, 5, 6]
+    w.input_with(mut s, .Down { x: 100.0, y: 166.0 }, draw, on_list_only)
+    w.input_with(mut s, .Up { x: 100.0, y: 166.0 }, draw, on_list_only)
+    assert !s.board.shown[CPU] && s.board.held is .None && s.board.order == [0, 1, 2, 3, 4, 5, 6, 7]
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    w.input_with(mut s, .Down { x: 100.0, y: 248.0 }, draw, on_list_only)
-    w.input_with(mut s, .Move { x: 100.0, y: 220.0 }, draw, on_list_only)
+    w.input_with(mut s, .Down { x: 100.0, y: 222.0 }, draw, on_list_only)
+    w.input_with(mut s, .Move { x: 100.0, y: 200.0 }, draw, on_list_only)
     w.input_with(mut s, .Move { x: 100.0, y: 112.0 }, draw, on_list_only)
     w.input_with(mut s, .Up { x: 100.0, y: 112.0 }, draw, on_list_only)
-    assert s.board.order == [4, 0, 1, 2, 3, 5, 6] && s.board.shown[GPU] && s.board.held is .None && s.dock.place.x == START_X
+    assert s.board.order == [4, 0, 1, 2, 3, 5, 6, 7] && s.board.shown[GPU] && s.board.held is .None && s.dock.place.x == START_X
 }
 
 test "a click on an option changes one setting" {

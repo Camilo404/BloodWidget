@@ -4,6 +4,8 @@
 #include "metrics/process.c"
 #include "system/release.c"
 #include "system/taskbar.c"
+#include "tools/reader.c"
+#include "tools/picker.c"
 #include <stdio.h>
 
 static int checks, failures;
@@ -266,6 +268,75 @@ static void the_battery_tells_its_charge_and_its_time(void) {
     }
 }
 
+static void a_color_is_named_as_the_web_does(void) {
+    wchar_t name[8];
+    color_name(0xffd4213d, name);
+    CHECK(!wcscmp(name, L"#D4213D"));
+    color_name(0x00000a, name);
+    CHECK(!wcscmp(name, L"#00000A"));
+}
+
+static void the_lens_stays_on_its_screen(void) {
+    RECT screen = { -1920, 0, 0, 1080 };
+    int outside = 0, covering = 0;
+    for (int x = screen.left; x < screen.right; x += 37) {
+        for (int y = screen.top; y < screen.bottom; y += 41) {
+            RECT at = lens_at((POINT){ x, y }, screen, 144);
+            if (at.left < screen.left || at.top < screen.top || at.right > screen.right || at.bottom > screen.bottom) outside++;
+            if (PtInRect(&at, (POINT){ x, y })) covering++;
+        }
+    }
+    CHECK(!outside && !covering);
+}
+
+static void a_drag_goes_any_way(void) {
+    RECT r = dragged((POINT){ 90, 10 }, (POINT){ 20, 60 });
+    CHECK(r.left == 20 && r.top == 10 && r.right == 90 && r.bottom == 60);
+    CHECK(large_enough(r) && !large_enough(dragged((POINT){ 5, 5 }, (POINT){ 80, 7 })));
+}
+
+static void a_small_text_is_enlarged_with_a_margin(void) {
+    DWORD px[6] = { 0x101010, 0x303030, 0xabcdef, 0x505050, 0x707070, 0xabcdef };
+    int w, h;
+    DWORD *out = enlarge((Pixels){ px, 3, 2, 2 }, &w, &h);
+    CHECK(out && w == 4 + 2 * MARGIN && h == 4 + 2 * MARGIN);
+    if (!out) return;
+    const DWORD *at = out + MARGIN * w + MARGIN;
+    CHECK(out[0] == 0xff101010 && at[0] == 0xff101010 && at[1] == 0xff202020 && at[2] == 0xff303030 && at[3] == 0xff303030);
+    CHECK(at[w] == 0xff303030 && at[w + 1] == 0xff404040 && at[3 * w + 3] == 0xff707070);
+    free(out);
+}
+
+static void lines_are_joined_and_never_overflow(void) {
+    wchar_t out[12] = L"";
+    int at = add_line(out, 0, 12, L"uno", 3);
+    at = add_line(out, at, 12, L"", 0);
+    at = add_line(out, at, 12, L"dos", 3);
+    CHECK(at == 8 && !wcscmp(out, L"uno\r\ndos") && letters_in(out) == 6);
+    CHECK(add_line(out, at, 12, L"tres", 4) == 8 && !wcscmp(out, L"uno\r\ndos"));
+}
+
+static void drawn_text_is_read(void) {
+    Sheet s = { 0 };
+    wchar_t out[256];
+    RECT all = { 0, 0, 360, 80 };
+    CHECK(open_sheet(&s, all.right, all.bottom));
+    HFONT font = CreateFontW(-20, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI");
+    HGDIOBJ before = SelectObject(s.dc, font);
+    fill(s.dc, all, RGB(255, 255, 255));
+    DrawTextW(s.dc, L"Blood widget 2026\nsecond line", -1, &all, 0);
+    GdiFlush();
+    int n = read_text((Pixels){ s.px, all.right, all.right, all.bottom }, out, 256);
+    if (n == NO_READER) printf("native: no text reader here, skipped\n");
+    else CHECK(wcsstr(out, L"2026") && wcsstr(out, L"\r\n") && wcsstr(out, L"line") && n == letters_in(out));
+    fill(s.dc, all, RGB(255, 255, 255));
+    GdiFlush();
+    CHECK(read_text((Pixels){ s.px, all.right, all.right, all.bottom }, out, 256) <= 0 && !out[0]);
+    SelectObject(s.dc, before);
+    DeleteObject(font);
+    close_sheet(&s);
+}
+
 int main(void) {
     if (FAILED(CoInitializeEx(NULL, COINIT_MULTITHREADED))) return 2;
     a_tone_lights_its_own_band();
@@ -282,6 +353,12 @@ int main(void) {
     the_taskbar_is_free_between_its_buttons();
     the_taskbar_is_all_free_until_it_is_read();
     the_battery_tells_its_charge_and_its_time();
+    a_color_is_named_as_the_web_does();
+    the_lens_stays_on_its_screen();
+    a_drag_goes_any_way();
+    a_small_text_is_enlarged_with_a_margin();
+    lines_are_joined_and_never_overflow();
+    drawn_text_is_read();
     printf("native: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

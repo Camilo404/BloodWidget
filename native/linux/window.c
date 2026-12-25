@@ -184,6 +184,17 @@ void widget_rest(WidgetRest *out) {
     out->hand_y = (float)(y - all.top);
 }
 
+int widget_can_pick(void) { return 0; }
+
+void widget_pick(int what, int english) { (void)what, (void)english; }
+
+void widget_picked(WidgetPick *out) { memset(out, 0, sizeof *out); }
+
+int widget_copy_color(unsigned int color) {
+    (void)color;
+    return 0;
+}
+
 void widget_attend(int on, int hide) {
     static int hidden;
     BloodLinuxPanel own;
