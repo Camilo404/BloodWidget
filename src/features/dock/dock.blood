@@ -24,6 +24,7 @@ pub struct Dock {
     place: Place = Place {}
     floor: f32 = 0.0
     size: i64 = FULL
+    chosen: i64 = FULL
     pinch: Pinch = Pinch {}
     side_x: i32 = 0
     side_y: i32 = 0
@@ -139,7 +140,7 @@ fn follow(mut d: Dock, on: Screen, tall: f32, dt: f32) {
     }
     d.drag_x = d.place.x
     d.drag_y = d.place.y
-    let there = dock(d.place, on, tall)
+    let there = if held_over_bar(d, on, tall) is .Some(_) { Place { dock_y: ON_BAR } } else { dock(d.place, on, tall) }
     if docked(there) || d.lit.x < 0.02 {
         d.near_x = there.dock_x
         d.near_y = there.dock_y

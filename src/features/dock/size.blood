@@ -47,23 +47,82 @@ fn pinched(d: Dock, tall: f32, x: f32, y: f32) -> i64 {
     d.pinch.from + std.f32.floor(more * FULL.to_f32() + 0.5).to_i64()
 }
 
-fn fits_bar(on: Screen, zoom: f32) -> Screen {
-    if zoom > 1.0 && on.bar_bottom - on.bar_top < BAR_H - 0.5 { Screen { gaps: [0.0; 8], ..on } } else { on }
+fn bar_size(d: Dock, on: Screen) -> Option<i64> {
+    let zoom = zoom_of(d) * FULL.to_f32()
+    let wide: f32 = 0.0
+    for i in 0u64..4 { wide = std.f32.max(wide, on.gaps[2 * i + 1] - on.gaps[2 * i]) }
+    if on.bar_bottom <= on.bar_top { return .None }
+    let high = std.num.max(((on.bar_bottom - on.bar_top) * zoom / BAR_H + 0.01).to_i64(), FULL)
+    let size = std.num.min(std.num.min(d.chosen, high), (wide * zoom / (WIDTH + 2.0 * BAR_GAP) + 0.01).to_i64())
+    if size >= std.num.min(d.chosen, FULL) { .Some(size) } else { .None }
 }
 
-fn screen_of(s: State, taskbar: bool) -> Screen needs { Windows } { fits_bar(Windows.screen(taskbar), zoom_of(s.dock)) }
+fn held_over_bar(d: Dock, on: Screen, tall: f32) -> Option<i64> {
+    if d.place.y + tall > on.bar_top + BAR_GRIP { bar_size(d, on) } else { .None }
+}
 
-fn set_size(mut s: State, size: i64) needs { Windows } {
-    let size = std.num.clamp(size, SMALLEST, largest_on(Windows.screen(false), zoom_of(s.dock)))
+fn scale_held(mut d: Dock, size: i64, hand_x: f32, hand_y: f32) {
+    let k = 1.0 / zoom_of(d) - FULL.to_f32() / size.to_f32()
+    d.place.x -= hand_x * k
+    d.place.y -= hand_y * k
+    d.size = size
+}
+
+fn kept_place(d: Dock) -> Place {
+    let k = d.size.to_f32() / d.chosen.to_f32()
+    Place { x: d.place.x * k, y: d.place.y * k, ..d.place }
+}
+
+fn drop_on_bar(mut s: State) needs { Windows } {
+    let .Some(size) = held_over_bar(s.dock, Windows.screen(true), s.board.tall) else { return }
     if size == s.dock.size { return }
-    scale_dock(mut s.dock, size, s.board.tall)
+    let bottom = (s.dock.place.y + s.board.tall) * zoom_of(s.dock)
+    scale_held(mut s.dock, size, Windows.pointer().desk_x, 0.0)
+    s.dock.place.y = bottom / zoom_of(s.dock) - s.board.tall
+    show_size(mut s)
+}
+
+fn leave_bar(mut s: State) needs { Windows } {
+    if s.dock.size == s.dock.chosen { return }
+    let at = Windows.pointer()
+    scale_held(mut s.dock, s.dock.chosen, at.desk_x, at.desk_y)
+    s.dock.drag_x = s.dock.place.x
+    s.dock.drag_y = s.dock.place.y
+    show_size(mut s)
+}
+
+fn fit_bar(mut s: State) needs { Windows } {
+    if !on_bar(s.dock.place) { return }
+    if bar_size(s.dock, Windows.screen(true)) is .Some(size) && size != s.dock.size {
+        scale_dock(mut s.dock, size, s.board.tall)
+        show_size(mut s)
+    }
+}
+
+fn show_size(mut s: State) needs { Windows } {
     Windows.zoom(zoom_of(s.dock))
     s.shape = ui.Rect.zero()
 }
 
+fn most_size(s: State) -> i64 needs { Windows } {
+    let most = largest_on(Windows.screen(false), zoom_of(s.dock))
+    if !on_bar(s.dock.place) { return most }
+    let free = s.dock
+    free.chosen = LARGEST
+    std.num.min(most, bar_size(free, Windows.screen(true)) ?? most)
+}
+
+fn set_size(mut s: State, size: i64) needs { Windows } {
+    let size = std.num.clamp(size, SMALLEST, most_size(s))
+    s.dock.chosen = size
+    if size == s.dock.size { return }
+    scale_dock(mut s.dock, size, s.board.tall)
+    show_size(mut s)
+}
+
 fn step_size(mut s: State) needs { Windows } {
-    set_size(mut s, next_size(s.dock.size, largest_on(Windows.screen(false), zoom_of(s.dock))))
-    let on = screen_of(s, on_bar(s.dock.place))
+    set_size(mut s, next_size(s.dock.size, most_size(s)))
+    let on = Windows.screen(on_bar(s.dock.place))
     if known(on) {
         s.dock.place = flush(s.dock.place, on, s.board.tall)
         s.dock.floor = floor_of(s.dock.place, on)
