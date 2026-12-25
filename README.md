@@ -20,7 +20,7 @@ sudo dnf install ./blood-widget-*.rpm         # Fedora
 sudo apt install ./blood-widget_*.deb         # Debian
 ```
 
-It needs a graphics driver with Vulkan. What it can do depends on the desktop:
+Then open BloodWidget from the app launcher. It needs a graphics driver with Vulkan. What it can do depends on the desktop:
 
 | Desktop | What to expect |
 |---|---|
@@ -77,7 +77,9 @@ Close the widget first: Windows cannot replace a program that is running.
 ```sh
 scripts/build.sh                  # test and build ./widget
 scripts/build.sh --skip-tests     # build only
-scripts/build.sh --install        # also put it in ~/.local; --uninstall takes it away
+scripts/build.sh --install        # also put it in ~/.local, without a package
+scripts/build.sh --uninstall      # take it away from ~/.local and keep the settings
+scripts/build.sh --fetch          # only download the tools
 scripts/package.sh arch fedora debian   # make the packages in dist/, with Docker or Podman
 ```
 
@@ -91,12 +93,12 @@ You need Clang 19 or later, `curl`, `git`, `patch`, `pkg-config`, `unzip` and th
 | `src/features/` | One folder for each part: `ambient`, `board`, `clock`, `dock`, `meters`, `music`, `pet`, `settings` and `sky` |
 | `src/platform/` | The `Windows` service, the only way from Blood to C |
 | `src/shared/` | Motion, words, colors and fonts |
-| `native/` | The C code: `windows/` and `linux/` have the same functions for each system, and `shared/` what both use: the sound and color math and the data they hand to Blood |
+| `native/` | The C code: `windows/` and `linux/` have the same functions for each system, and `shared/` what both use: the sound and color math, and in `widget.h` the data they hand to Blood, which must match `src/platform/windows.blood` |
 | `installer/`, `packaging/`, `scripts/` | The installer for Windows, the packages for Linux and the builds |
 
 `*_view.blood` files draw and the others mostly hold the rules. Tests sit beside them in `*_tests.blood`, and in `native/windows/tests.c` and `native/linux/tests.c` for the C code.
 
-GitHub tests every change to `main`. To publish a version, change it in `package.blood` and `src/app/release.blood`, and push a tag such as `v0.6.0`. Keep the name `BloodWidget-Setup.exe`: installed widgets look for it to update.
+GitHub tests every change to `main`. To publish a version, change it in `package.blood` and `src/app/release.blood`, and push a tag with that number, such as `v1.2.3`. Keep the name `BloodWidget-Setup.exe`: installed widgets look for it to update.
 
 ## License
 
