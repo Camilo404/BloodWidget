@@ -185,12 +185,15 @@ fn animate(mut s: State, dt: f32) {
 
 fn tell_time(mut s: State) needs { std.sys.Clock } {
     let was = clock_of(s)
+    let first = s.local is .None
     s.local = try { .Some(std.time.local(std.sys.Clock.wall())?) } catch { std.sys.IoError { .. } => .None }
     let utc = std.f64.floor(std.time.wall_ns().to_f64() / 60000000000.0) / 1440.0
     if utc != s.utc || s.moon.full == 0.0 {
         s.utc = utc
         s.moon = moon_at(utc)
     }
+    follow_sun(mut s)
+    if first { skip_fade(mut s) }
     if clock_of(s) != was { s.decode_ms = s.now_ms }
 }
 

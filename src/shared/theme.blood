@@ -49,3 +49,20 @@ fn fur(t: u64, level: u8) -> ui.Color {
 }
 
 fn theme_name(english: bool, t: u64) -> str { say(english, THEMES[t].name, THEMES[t].name_en) }
+
+fn step_theme(mut s: State) {
+    if s.theme_auto {
+        s.theme_auto = false
+        s.theme = NOIR
+    } else if s.theme + 1 == PALETTES { s.theme_auto = true } else { s.theme += 1 }
+}
+
+fn follow_sun(mut s: State) {
+    let .Some(dt) = s.local else { return }
+    if s.theme_auto { s.theme = if sun_up(minute_of(dt.time), sun_of(s)) { PAPER } else { NIGHT } }
+}
+
+fn skip_fade(mut s: State) {
+    s.player.from = accent_goal(s)
+    s.player.to = accent_goal(s)
+}

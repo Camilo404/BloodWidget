@@ -40,15 +40,40 @@ test "the theme goes round, survives a restart and starts without a fade" {
     let s = State {}
     for t in 1..PALETTES {
         choose(mut s, THEME)
-        assert s.theme == t && choice_at(s, THEME) == (t, PALETTES)
+        assert s.theme == t && choice_at(s, THEME) == (t, PALETTES + 1)
         let again = State {}
         read_prefs(mut again, prefs_text(s))
         assert again.theme == t && accent(again) == solid(THEMES[t].accent) && !player_moving(again)
     }
     choose(mut s, THEME)
-    assert s.theme == NOIR
+    assert s.theme_auto && choice_at(s, THEME) == (PALETTES, PALETTES + 1) && choice_text(s, THEME) == "auto"
+    let again = State {}
+    read_prefs(mut again, prefs_text(s))
+    assert again.theme_auto
+    choose(mut s, THEME)
+    assert s.theme == NOIR && !s.theme_auto
     read_prefs(mut s, "theme green")
-    assert s.theme == NOIR
+    assert s.theme == NOIR && !s.theme_auto
+    read_prefs(mut again, "theme pink")
+    assert again.theme == ROSE && !again.theme_auto
+}
+
+test "the automatic theme is light while the sun is up, and follows the city" {
+    let s = State { theme_auto: true }
+    for (hour, minute, theme) in [(std.time.Hour(5), std.time.Minute(59), NIGHT), (std.time.Hour(6), std.time.Minute(0), PAPER), (std.time.Hour(17), std.time.Minute(59), PAPER), (std.time.Hour(18), std.time.Minute(0), NIGHT)] {
+        s.local = .Some(clock_at(2026, 6, 21, hour, minute))
+        follow_sun(mut s)
+        assert s.theme == theme
+    }
+    s.local = .Some(clock_at(2026, 6, 21, 21, 0))
+    s.utc = day_of(6, 21).to_f64() + 19.0 / 24.0
+    while s.city != city_named("madrid") { choose(mut s, CITY) }
+    assert s.theme == PAPER
+    s.city = .None
+    s.theme_auto = false
+    s.theme = ROSE
+    follow_sun(mut s)
+    assert s.theme == ROSE
 }
 
 test "the sky and the printed cover change with the theme" {
