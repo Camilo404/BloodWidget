@@ -11,6 +11,10 @@ fn clock_text(t: std.time.TimeOfDay, day24: bool) -> str {
     "${shown}:${two(t.minute.to_i64())}"
 }
 
+fn minute_text(minute: i64, day24: bool) -> str {
+    clock_text(std.time.TimeOfDay { hour: std.time.Hour((minute / 60).to_u8()), minute: std.time.Minute((minute % 60).to_u8()), second: 0, nano: 0 }, day24)
+}
+
 fn weekday_index(d: std.time.Date) -> u64 {
     match std.time.weekday(d) {
         .Mon => 0, .Tue => 1, .Wed => 2, .Thu => 3, .Fri => 4, .Sat => 5, .Sun => 6,

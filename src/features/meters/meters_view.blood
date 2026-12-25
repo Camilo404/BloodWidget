@@ -41,7 +41,7 @@ fn slot(s: State, i: u64) -> Slot {
         }
         .Flat => {
             let k = strip(s)
-            let x = g.x + k.first + n * k.pitch
+            let x = g.x + k.first + std.num.min(i, STRIP_MOST - 1).to_f32() * k.pitch
             Slot {
                 name: ui.Rect.new(x, k.middle - 10.0, STRIP_NAME, 14.0)
                 graph: ui.Rect.new(x, k.middle + 6.0, STRIP_NAME + STRIP_VALUE - 4.0, 3.0)
@@ -76,9 +76,9 @@ struct Meter {
 }
 
 fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
-    let shown = s.board.spot[m].seen * (1.0 - s.board.list)
-    if shown < 0.01 { return }
     let i = rank(s.board, m)
+    let shown = s.board.spot[m].seen * (1.0 - s.board.list) * (if left_out(s, i) { open_part(s) } else { 1.0 })
+    if shown < 0.01 { return }
     let k = Meter {
         theme: s.theme
         m

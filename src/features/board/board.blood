@@ -1,18 +1,18 @@
 namespace testblood
 
 const PARTS_H: f32 = ROWS_Y + MODULES.to_f32() * ROW_H + 14.0
-const GROUP_Y: [f32; 3] = [74.0, 279.0, 384.0]
-const CHOICE_Y: [f32; 12] = [96.0, 301.0, 326.0, 351.0, 406.0, 171.0, 121.0, 146.0, 196.0, 221.0, 246.0, 431.0]
+const GROUP_Y: [f32; 3] = [74.0, 304.0, 409.0]
+const CHOICE_Y: [f32; 13] = [96.0, 326.0, 351.0, 376.0, 431.0, 171.0, 121.0, 146.0, 196.0, 221.0, 246.0, 271.0, 456.0]
 const CHOICE_H: f32 = 25.0
-const OPTIONS_H: f32 = 470.0
+const OPTIONS_H: f32 = 495.0
 const LIST_TOP: f32 = 68.0
 const LIST_END: f32 = 8.0
 
 @derive(Copy)
 pub struct Board {
-    order: [u64; 6] = in_order()
-    shown: [bool; 6] = [true; 6]
-    spot: [Spot; 6] = first_spots()
+    order: [u64; 7] = in_order()
+    shown: [bool; 7] = [true; 7]
+    spot: [Spot; 7] = first_spots()
     lead: u64 = CPU
     tall: f32 = first_tall()
     editing: bool = false
@@ -25,9 +25,10 @@ pub struct Board {
     held_from: f32 = 0.0
     carried: bool = false
     no_gpu: bool = false
+    no_battery: bool = true
 }
 
-fn chosen(b: Board, m: u64) -> bool { b.shown[m] && !(m == GPU && b.no_gpu) }
+fn chosen(b: Board, m: u64) -> bool { b.shown[m] && !(m == GPU && b.no_gpu) && !(m == BATTERY && b.no_battery) }
 
 fn present(s: State, m: u64) -> bool { chosen(s.board, m) && (m != MUSIC || has_media(s)) }
 
@@ -37,7 +38,7 @@ fn lead_of(b: Board) -> Option<u64> {
     .None
 }
 
-struct Plan { spot: [Spot; 6], tall: f32, list: f32, tab: f32 }
+struct Plan { spot: [Spot; 7], tall: f32, list: f32, tab: f32 }
 
 fn list_tall(b: Board) -> f32 { if b.options { OPTIONS_H } else { PARTS_H } }
 
@@ -47,7 +48,7 @@ fn scroll_list(mut b: Board, by: f32) { b.scroll_to = std.f32.clamp(b.scroll_to 
 
 fn plan(s: State) -> Plan {
     let b = s.board
-    let here = [false; 6]
+    let here = [false; 7]
     for m in 0..MODULES { here[m] = present(s, m) }
     let (spot, tall) = lay(b.order, here, lead_of(b))
     Plan { spot, tall: if b.editing { std.f32.min(list_tall(b), LIST_H) } else { tall }, list: level(b.editing), tab: level(b.options) }

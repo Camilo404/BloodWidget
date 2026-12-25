@@ -9,10 +9,11 @@ test "the settings survive a restart" {
         assert choice_text(s, MEMORY) == "nunca" && choice_text(s, HEAT) == "nunca"
         assert choice_text(s, REST) == "2 min" && choice_text(State {}, REST) == "nunca"
         s.board.lead = NET
+        s.city = city_named("madrid")
         assert save_prefs(s)
         let again = State {}
         load_prefs(mut again)
-        assert prefs_text(again) == prefs_text(s) && again.day24 && again.updates && !again.pet_on && again.visual == SCOPE && again.board.lead == NET && again.ambient.after == 2.0
+        assert prefs_text(again) == prefs_text(s) && again.day24 && again.updates && !again.pet_on && again.visual == SCOPE && again.board.lead == NET && again.city == city_named("madrid") && again.ambient.after == 2.0
     }
 }
 
@@ -38,7 +39,7 @@ test "every text exists in both languages" {
 }
 
 test "a damaged settings file keeps the defaults" {
-    for text in ["", "load", "load x\nheat 1000", "what 90\nload 7 7", "memory -5"] {
+    for text in ["", "load", "load x\nheat 1000", "what 90\nload 7 7", "memory -5", "city atlantis"] {
         let s = State {}
         read_prefs(mut s, text)
         assert prefs_text(s) == prefs_text(State {})

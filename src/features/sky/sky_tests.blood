@@ -1,14 +1,14 @@
 namespace testblood
 
 test "the sun rises at the left, stands high at noon and sets at the right" {
-    let (dawn, noon, evening) = (heavens(6 * 60), heavens(12 * 60), heavens(18 * 60 - 1))
+    let (dawn, noon, evening) = (heavens(6 * 60, Sun {}), heavens(12 * 60, Sun {}), heavens(18 * 60 - 1, Sun {}))
     assert dawn.sunny && noon.sunny && evening.sunny
     assert dawn.x < noon.x && noon.x < evening.x && noon.y < dawn.y && noon.y < evening.y
     assert noon.day == 1.0 && noon.dusk == 0.0 && dawn.dusk == 1.0
 }
 
 test "the moon crosses the sky by night" {
-    let (early, middle, late) = (heavens(18 * 60), heavens(0), heavens(6 * 60 - 1))
+    let (early, middle, late) = (heavens(18 * 60, Sun {}), heavens(0, Sun {}), heavens(6 * 60 - 1, Sun {}))
     assert !early.sunny && !middle.sunny && !late.sunny
     assert early.x < middle.x && middle.x < late.x && middle.y < early.y && middle.y < late.y
     assert middle.day == 0.0 && middle.dusk == 0.0
@@ -44,5 +44,90 @@ test "the sky stays dark behind the hour" {
     for minute in [0i64, 360, 720, 1079] {
         paint_sky(Look { minute, beat: 0, age: 0.5, glow: RED }, mut d.slice_mut(0, SKY_BYTES))
         assert ink_in(d.view_of(), 0, 100, 0, 50) < 40
+    }
+}
+
+test "with no city chosen the sun keeps the hours of always" {
+    let sun = sun_of(State { local: .Some(clock_at(2026, 6, 21, 12, 0)) })
+    assert sun == Sun {} && sun_up(360, sun) && !sun_up(359, sun) && sun_up(1079, sun) && !sun_up(1080, sun)
+}
+
+fn clock_at(year: i32, month: std.time.Month, d: std.time.Day, hour: std.time.Hour, minute: std.time.Minute) -> std.time.DateTime {
+    std.time.DateTime { date: std.time.Date { year, month, day: d }, time: std.time.TimeOfDay { hour, minute, second: 0, nano: 0 } }
+}
+
+fn close_to(a: i64, b: i64) -> bool { (a - b).abs() <= 3 }
+
+test "the sun rises and sets at its real time" {
+    let real: [(str, i64, i64, i64, i64); 6] = [
+        ("madrid", day_of(6, 21), 120, 6 * 60 + 45, 21 * 60 + 49),
+        ("madrid", day_of(12, 21), 60, 8 * 60 + 34, 17 * 60 + 51),
+        ("bogota", day_of(12, 21), -300, 5 * 60 + 59, 17 * 60 + 50),
+        ("london", day_of(6, 21), 60, 4 * 60 + 43, 21 * 60 + 21),
+        ("new_york", day_of(12, 21), -300, 7 * 60 + 17, 16 * 60 + 32),
+        ("sydney", day_of(12, 21), 660, 5 * 60 + 41, 20 * 60 + 5),
+    ]
+    for (key, at, shift, rise, set) in real {
+        let .Some(i) = city_named(key) else { assert false; return }
+        let sun = sun_on(PLACES[i].lat, PLACES[i].lon, at, shift)
+        assert close_to(sun.rise, rise) && close_to(sun.rise + sun.long, set)
+    }
+}
+
+fn day_of(month: std.time.Month, d: std.time.Day) -> i64 { std.time.days_from_civil(std.time.Date { year: 2026, month, day: d }) }
+
+test "a day that ends after midnight has no jump, and the sky follows every city all the year" {
+    let .Some(i) = city_named("reykjavik") else { assert false; return }
+    let sun = sun_on(PLACES[i].lat, PLACES[i].lon, day_of(6, 21), 0)
+    assert sun.rise + sun.long > 1440 && sun_up(1439, sun) && sun_up(0, sun) && !sun_up(90, sun) && sun_up(240, sun)
+    for city in 0..CITIES {
+        for month in [std.time.Month(3), 6, 9, 12] {
+            let sun = sun_on(PLACES[city].lat, PLACES[city].lon, day_of(month, 21), PLACES[city].shift)
+            assert sun.long > 120 && sun.long < 1320 && sun.rise > 120 && sun.rise < 720
+            for minute in [0i64, 300, 720, 1080, 1439] {
+                let h = heavens(minute, sun)
+                assert h.x >= BODY_X - SWING && h.x <= BODY_X + SWING && h.y <= HORIZON.to_f32() + 0.01 && h.y >= HORIZON.to_f32() - CLIMB
+            }
+        }
+    }
+}
+
+test "the clock of the system tells which cities to offer" {
+    let s = State { local: .Some(clock_at(2026, 1, 10, 7, 0)), utc: day_of(1, 10).to_f64() + 0.5 }
+    assert clock_shift(s) == -300 && city_text(s) == "6-18 h" && city_place(s).0 == 0
+    let seen: u64 = 1
+    choose(mut s, CITY)
+    while s.city is .Some(i) {
+        assert city_fits(i, -300) && city_place(s).0 == seen
+        seen += 1
+        choose(mut s, CITY)
+    }
+    assert seen == city_place(s).1 && seen > 5
+    s.city = city_named("tokyo")
+    assert city_place(s).1 == seen + 1 && city_place(s).0 == seen
+    s.local = .Some(clock_at(2026, 1, 10, 17, 45))
+    assert clock_shift(s) == 345
+}
+
+test "pointing at the sun of a city tells its hours, and they fit" {
+    let s = State { local: .Some(clock_at(2026, 12, 21, 12, 0)), utc: day_of(12, 21).to_f64() + 17.0 / 24.0, day24: true, city: city_named("bogota") }
+    s.moon = moon_at(s.utc)
+    settle_board(mut s)
+    let sky = sky_spot(s)
+    let h = heavens(720, sun_of(s))
+    s.attention.hand = .Some((sky.x + h.x, sky.y + h.y))
+    let .Some(told) = sky_note(s) else { assert false; return }
+    assert told.starts_with("sol de 05:59 a 17:50") && letters_in(told) <= 28
+    s.english = true
+    assert letters_in(sun_note(s, sun_of(s))) <= 28
+}
+
+test "every city has a key of its own, one word, and a name that fits" {
+    for i in 0..CITIES {
+        assert city_named(PLACES[i].key) == .Some(i) && !PLACES[i].key.contains(" ") && PLACES[i].key != "none"
+        for english in [false, true] {
+            let s = State { city: .Some(i), english, local: .Some(clock_at(2026, 1, 10, 12, 0)), utc: day_of(1, 10).to_f64() + 0.5 - PLACES[i].shift.to_f64() / 1440.0 }
+            assert (letters_in(city_text(s)) + 1).to_f32() * 7.5 + city_place(s).1.to_f32() * 4.0 <= 152.0
+        }
     }
 }

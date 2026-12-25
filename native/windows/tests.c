@@ -1,5 +1,6 @@
 #include "media/audio.c"
 #include "media/cover.c"
+#include "metrics/battery.c"
 #include "metrics/process.c"
 #include "system/release.c"
 #include "system/taskbar.c"
@@ -245,6 +246,26 @@ static void the_taskbar_is_all_free_until_it_is_read(void) {
     CHECK(!here || (bar.count == 1 && bar.gaps[0].from == at.left && bar.gaps[0].to == at.right));
 }
 
+static void the_battery_tells_its_charge_and_its_time(void) {
+    BatteryReading b;
+    SYSTEM_BATTERY_STATE state = { .MaxCapacity = 50000, .RemainingCapacity = 20000, .Rate = 20000 };
+    battery_from(&(SYSTEM_POWER_STATUS){ .ACLineStatus = 0, .BatteryFlag = 0, .BatteryLifePercent = 40, .BatteryLifeTime = 7800 }, &state, &b);
+    CHECK(!b.missing && b.power == POWER_BATTERY && b.level == 40.0f && near_to(b.minutes, 130.0f, 0.01f));
+    battery_from(&(SYSTEM_POWER_STATUS){ .ACLineStatus = 1, .BatteryFlag = 8, .BatteryLifePercent = 40, .BatteryLifeTime = SECONDS_UNKNOWN }, &state, &b);
+    CHECK(b.power == POWER_CHARGING && near_to(b.minutes, 90.0f, 0.01f));
+    state.Rate = 0x80000000;
+    battery_from(&(SYSTEM_POWER_STATUS){ .ACLineStatus = 1, .BatteryFlag = 8, .BatteryLifePercent = NOT_KNOWN, .BatteryLifeTime = SECONDS_UNKNOWN }, &state, &b);
+    CHECK(!b.missing && b.level == NO_READING && b.minutes == NO_READING);
+    battery_from(&(SYSTEM_POWER_STATUS){ .ACLineStatus = 1, .BatteryFlag = 1, .BatteryLifePercent = 100, .BatteryLifeTime = SECONDS_UNKNOWN }, &state, &b);
+    CHECK(b.power == POWER_PLUGGED && b.level == 100.0f && b.minutes == NO_READING);
+    battery_from(&(SYSTEM_POWER_STATUS){ .ACLineStatus = 0, .BatteryFlag = 4, .BatteryLifePercent = 4, .BatteryLifeTime = SECONDS_UNKNOWN }, &state, &b);
+    CHECK(b.power == POWER_BATTERY && b.minutes == NO_READING);
+    for (int flag = FLAG_NONE; flag <= NOT_KNOWN; flag += NOT_KNOWN - FLAG_NONE) {
+        battery_from(&(SYSTEM_POWER_STATUS){ .ACLineStatus = 1, .BatteryFlag = (BYTE)flag, .BatteryLifePercent = NOT_KNOWN }, &state, &b);
+        CHECK(b.missing && b.level == NO_READING);
+    }
+}
+
 int main(void) {
     if (FAILED(CoInitializeEx(NULL, COINIT_MULTITHREADED))) return 2;
     a_tone_lights_its_own_band();
@@ -260,6 +281,7 @@ int main(void) {
     a_release_is_read_from_its_address();
     the_taskbar_is_free_between_its_buttons();
     the_taskbar_is_all_free_until_it_is_read();
+    the_battery_tells_its_charge_and_its_time();
     printf("native: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

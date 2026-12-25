@@ -1,0 +1,49 @@
+namespace testblood
+
+const EPOCH_2000: f64 = 10957.5
+const SUNRISE_HEIGHT: f64 = -0.833
+const LONGEST_SIDE: f64 = 0.98
+const DEGREE: f64 = 0.017453292519943295
+
+@derive(Copy, Eq)
+pub struct Sun { rise: i64 = 360, long: i64 = 720 }
+
+fn sun_on(lat: f64, lon: f64, day: i64, shift: i64) -> Sun {
+    let d = day.to_f64() + 0.5 - lon / 360.0 - EPOCH_2000
+    let turn = 357.529 + 0.98560028 * d
+    let mean = 280.459 + 0.98564736 * d
+    let along = mean + 1.915 * sind(turn) + 0.02 * sind(2.0 * turn)
+    let tilt = 23.439 - 0.00000036 * d
+    let high = sind(tilt) * sind(along)
+    let right = std.f64.atan2(cosd(tilt) * sind(along), cosd(along)) / DEGREE
+    let late = mean - right
+    let ahead = 4.0 * (late - 360.0 * std.f64.floor(late / 360.0 + 0.5))
+    let side = (sind(SUNRISE_HEIGHT) - sind(lat) * high) / (cosd(lat) * std.f64.sqrt(1.0 - high * high))
+    let half = std.f64.acos(std.f64.clamp(side, 0.0 - LONGEST_SIDE, LONGEST_SIDE)) / DEGREE * 4.0
+    let noon = 720.5 - 4.0 * lon - ahead
+    let rise = std.f64.floor(noon - half).to_i64()
+    Sun { rise: in_day(rise + shift), long: std.f64.floor(noon + half).to_i64() - rise }
+}
+
+fn clock_shift(s: State) -> i64 {
+    let .Some(dt) = s.local else { return 0 }
+    let here = std.time.days_from_civil(dt.date).to_f64() * 1440.0 + minute_of(dt.time).to_f64()
+    std.f64.floor((here - s.utc * 1440.0) / 15.0 + 0.5).to_i64() * 15
+}
+
+fn sun_of(s: State) -> Sun {
+    let .Some(i) = s.city else { return Sun {} }
+    let .Some(dt) = s.local else { return Sun {} }
+    sun_on(PLACES[i].lat, PLACES[i].lon, std.time.days_from_civil(dt.date), clock_shift(s))
+}
+
+fn in_day(minute: i64) -> i64 { ((minute % 1440) + 1440) % 1440 }
+
+fn since_sunrise(minute: i64, sun: Sun) -> i64 { in_day(minute - sun.rise) }
+
+fn sun_up(minute: i64, sun: Sun) -> bool { since_sunrise(minute, sun) < sun.long }
+
+fn sun_note(s: State, sun: Sun) -> str {
+    let (rise, set) = (minute_text(sun.rise, s.day24), minute_text(in_day(sun.rise + sun.long), s.day24))
+    if s.english { "sun from ${rise} to ${set}" } else { "sol de ${rise} a ${set}" }
+}

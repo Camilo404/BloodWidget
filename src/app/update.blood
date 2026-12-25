@@ -120,6 +120,7 @@ fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
     if seconds > 0 || s.vitals.cpu.len == 0 {
         record_after(mut s.vitals, Windows.usage(), seconds)
         s.board.no_gpu = s.vitals.now.no_gpu != 0
+        s.board.no_battery = s.vitals.now.no_battery != 0
         s.tick_ms = s.now_ms
     }
     s.calm = Windows.calm()

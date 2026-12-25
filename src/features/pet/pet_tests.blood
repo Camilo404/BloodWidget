@@ -42,6 +42,13 @@ test "it sleeps by night, unless there is music or heat" {
     assert s.pet.mood == .Sleep
 }
 
+test "it rests when the battery runs out" {
+    let s = at_hour(12)
+    for _ in 0..HOT_SECONDS { record(mut s.vitals, Sample { battery: 9.0, power: ON_BATTERY }) }
+    live(mut s, 1.0)
+    assert s.pet.mood == .Sleep
+}
+
 test "it follows the heat limit that was chosen" {
     let s = at_hour(12)
     s.vitals.now.gpu_temp = 70.0

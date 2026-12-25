@@ -1,9 +1,9 @@
 namespace testblood
 
-const CHOICE_NAMES: [str; 12] = ["HORA", "CPU/GPU", "RAM", "CALOR", "INICIO", "IDIOMA", "SONIDO", "GATO", "AMBIENTE", "TAMAÑO", "TEMA", "AVISO"]
-const CHOICE_NAMES_EN: [str; 12] = ["TIME", "CPU/GPU", "RAM", "HEAT", "START", "LANGUAGE", "SOUND", "CAT", "AMBIENT", "SIZE", "THEME", "UPDATES"]
-const CHOICE_HINTS: [str; 12] = ["formato", "uso desde", "uso desde", "GPU desde", "con el PC", "textos", "dibujo", "en la gráfica", "sin uso", "escala", "colores", "versión nueva"]
-const CHOICE_HINTS_EN: [str; 12] = ["format", "use at", "use at", "GPU at", "with the PC", "texts", "drawing", "on the graph", "idle for", "scale", "colors", "new version"]
+const CHOICE_NAMES: [str; 13] = ["HORA", "CPU/GPU", "RAM", "CALOR", "INICIO", "IDIOMA", "SONIDO", "GATO", "AMBIENTE", "TAMAÑO", "TEMA", "CIUDAD", "AVISO"]
+const CHOICE_NAMES_EN: [str; 13] = ["TIME", "CPU/GPU", "RAM", "HEAT", "START", "LANGUAGE", "SOUND", "CAT", "AMBIENT", "SIZE", "THEME", "CITY", "UPDATES"]
+const CHOICE_HINTS: [str; 13] = ["formato", "uso desde", "uso desde", "GPU desde", "con el PC", "textos", "dibujo", "en la gráfica", "sin uso", "escala", "colores", "sol", "versión nueva"]
+const CHOICE_HINTS_EN: [str; 13] = ["format", "use at", "use at", "GPU at", "with the PC", "texts", "drawing", "on the graph", "idle for", "scale", "colors", "sun", "new version"]
 const TAB_KEYS: [str; 2] = ["parts", "options"]
 const TABS: [str; 2] = ["PARTES", "OPCIONES"]
 const TABS_EN: [str; 2] = ["PARTS", "OPTIONS"]

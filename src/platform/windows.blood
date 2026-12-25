@@ -12,6 +12,10 @@ pub struct Sample {
     no_gpu: i32 = 0
     net_down: f32 = 0.0
     net_up: f32 = 0.0
+    battery: f32 = -1.0
+    battery_minutes: f32 = -1.0
+    no_battery: i32 = 1
+    power: i32 = 0
 }
 
 @repr(C) @derive(Copy)

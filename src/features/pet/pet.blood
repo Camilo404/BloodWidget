@@ -136,7 +136,7 @@ fn tend_pet(mut s: State) {
     s.pet.at_ms = now
     let hot = pet_hot(s)
     let hit = s.dock.shake_x.x.abs() > SCARE || s.dock.shake_y.x.abs() > SCARE
-    pet_mood(mut s.pet, Around { music: playing(s), hot, night: bedtime(s), calm: s.calm, hit, hand: on_pet(s) }, now)
+    pet_mood(mut s.pet, Around { music: playing(s), hot, night: bedtime(s) || stays_high(s.vitals, BATTERY), calm: s.calm, hit, hand: on_pet(s) }, now)
     if s.pet.mood == .Walk { pet_walk(mut s.pet, hot, dt) }
     if s.pet.mood == .Sit && pet_hand(s) is .Some((x, _)) && x.abs() > 12.0 { s.pet.left = x < 0.0 }
     if s.pet.mood == .Dance { pet_dance(mut s.pet, mean(s.player.sound.level, 0, 4), now) }

@@ -8,13 +8,18 @@ static const float GB = 1024.0f * 1024.0f * 1024.0f;
 
 enum { LEVEL_DESKTOP, LEVEL_TOP, LEVEL_TASKBAR };
 enum { TRACK_NONE, TRACK_PAUSED, TRACK_PLAYING };
+enum { POWER_BATTERY, POWER_CHARGING, POWER_PLUGGED };
 enum { ORDER_PLAY_PAUSE = 1, ORDER_NEXT, ORDER_PREVIOUS, ORDER_SEEK };
 
 typedef struct {
     float cpu, ram_used_gb, ram_total_gb, gpu, vram_used_gb, vram_total_gb, gpu_temp;
     int no_gpu;
     float net_down, net_up;
+    float battery, battery_minutes;
+    int no_battery, power;
 } MetricsSample;
+
+typedef struct { float level, minutes; int missing, power; } BatteryReading;
 
 typedef struct { float use, used_gb, total_gb, temp; int missing; } GpuReading;
 

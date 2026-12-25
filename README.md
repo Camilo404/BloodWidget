@@ -1,6 +1,6 @@
 # <img src="docs/icon.png" width="40" alt=""> BloodWidget
 
-A small desktop widget for Windows and Linux: clock and sky, music, and live CPU, RAM, GPU and network meters. Leave it at a screen edge or on the taskbar and it folds into a gauge; point at it and it opens again. Written in [Blood](https://github.com/anomalyco/blood) with a thin layer of C.
+A small desktop widget for Windows and Linux: clock and sky, music, and live CPU, RAM, GPU, network and battery meters. Leave it at a screen edge or on the taskbar and it folds into a gauge; point at it and it opens again. Written in [Blood](https://github.com/anomalyco/blood) with a thin layer of C.
 
 ![The open widget, the two pages of its settings, the gauges it folds into along the top or bottom edge, on the taskbar, in a corner, and at a side, and three other drawings of the music](docs/preview.png)
 
@@ -30,16 +30,17 @@ Then open BloodWidget from the app launcher. It needs a graphics driver with Vul
 
 ## Features
 
-- **Docking:** drag or throw it to an edge or a corner. At the edges, the gauge shows the hour, the cover, the sound and the meters in numbers; in a corner, the hour, the date and the meters.
+- **Docking:** drag or throw it to an edge or a corner. At the edges, the gauge shows the hour, the cover, the sound and the meters in numbers; in a corner, the hour, the date and the meters. Along the top, the bottom or the taskbar there is room for four meters: the first four in your order.
 - **Size:** drag the dotted corner of the open widget to make it from 75% to 160% of its size, or click SIZE in the settings. On the taskbar it shrinks if it has to, and takes its size back when you drag it out.
 - **Taskbar:** drop it on the Windows taskbar and it stays in the free space between the icons, or just above while there is no room. It needs the taskbar of the main screen, at the bottom and always visible. Only on Windows.
-- **Clock and sky:** the sun and the moon cross the sky with the hour, with the real phase, lunar eclipses and meteor showers, all worked out offline. It does not know where you are: sunrise and sunset are always drawn at 6:00 and 18:00.
+- **Clock and sky:** the sun and the moon cross the sky with the hour, with the real phase, lunar eclipses and meteor showers, all worked out offline. Click CITY in the settings to choose the nearest city in your time zone, and the sun rises and sets at its real time; point at the sun to read the hours. Until you choose one, they are 6:00 and 18:00.
 - **Music:** whatever plays through the media controls of Windows, or through MPRIS on Linux, drawn as bars, waves, an oscilloscope or a printed cover.
 - **Meters:** CPU, RAM, GPU and network use, with the busiest program. One shows its last minute as a graph and the others are bars; click a bar to open its graph instead. They turn red when use or GPU heat stays high; you choose the limits.
-- **Cat:** it walks along the open graph, dances to the music and sleeps at night. It can be sent away.
+- **Battery:** in a laptop, one more meter with the charge and the time left, or the time until it is full. It turns red at 20% if it is not plugged in.
+- **Cat:** it walks along the open graph, dances to the music and sleeps at night or when the battery is low. It can be sent away.
 - **Ambient mode:** after 2, 5 or 10 minutes without touching the PC, the clock, the sky and the cover fill the screen where the widget is, and the music is handled there as in the widget. The pointer hides when it stays still; Esc or the X brings everything back. The moon in the top bar starts it at once. It waits while a full-screen app is open there or a program keeps the display on, such as a video. It is off until you turn it on in the settings.
 - **Themes:** dark, pink, light or night; click THEME in the settings. The dark one takes its color from the cover of the song, and the others keep their own.
-- **Settings:** one page to choose and reorder the parts, and another for the clock format, the ambient mode, the size, the theme, the alarms, the language (English or Spanish), starting with the PC, and notices of new versions. Scroll, or drag the bar at the right, to see them all.
+- **Settings:** one page to choose and reorder the parts, and another for the clock format, the ambient mode, the size, the theme, the city, the alarms, the language (English or Spanish), starting with the PC, and notices of new versions. Scroll, or drag the bar at the right, to see them all.
 - **Finding it:** open it again and the widget that is already running unfolds and comes to the front for a few seconds.
 - **Out of the way:** keep it on top or on the desktop. On top, it hides behind full-screen apps. It follows the setting of the system for animations.
 

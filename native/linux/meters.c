@@ -87,6 +87,7 @@ void metrics_read(MetricsSample *out) {
     static unsigned long long last[2];
     char text[4096];
     GpuReading gpu;
+    BatteryReading battery;
     memset(out, 0, sizeof *out);
     out->cpu = read_text("/proc/stat", text, sizeof text) ? cpu_between(text, last) : NO_READING;
     if (read_text("/proc/meminfo", text, sizeof text)) memory_in(text, &out->ram_used_gb, &out->ram_total_gb);
@@ -97,6 +98,11 @@ void metrics_read(MetricsSample *out) {
     out->gpu_temp = gpu.temp;
     out->no_gpu = gpu.missing;
     read_network(out);
+    battery_read(&battery);
+    out->battery = battery.level;
+    out->battery_minutes = battery.minutes;
+    out->no_battery = battery.missing;
+    out->power = battery.power;
 }
 
 typedef struct { int id; unsigned long long born, used; } Spent;

@@ -1,4 +1,5 @@
 #include <windows.h>
+#include "battery.h"
 #include "gpu.h"
 #include "network.h"
 
@@ -109,6 +110,7 @@ static void read_gpu(MetricsSample *out) {
 }
 
 void metrics_read(MetricsSample *out) {
+    BatteryReading battery;
     ZeroMemory(out, sizeof *out);
     out->cpu = cpu_percent();
     MEMORYSTATUSEX mem = { .dwLength = sizeof mem };
@@ -118,4 +120,9 @@ void metrics_read(MetricsSample *out) {
     }
     read_gpu(out);
     if (!network_read(&out->net_down, &out->net_up)) out->net_down = out->net_up = NO_READING;
+    battery_read(&battery);
+    out->battery = battery.level;
+    out->battery_minutes = battery.minutes;
+    out->no_battery = battery.missing;
+    out->power = battery.power;
 }

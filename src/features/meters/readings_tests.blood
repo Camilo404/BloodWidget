@@ -115,3 +115,27 @@ test "a card that does not tell its whole memory shows only what is in use" {
     let told = note(v, GPU, true)
     assert told.figure == "1.2" && told.after == " GB  51°C"
 }
+
+test "the battery warns only when it is low and in use" {
+    let v = Vitals {}
+    for _ in 0..HOT_SECONDS { record(mut v, Sample { battery: 18.0, power: CHARGING }) }
+    assert !alarmed(v)
+    v.now.power = ON_BATTERY
+    assert hot(v, BATTERY) && alarmed(v) && too_high(v, BATTERY, 18.0) && !too_high(v, BATTERY, 21.0) && !too_high(v, BATTERY, NO_DATA)
+    for _ in 0..HOT_SECONDS { record(mut v, Sample { power: ON_BATTERY }) }
+    assert !alarmed(v)
+}
+
+test "the battery tells how long it lasts or takes" {
+    let v = Vitals { now: Sample { battery: 60.0, battery_minutes: 130.0, power: ON_BATTERY } }
+    assert note(v, BATTERY, false).before == "quedan " && note(v, BATTERY, false).figure == "2 h 10 min" && note(v, BATTERY, true).after == " left"
+    v.now.power = CHARGING
+    v.now.battery_minutes = 45.2
+    assert note(v, BATTERY, true).before == "full in " && note(v, BATTERY, true).figure == "45 min"
+    v.now.battery_minutes = NO_DATA
+    assert note(v, BATTERY, false).before == "cargando"
+    v.now.power = ON_BATTERY
+    assert note(v, BATTERY, true).before == "unplugged"
+    v.now.power = PLUGGED
+    assert note(v, BATTERY, false).before == "enchufada"
+}

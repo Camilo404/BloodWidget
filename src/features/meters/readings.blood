@@ -5,6 +5,10 @@ const NO_DATA: f32 = -1.0
 const BUSY_GAP: f64 = 250.0
 const SLOWEST_SCALE: f32 = 1000000.0
 const HOT_SECONDS: u64 = 5
+const LOW_BATTERY: f32 = 20.0
+const ON_BATTERY: i32 = 0
+const CHARGING: i32 = 1
+const PLUGGED: i32 = 2
 
 pub struct History { values: [f32; 61] = [0.0; 61], len: u64 = 0, full: f32 = 100.0 }
 
@@ -42,6 +46,7 @@ pub struct Vitals {
     ram: History = History {}
     gpu: History = History {}
     net: History = History { full: SLOWEST_SCALE }
+    battery: History = History {}
     gpu_hot_for: u64 = 0
 }
 
@@ -52,6 +57,7 @@ fn record(mut v: Vitals, now: Sample) {
     push(mut v.gpu, reading(v, GPU))
     keep(mut v.net, reading(v, NET))
     v.net.full = full_scale(peak(v.net))
+    push(mut v.battery, reading(v, BATTERY))
     v.gpu_hot_for = if v.limits.heat > 0.0 && now.gpu_temp >= v.limits.heat { v.gpu_hot_for + 1 } else { 0 }
 }
 
@@ -64,6 +70,7 @@ fn record_after(mut v: Vitals, now: Sample, seconds: u64) {
             push(mut v.ram, NO_DATA)
             push(mut v.gpu, NO_DATA)
             push(mut v.net, NO_DATA)
+            push(mut v.battery, NO_DATA)
         }
         v.gpu_hot_for = 0
     }
@@ -75,12 +82,14 @@ fn reading(v: Vitals, m: u64) -> f32 {
     if m == CPU { return n.cpu }
     if m == GPU { return n.gpu }
     if m == NET { return n.net_down }
+    if m == BATTERY { return n.battery }
     if n.ram_total_gb > 0.0 { percent_of(n.ram_used_gb, n.ram_total_gb) } else { NO_DATA }
 }
 
-fn history(v: Vitals, m: u64) -> view History { if m == CPU { v.cpu } else if m == RAM { v.ram } else if m == GPU { v.gpu } else { v.net } }
+fn history(v: Vitals, m: u64) -> view History { if m == CPU { v.cpu } else if m == RAM { v.ram } else if m == GPU { v.gpu } else if m == NET { v.net } else { v.battery } }
 
 fn too_high(v: Vitals, m: u64, value: f32) -> bool {
+    if m == BATTERY { return v.now.power == ON_BATTERY && value >= 0.0 && value <= LOW_BATTERY }
     let limit = if m == RAM { v.limits.memory } else { v.limits.load }
     m != NET && limit > 0.0 && value >= limit
 }
@@ -96,7 +105,7 @@ fn gpu_too_hot(v: Vitals) -> bool { v.gpu_hot_for >= HOT_SECONDS }
 
 fn hot(v: Vitals, m: u64) -> bool { stays_high(v, m) || (m == GPU && gpu_too_hot(v)) }
 
-fn alarmed(v: Vitals) -> bool { hot(v, CPU) || hot(v, RAM) || hot(v, GPU) }
+fn alarmed(v: Vitals) -> bool { hot(v, CPU) || hot(v, RAM) || hot(v, GPU) || hot(v, BATTERY) }
 
 fn percent_text(p: f32) -> str { "${(p + 0.5).to_i64()}%" }
 
@@ -132,6 +141,11 @@ fn ago_text(seconds: i64, english: bool) -> str {
     if seconds == 0 { say(english, "ahora", "now") } else if english { "${seconds} s ago" } else { "hace ${seconds} s" }
 }
 
+fn span_text(minutes: f32) -> str {
+    let all = std.num.max((minutes + 0.5).to_i64(), 1)
+    if all < 60 { "${all} min" } else { "${all / 60} h ${all % 60} min" }
+}
+
 struct Note { before: str = "", figure: str = "", after: str = "" }
 
 fn gb_note(used: f32, total: f32, after: str) -> Note {
@@ -149,8 +163,19 @@ fn busiest_note(b: Busy, m: u64) -> Option<Note> {
     .None
 }
 
+fn battery_note(n: Sample, english: bool) -> Note {
+    let timed = n.battery_minutes >= 0.0
+    if n.power == CHARGING {
+        return if timed { Note { before: say(english, "llena en ", "full in "), figure: span_text(n.battery_minutes) } } else { Note { before: say(english, "cargando", "charging") } }
+    }
+    if n.power == PLUGGED { return Note { before: say(english, "enchufada", "plugged in") } }
+    if !timed { return Note { before: say(english, "sin enchufar", "unplugged") } }
+    if english { Note { figure: span_text(n.battery_minutes), after: " left" } } else { Note { before: "quedan ", figure: span_text(n.battery_minutes) } }
+}
+
 fn note(v: Vitals, m: u64, english: bool) -> Note {
     let n = v.now
+    if m == BATTERY { return battery_note(n, english) }
     if m == CPU { return Note { before: say(english, "pico ", "peak "), figure: percent_text(peak(v.cpu)) } }
     if m == RAM { return gb_note(n.ram_used_gb, n.ram_total_gb, "") }
     if m == NET {

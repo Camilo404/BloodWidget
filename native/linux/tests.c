@@ -1,5 +1,6 @@
 #include "../shared/spectrum.h"
 #include "meters.c"
+#include "battery.c"
 #include "cover.c"
 #include "hypr.c"
 #include "clients.c"
@@ -203,6 +204,49 @@ static void the_card_is_as_busy_as_its_busiest_engine(void) {
     CHECK(system(clean) == 0);
 }
 
+static void write_supply(const char *root, const char *name, const char *const facts[][2], int count) {
+    char path[256];
+    snprintf(path, sizeof path, "%s/%s", root, name);
+    mkdir(path, 0700);
+    for (int i = 0; i < count; i++) {
+        snprintf(path, sizeof path, "%s/%s/%s", root, name, facts[i][0]);
+        FILE *f = fopen(path, "w");
+        CHECK(f != NULL);
+        if (!f) continue;
+        fprintf(f, "%s\n", facts[i][1]);
+        fclose(f);
+    }
+}
+
+static void the_battery_tells_its_charge_and_its_time(void) {
+    char root[] = "/tmp/widget-power-XXXXXX", clean[64];
+    BatteryReading b;
+    CHECK(mkdtemp(root) != NULL);
+    write_supply(root, "AC", (const char *const[][2]){ { "type", "Mains" }, { "online", "1" } }, 2);
+    write_supply(root, "mouse", (const char *const[][2]){ { "type", "Battery" }, { "scope", "Device" }, { "capacity", "5" } }, 3);
+    write_supply(root, "BAT9", (const char *const[][2]){ { "type", "Battery" }, { "present", "0" } }, 2);
+    battery_in(root, &b);
+    CHECK(b.missing && b.level == NO_READING);
+    write_supply(root, "BAT0", (const char *const[][2]){ { "type", "Battery" }, { "present", "1" }, { "capacity", "41" }, { "status", "Discharging" },
+        { "charge_now", "2000000" }, { "charge_full", "5000000" }, { "current_now", "-1000000" } }, 7);
+    battery_in(root, &b);
+    CHECK(!b.missing && b.power == POWER_BATTERY && b.level == 41.0f && near_to(b.minutes, 120.0f, 0.01f));
+    write_supply(root, "BAT0", (const char *const[][2]){ { "status", "Charging" } }, 1);
+    battery_in(root, &b);
+    CHECK(b.power == POWER_CHARGING && near_to(b.minutes, 180.0f, 0.01f));
+    write_supply(root, "BAT1", (const char *const[][2]){ { "type", "Battery" }, { "capacity", "100" }, { "status", "Not charging" },
+        { "charge_now", "5000000" }, { "charge_full", "5000000" } }, 5);
+    battery_in(root, &b);
+    CHECK(b.power == POWER_CHARGING && near_to(b.level, 70.0f, 0.01f));
+    write_supply(root, "BAT0", (const char *const[][2]){ { "status", "Full" } }, 1);
+    battery_in(root, &b);
+    CHECK(b.power == POWER_PLUGGED && b.minutes == NO_READING);
+    battery_in("/nowhere", &b);
+    CHECK(b.missing);
+    snprintf(clean, sizeof clean, "rm -r %s", root);
+    CHECK(system(clean) == 0);
+}
+
 int main(void) {
     a_tone_lights_its_own_band();
     monitors_are_measured_without_their_scale();
@@ -213,6 +257,7 @@ int main(void) {
     broken_covers_are_refused();
     programs_tell_what_they_use_of_the_card();
     the_card_is_as_busy_as_its_busiest_engine();
+    the_battery_tells_its_charge_and_its_time();
     printf("%d native checks, %d failed\n", checks, failures);
     return failures != 0;
 }

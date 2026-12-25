@@ -129,7 +129,7 @@ fn choice_row(mut v: ui.View<Msg>, s: State, row: u64, shown: f32) {
     let words = letters(mut v, dim(t), mono())
     let value = letters(mut v, gold(t), mono())
     let color = accent(s)
-    let told: f32 = if switch_of(s, row) is .Some(_) { 140.0 } else { 70.0 }
+    let told: f32 = if switch_of(s, row) is .Some(_) { 140.0 } else if row == CITY { 30.0 } else { 70.0 }
     let inside = ui.Box { w: .Fixed(WIDTH - 20.0), h: .Fixed(CHOICE_H), pad: ui.Insets.xy(10.0, 0.0), align: .Center, style }
     v.row(CHOICE_KEYS[row], room(on_sheet(10.0, CHOICE_Y[row], WIDTH - 20.0, CHOICE_H), ui.StyleId.none(), .Start)) { mut v =>
         v.row("row", inside) { mut v =>
@@ -168,7 +168,7 @@ fn list_row(mut v: ui.View<Msg>, s: State, m: u64, shown: f32) {
             v.canvas_static("grip", ui.Size { w: 16.0, h: 10.0 }) { mut c => paint_grip(t, held, mut c) }
             v.text_box("number", two(place), .Fixed(26.0), .Hug, number)
             v.text_box("name", title_of(s.english, m), .Fixed(62.0), .Hug, name)
-            v.text_box("hint", if m == GPU && s.board.no_gpu { say(s.english, "no detectada", "not detected") } else { hint_of(s.english, m) }, .Fixed(146.0), .Hug, words)
+            v.text_box("hint", if (m == GPU && s.board.no_gpu) || (m == BATTERY && s.board.no_battery) { say(s.english, "no detectada", "not detected") } else { hint_of(s.english, m) }, .Fixed(146.0), .Hug, words)
             v.canvas_static("switch", ui.Size { w: 10.0, h: 10.0 }) { mut c => paint_switch(t, on, color, mut c) }
         }
         if s.board.editing && !s.board.options {

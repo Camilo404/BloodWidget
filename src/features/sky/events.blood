@@ -99,10 +99,9 @@ fn part_at(then: f64, now: f64, part: f64) -> f64 {
     sum - std.f64.floor(sum)
 }
 
-fn eclipse_by_night(e: Eclipse, now: f64, part: f64) -> bool {
+fn eclipse_by_night(e: Eclipse, now: f64, part: f64, sun: Sun) -> bool {
     for at in [e.peak - e.half / 24.0, e.peak, e.peak + e.half / 24.0] {
-        let p = part_at(at, now, part)
-        if p < 0.25 || p >= 0.75 { return true }
+        if !sun_up((part_at(at, now, part) * 1440.0).to_i64(), sun) { return true }
     }
     false
 }
@@ -160,7 +159,7 @@ fn meteor_odds(d: std.time.Date) -> f32 {
 
 fn watch_meteors(mut s: State) {
     let .Some(dt) = s.local else { return }
-    if s.calm || !sky_seen(s) || meteor_falls(s) || heavens(minute_of(dt.time)).day > 0.2 { return }
+    if s.calm || !sky_seen(s) || meteor_falls(s) || heavens(minute_of(dt.time), sun_of(s)).day > 0.2 { return }
     let seed = (s.now_ms / 1000.0).to_u64() * 5
     if chance(seed) >= meteor_odds(dt.date) { return }
     let way: f32 = if chance(seed + 1) < 0.5 { -1.0 } else { 1.0 }

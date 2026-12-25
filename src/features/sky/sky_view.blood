@@ -133,7 +133,7 @@ fn paint_land(t: u64, mut out: [u8]) {
 }
 
 fn paint_sky(look: Look, mut out: [u8]) {
-    let h = heavens(look.minute)
+    let h = heavens(look.minute, look.sun)
     paint_air(look, h, mut out)
     paint_stars(look, h, mut out)
     paint_path(look.theme, mut out)

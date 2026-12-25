@@ -12,6 +12,7 @@ const SIDE_ART: f32 = 40.0
 const SIDE_SONG: f32 = 82.0
 const SIDE_METER: f32 = 36.0
 const STRIP_FRAME: i64 = 50
+const STRIP_MOST: u64 = 4
 
 @derive(Copy)
 struct Strip { art: ui.Rect, sound: ui.Rect, first: f32, pitch: f32, middle: f32 }
@@ -44,15 +45,19 @@ fn side_strip(s: State) -> Strip {
 
 fn flat_end(n: u64) -> f32 { if n == 0 { STRIP_CLOCK } else { STRIP_LAST } }
 
+fn flat_meters(b: Board) -> u64 { std.num.min(meters(b), STRIP_MOST) }
+
+fn left_out(s: State, i: u64) -> bool { layout(s.dock) == .Flat && i >= STRIP_MOST }
+
 fn flat_least(s: State) -> f32 {
-    let n = meters(s.board)
+    let n = flat_meters(s.board)
     let from = if folded_clock(s) && n > 0 { SONG_X } else { 14.0 }
     std.f32.min(from + std.f32.max(n.to_f32() - 1.0, 0.0) * STRIP_METER + flat_end(n), WIDTH)
 }
 
 fn flat_strip(s: State) -> Strip {
     let g = gauge(s)
-    let n = meters(s.board)
+    let n = flat_meters(s.board)
     let seen = s.board.spot[MUSIC].seen
     let gaps = std.f32.max(n.to_f32() - 1.0, 0.0)
     let last = g.w - flat_end(n)

@@ -1,0 +1,127 @@
+namespace testblood
+
+struct City { key: str, name: str, name_en: str, lat: f64, lon: f64, shift: i64, summer: bool }
+
+const PLACES: [City; 91] = [
+    City { key: "honolulu", name: "Honolulu", name_en: "Honolulu", lat: 21.3, lon: -157.9, shift: -600, summer: false },
+    City { key: "anchorage", name: "Anchorage", name_en: "Anchorage", lat: 61.2, lon: -149.9, shift: -540, summer: true },
+    City { key: "los_angeles", name: "Los Ángeles", name_en: "Los Angeles", lat: 34.1, lon: -118.2, shift: -480, summer: true },
+    City { key: "vancouver", name: "Vancouver", name_en: "Vancouver", lat: 49.3, lon: -123.1, shift: -480, summer: true },
+    City { key: "tijuana", name: "Tijuana", name_en: "Tijuana", lat: 32.5, lon: -117.0, shift: -480, summer: true },
+    City { key: "denver", name: "Denver", name_en: "Denver", lat: 39.7, lon: -105.0, shift: -420, summer: true },
+    City { key: "phoenix", name: "Phoenix", name_en: "Phoenix", lat: 33.4, lon: -112.1, shift: -420, summer: false },
+    City { key: "mexico", name: "México", name_en: "Mexico City", lat: 19.4, lon: -99.1, shift: -360, summer: false },
+    City { key: "monterrey", name: "Monterrey", name_en: "Monterrey", lat: 25.7, lon: -100.3, shift: -360, summer: false },
+    City { key: "guatemala", name: "Guatemala", name_en: "Guatemala", lat: 14.6, lon: -90.5, shift: -360, summer: false },
+    City { key: "san_jose", name: "San José", name_en: "San José", lat: 9.9, lon: -84.1, shift: -360, summer: false },
+    City { key: "chicago", name: "Chicago", name_en: "Chicago", lat: 41.9, lon: -87.6, shift: -360, summer: true },
+    City { key: "houston", name: "Houston", name_en: "Houston", lat: 29.8, lon: -95.4, shift: -360, summer: true },
+    City { key: "bogota", name: "Bogotá", name_en: "Bogotá", lat: 4.7, lon: -74.1, shift: -300, summer: false },
+    City { key: "medellin", name: "Medellín", name_en: "Medellín", lat: 6.2, lon: -75.6, shift: -300, summer: false },
+    City { key: "quito", name: "Quito", name_en: "Quito", lat: -0.2, lon: -78.5, shift: -300, summer: false },
+    City { key: "lima", name: "Lima", name_en: "Lima", lat: -12.0, lon: -77.0, shift: -300, summer: false },
+    City { key: "panama", name: "Panamá", name_en: "Panama", lat: 9.0, lon: -79.5, shift: -300, summer: false },
+    City { key: "new_york", name: "Nueva York", name_en: "New York", lat: 40.7, lon: -74.0, shift: -300, summer: true },
+    City { key: "miami", name: "Miami", name_en: "Miami", lat: 25.8, lon: -80.2, shift: -300, summer: true },
+    City { key: "toronto", name: "Toronto", name_en: "Toronto", lat: 43.7, lon: -79.4, shift: -300, summer: true },
+    City { key: "havana", name: "La Habana", name_en: "Havana", lat: 23.1, lon: -82.4, shift: -300, summer: true },
+    City { key: "caracas", name: "Caracas", name_en: "Caracas", lat: 10.5, lon: -66.9, shift: -240, summer: false },
+    City { key: "la_paz", name: "La Paz", name_en: "La Paz", lat: -16.5, lon: -68.1, shift: -240, summer: false },
+    City { key: "santo_domingo", name: "S. Domingo", name_en: "S. Domingo", lat: 18.5, lon: -69.9, shift: -240, summer: false },
+    City { key: "san_juan", name: "San Juan", name_en: "San Juan", lat: 18.5, lon: -66.1, shift: -240, summer: false },
+    City { key: "manaus", name: "Manaus", name_en: "Manaus", lat: -3.1, lon: -60.0, shift: -240, summer: false },
+    City { key: "santiago", name: "Santiago", name_en: "Santiago", lat: -33.4, lon: -70.7, shift: -240, summer: true },
+    City { key: "halifax", name: "Halifax", name_en: "Halifax", lat: 44.6, lon: -63.6, shift: -240, summer: true },
+    City { key: "st_johns", name: "San Juan T.", name_en: "St. John's", lat: 47.6, lon: -52.7, shift: -210, summer: true },
+    City { key: "asuncion", name: "Asunción", name_en: "Asunción", lat: -25.3, lon: -57.6, shift: -180, summer: false },
+    City { key: "buenos_aires", name: "B. Aires", name_en: "B. Aires", lat: -34.6, lon: -58.4, shift: -180, summer: false },
+    City { key: "montevideo", name: "Montevideo", name_en: "Montevideo", lat: -34.9, lon: -56.2, shift: -180, summer: false },
+    City { key: "sao_paulo", name: "São Paulo", name_en: "São Paulo", lat: -23.6, lon: -46.6, shift: -180, summer: false },
+    City { key: "recife", name: "Recife", name_en: "Recife", lat: -8.1, lon: -34.9, shift: -180, summer: false },
+    City { key: "azores", name: "Azores", name_en: "Azores", lat: 37.7, lon: -25.7, shift: -60, summer: true },
+    City { key: "reykjavik", name: "Reikiavik", name_en: "Reykjavik", lat: 64.1, lon: -21.9, shift: 0, summer: false },
+    City { key: "accra", name: "Acra", name_en: "Accra", lat: 5.6, lon: -0.2, shift: 0, summer: false },
+    City { key: "canarias", name: "Canarias", name_en: "Canaries", lat: 28.1, lon: -15.4, shift: 0, summer: true },
+    City { key: "lisbon", name: "Lisboa", name_en: "Lisbon", lat: 38.7, lon: -9.1, shift: 0, summer: true },
+    City { key: "london", name: "Londres", name_en: "London", lat: 51.5, lon: -0.1, shift: 0, summer: true },
+    City { key: "casablanca", name: "Casablanca", name_en: "Casablanca", lat: 33.6, lon: -7.6, shift: 60, summer: false },
+    City { key: "lagos", name: "Lagos", name_en: "Lagos", lat: 6.5, lon: 3.4, shift: 60, summer: false },
+    City { key: "madrid", name: "Madrid", name_en: "Madrid", lat: 40.4, lon: -3.7, shift: 60, summer: true },
+    City { key: "barcelona", name: "Barcelona", name_en: "Barcelona", lat: 41.4, lon: 2.2, shift: 60, summer: true },
+    City { key: "paris", name: "París", name_en: "Paris", lat: 48.9, lon: 2.4, shift: 60, summer: true },
+    City { key: "rome", name: "Roma", name_en: "Rome", lat: 41.9, lon: 12.5, shift: 60, summer: true },
+    City { key: "berlin", name: "Berlín", name_en: "Berlin", lat: 52.5, lon: 13.4, shift: 60, summer: true },
+    City { key: "warsaw", name: "Varsovia", name_en: "Warsaw", lat: 52.2, lon: 21.0, shift: 60, summer: true },
+    City { key: "stockholm", name: "Estocolmo", name_en: "Stockholm", lat: 59.3, lon: 18.1, shift: 60, summer: true },
+    City { key: "johannesburg", name: "Johannesb.", name_en: "Johannesb.", lat: -26.2, lon: 28.0, shift: 120, summer: false },
+    City { key: "cairo", name: "El Cairo", name_en: "Cairo", lat: 30.0, lon: 31.2, shift: 120, summer: true },
+    City { key: "athens", name: "Atenas", name_en: "Athens", lat: 38.0, lon: 23.7, shift: 120, summer: true },
+    City { key: "helsinki", name: "Helsinki", name_en: "Helsinki", lat: 60.2, lon: 24.9, shift: 120, summer: true },
+    City { key: "kyiv", name: "Kiev", name_en: "Kyiv", lat: 50.5, lon: 30.5, shift: 120, summer: true },
+    City { key: "jerusalem", name: "Jerusalén", name_en: "Jerusalem", lat: 31.8, lon: 35.2, shift: 120, summer: true },
+    City { key: "istanbul", name: "Estambul", name_en: "Istanbul", lat: 41.0, lon: 29.0, shift: 180, summer: false },
+    City { key: "moscow", name: "Moscú", name_en: "Moscow", lat: 55.8, lon: 37.6, shift: 180, summer: false },
+    City { key: "riyadh", name: "Riad", name_en: "Riyadh", lat: 24.7, lon: 46.7, shift: 180, summer: false },
+    City { key: "nairobi", name: "Nairobi", name_en: "Nairobi", lat: -1.3, lon: 36.8, shift: 180, summer: false },
+    City { key: "tehran", name: "Teherán", name_en: "Tehran", lat: 35.7, lon: 51.4, shift: 210, summer: false },
+    City { key: "dubai", name: "Dubái", name_en: "Dubai", lat: 25.2, lon: 55.3, shift: 240, summer: false },
+    City { key: "kabul", name: "Kabul", name_en: "Kabul", lat: 34.5, lon: 69.2, shift: 270, summer: false },
+    City { key: "karachi", name: "Karachi", name_en: "Karachi", lat: 24.9, lon: 67.0, shift: 300, summer: false },
+    City { key: "tashkent", name: "Taskent", name_en: "Tashkent", lat: 41.3, lon: 69.2, shift: 300, summer: false },
+    City { key: "delhi", name: "Delhi", name_en: "Delhi", lat: 28.6, lon: 77.2, shift: 330, summer: false },
+    City { key: "mumbai", name: "Bombay", name_en: "Mumbai", lat: 19.1, lon: 72.9, shift: 330, summer: false },
+    City { key: "bangalore", name: "Bangalore", name_en: "Bangalore", lat: 13.0, lon: 77.6, shift: 330, summer: false },
+    City { key: "kathmandu", name: "Katmandú", name_en: "Kathmandu", lat: 27.7, lon: 85.3, shift: 345, summer: false },
+    City { key: "dhaka", name: "Daca", name_en: "Dhaka", lat: 23.8, lon: 90.4, shift: 360, summer: false },
+    City { key: "yangon", name: "Rangún", name_en: "Yangon", lat: 16.8, lon: 96.2, shift: 390, summer: false },
+    City { key: "bangkok", name: "Bangkok", name_en: "Bangkok", lat: 13.8, lon: 100.5, shift: 420, summer: false },
+    City { key: "hanoi", name: "Hanói", name_en: "Hanoi", lat: 21.0, lon: 105.8, shift: 420, summer: false },
+    City { key: "jakarta", name: "Yakarta", name_en: "Jakarta", lat: -6.2, lon: 106.8, shift: 420, summer: false },
+    City { key: "beijing", name: "Pekín", name_en: "Beijing", lat: 39.9, lon: 116.4, shift: 480, summer: false },
+    City { key: "shanghai", name: "Shanghái", name_en: "Shanghai", lat: 31.2, lon: 121.5, shift: 480, summer: false },
+    City { key: "hong_kong", name: "Hong Kong", name_en: "Hong Kong", lat: 22.3, lon: 114.2, shift: 480, summer: false },
+    City { key: "singapore", name: "Singapur", name_en: "Singapore", lat: 1.4, lon: 103.8, shift: 480, summer: false },
+    City { key: "manila", name: "Manila", name_en: "Manila", lat: 14.6, lon: 121.0, shift: 480, summer: false },
+    City { key: "perth", name: "Perth", name_en: "Perth", lat: -32.0, lon: 115.9, shift: 480, summer: false },
+    City { key: "tokyo", name: "Tokio", name_en: "Tokyo", lat: 35.7, lon: 139.7, shift: 540, summer: false },
+    City { key: "seoul", name: "Seúl", name_en: "Seoul", lat: 37.6, lon: 127.0, shift: 540, summer: false },
+    City { key: "darwin", name: "Darwin", name_en: "Darwin", lat: -12.5, lon: 130.8, shift: 570, summer: false },
+    City { key: "adelaide", name: "Adelaida", name_en: "Adelaide", lat: -34.9, lon: 138.6, shift: 570, summer: true },
+    City { key: "brisbane", name: "Brisbane", name_en: "Brisbane", lat: -27.5, lon: 153.0, shift: 600, summer: false },
+    City { key: "sydney", name: "Sídney", name_en: "Sydney", lat: -33.9, lon: 151.2, shift: 600, summer: true },
+    City { key: "melbourne", name: "Melbourne", name_en: "Melbourne", lat: -37.8, lon: 145.0, shift: 600, summer: true },
+    City { key: "noumea", name: "Numea", name_en: "Noumea", lat: -22.3, lon: 166.5, shift: 660, summer: false },
+    City { key: "suva", name: "Suva", name_en: "Suva", lat: -18.1, lon: 178.4, shift: 720, summer: false },
+    City { key: "auckland", name: "Auckland", name_en: "Auckland", lat: -36.8, lon: 174.8, shift: 720, summer: true },
+    City { key: "apia", name: "Apia", name_en: "Apia", lat: -13.8, lon: -171.8, shift: 780, summer: false },
+]
+const CITIES: u64 = PLACES.len
+
+fn city_fits(i: u64, shift: i64) -> bool { PLACES[i].shift == shift || (PLACES[i].summer && PLACES[i].shift + 60 == shift) }
+
+fn city_offered(s: State, i: u64) -> bool { s.city == .Some(i) || city_fits(i, clock_shift(s)) }
+
+fn next_city(s: State) -> Option<u64> {
+    let from = if s.city is .Some(now) { now + 1 } else { 0 }
+    for i in from..CITIES { if city_offered(s, i) { return .Some(i) } }
+    .None
+}
+
+fn city_place(s: State) -> (u64, u64) {
+    let (at, count) = (0u64, 1u64)
+    for i in 0..CITIES {
+        if !city_offered(s, i) { continue }
+        if s.city == .Some(i) { at = count }
+        count += 1
+    }
+    (at, count)
+}
+
+fn city_text(s: State) -> str { if s.city is .Some(i) { say(s.english, PLACES[i].name, PLACES[i].name_en) } else { "6-18 h" } }
+
+fn city_key(s: State) -> str { if s.city is .Some(i) { PLACES[i].key.clone() } else { "none" } }
+
+fn city_named(key: str) -> Option<u64> {
+    for i in 0..CITIES { if key == PLACES[i].key { return .Some(i) } }
+    .None
+}

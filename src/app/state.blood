@@ -37,6 +37,7 @@ pub struct State {
     pet_on: bool = true
     visual: u64 = BARS
     theme: u64 = NOIR
+    city: Option<u64> = .None
     vitals: Vitals = Vitals {}
     player: Player = Player {}
     ambient: Ambient = Ambient {}

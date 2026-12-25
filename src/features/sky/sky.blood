@@ -11,13 +11,13 @@ const SUN_R: f32 = 17.0
 const MOON_R: f32 = 21.0
 
 @derive(Copy, Eq)
-pub struct Look { theme: u64 = NOIR, minute: i64, beat: i64, age: f32, glow: u32, shade: Option<Shade> = .None }
+pub struct Look { theme: u64 = NOIR, minute: i64, beat: i64, age: f32, glow: u32, shade: Option<Shade> = .None, sun: Sun = Sun {} }
 
 fn sky_look(s: State) -> Option<Look> {
     let .Some(dt) = s.local else { return .None }
     let minute = minute_of(dt.time)
     let beat = if s.calm { 0 } else { minute * 30 + dt.time.second.to_i64() / 2 }
-    .Some(Look { theme: s.theme, minute, beat, age: s.moon.age, glow: accent_rgb(s), shade: shade_at(s.moon, s.utc) })
+    .Some(Look { theme: s.theme, minute, beat, age: s.moon.age, glow: accent_rgb(s), shade: shade_at(s.moon, s.utc), sun: sun_of(s) })
 }
 
 fn sky_seen(s: State) -> bool { resting(s) || !s.hidden && open_part(s) > 0.01 && s.board.spot[CLOCK].seen * (1.0 - s.board.list) > 0.01 }
@@ -25,12 +25,11 @@ fn sky_seen(s: State) -> bool { resting(s) || !s.hidden && open_part(s) > 0.01 &
 @derive(Copy)
 struct Heavens { sunny: bool, x: f32, y: f32, day: f32, dusk: f32 }
 
-fn heavens(minute: i64) -> Heavens {
-    let hour = minute.to_f32() / 60.0
-    let sunny = hour >= 6.0 && hour < 18.0
-    let since = if hour >= 18.0 { hour - 18.0 } else if sunny { hour - 6.0 } else { hour + 6.0 }
-    let turn = PI * since / 12.0
-    let height = std.f32.sin(PI * (hour - 6.0) / 12.0)
+fn heavens(minute: i64, sun: Sun) -> Heavens {
+    let sunny = sun_up(minute, sun)
+    let since = since_sunrise(minute, sun)
+    let turn = PI * (if sunny { since.to_f32() / sun.long.to_f32() } else { (since - sun.long).to_f32() / (1440 - sun.long).to_f32() })
+    let height = if sunny { std.f32.sin(turn) } else { 0.0 - std.f32.sin(turn) }
     Heavens {
         sunny
         x: BODY_X - std.f32.cos(turn) * SWING
