@@ -2,7 +2,7 @@
 
 A small desktop widget for Windows and Linux: clock and sky, music, and live CPU, RAM, GPU, network and battery meters. Leave it at a screen edge or on the taskbar and it folds into a gauge; point at it and it opens again. Written in [Blood](https://github.com/anomalyco/blood) with a thin layer of C.
 
-![The open widget, the two pages of its settings, the gauges it folds into along the top or bottom edge, on the taskbar, in a corner, and at a side, and three other drawings of the music](docs/preview.png)
+![The open widget, the two pages of its settings, the gauges it folds into along the top or bottom edge, on the taskbar, in a corner and at a side, the ambient mode, the tools that pick a color and copy text from the screen, and the light, night and pink themes](docs/preview.png)
 
 ## Download
 
