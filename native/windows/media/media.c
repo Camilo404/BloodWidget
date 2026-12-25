@@ -28,6 +28,7 @@ typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSes
 typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSessionPlaybackInfo Playback;
 typedef __x_ABI_CWindows_CMedia_CControl_CGlobalSystemMediaTransportControlsSessionPlaybackStatus PlaybackStatus;
 typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSessionTimelineProperties Timeline;
+typedef __FIVectorView_1_Windows__CMedia__CControl__CGlobalSystemMediaTransportControlsSession Sessions;
 typedef __FIAsyncOperation_1_Windows__CMedia__CControl__CGlobalSystemMediaTransportControlsSessionManager ManagerOp;
 typedef __FIAsyncOperation_1_Windows__CMedia__CControl__CGlobalSystemMediaTransportControlsSessionMediaProperties PropertiesOp;
 typedef __x_ABI_CWindows_CStorage_CStreams_CIRandomAccessStreamReference StreamReference;
@@ -96,7 +97,7 @@ static Ear time_ear = { &EAR_TABLE, { 0xe8bf62af, 0xfac1, 0x5fff, { 0x90, 0x53, 
 typedef struct {
     Manager *manager;
     Session *session;
-    BOOL hears_manager, hears_session;
+    BOOL hears_manager, hears_session, rivals;
     EventRegistrationToken track, state, time;
 } Followed;
 
@@ -289,7 +290,7 @@ static BOOL load_runtime(void) {
     return ro_init && ro_factory && hs_create && hs_delete && hs_text && SUCCEEDED(ro_init(RO_INIT_MULTITHREADED));
 }
 
-static int read_state(Session *session, unsigned int *can_seek) {
+static int read_state(Session *session, int changing, unsigned int *can_seek) {
     Playback *info = NULL;
     PlaybackStatus status = GlobalSystemMediaTransportControlsSessionPlaybackStatus_Closed;
     if (SUCCEEDED(session->lpVtbl->GetPlaybackInfo(session, &info)) && info) {
@@ -305,7 +306,7 @@ static int read_state(Session *session, unsigned int *can_seek) {
     }
     switch (status) {
     case GlobalSystemMediaTransportControlsSessionPlaybackStatus_Closed: return TRACK_NONE;
-    case GlobalSystemMediaTransportControlsSessionPlaybackStatus_Changing: return shared.state;
+    case GlobalSystemMediaTransportControlsSessionPlaybackStatus_Changing: return changing;
     case GlobalSystemMediaTransportControlsSessionPlaybackStatus_Playing: return TRACK_PLAYING;
     default: return TRACK_PAUSED;
     }
@@ -333,6 +334,51 @@ static void join_session(Followed *f, Session *session) {
     f->hears_session = track && state && time;
 }
 
+static BOOL same_app(Session *a, Session *b) {
+    if (!a || !b || a == b) return a == b;
+    HSTRING of_a = NULL, of_b = NULL;
+    BOOL same = SUCCEEDED(a->lpVtbl->get_SourceAppUserModelId(a, &of_a)) && SUCCEEDED(b->lpVtbl->get_SourceAppUserModelId(b, &of_b))
+             && !wcscmp(hs_text(of_a, NULL), hs_text(of_b, NULL));
+    hs_delete(of_a);
+    hs_delete(of_b);
+    return same;
+}
+
+static int state_of(Session *session) {
+    unsigned int can_seek = 0;
+    return read_state(session, TRACK_PAUSED, &can_seek);
+}
+
+static int worth(Session *session, const Followed *f, Session *current) {
+    unsigned int can_seek = 0;
+    BOOL followed = same_app(session, f->session);
+    int state = read_state(session, followed ? shared.state : TRACK_PAUSED, &can_seek);
+    return 4 * state + 2 * followed + same_app(session, current);
+}
+
+static Session *best_session(Followed *f, Session *current) {
+    Sessions *all = NULL;
+    unsigned int count = 0;
+    Session *best = current;
+    int most = current ? worth(current, f, current) : -1;
+    f->rivals = FALSE;
+    if (FAILED(f->manager->lpVtbl->GetSessions(f->manager, &all)) || !all) return current;
+    all->lpVtbl->get_Size(all, &count);
+    f->rivals = count > 1;
+    for (unsigned int i = 0; i < count; i++) {
+        Session *one = NULL;
+        if (FAILED(all->lpVtbl->GetAt(all, i, &one)) || !one) continue;
+        int value = worth(one, f, current);
+        if (value > most) {
+            if (best) best->lpVtbl->Release(best);
+            best = one;
+            most = value;
+        } else one->lpVtbl->Release(one);
+    }
+    all->lpVtbl->Release(all);
+    return best;
+}
+
 static void find_session(Followed *f) {
     Session *session = NULL;
     if (!f->manager) {
@@ -346,11 +392,11 @@ static void find_session(Followed *f) {
         f->manager->lpVtbl->Release(f->manager);
         f->manager = NULL;
         f->hears_manager = FALSE;
-    } else if (session != f->session) {
-        join_session(f, session);
-    } else if (session) {
-        session->lpVtbl->Release(session);
+        return;
     }
+    session = best_session(f, session);
+    if (!same_app(session, f->session) || (session && state_of(session) != state_of(f->session))) join_session(f, session);
+    else if (session) session->lpVtbl->Release(session);
 }
 
 static DWORD next_look(BOOL told, int state, int hurry) {
@@ -368,12 +414,12 @@ static DWORD WINAPI follow_player(void *unused) {
     Progress sought = { 0 }, last = { 0 };
     ULONGLONG read_at = 0;
     for (int hurry = 0;;) {
-        BOOL told = f.hears_manager && (!f.session || f.hears_session);
+        BOOL told = f.hears_manager && (!f.session || f.hears_session) && (!f.rivals || now.state == TRACK_PLAYING);
         DWORD wait = next_look(told, now.state, hurry);
         BOOL woken = WaitForSingleObject(wake, wait) == WAIT_OBJECT_0;
         if (hurry > 0) hurry--;
         LONG what = InterlockedExchange(&wanted, 0), heard = InterlockedExchange(&news, 0);
-        if (!woken || !f.manager || (heard & NEWS_SESSION)) find_session(&f);
+        if (!woken || !f.manager || (heard & (NEWS_SESSION | NEWS_STATE))) find_session(&f);
         if (heard & NEWS_TRACK) changed_at = GetTickCount64();
         if (f.session && what) {
             if (what == ORDER_SEEK) sought = seek(f.session);
@@ -383,7 +429,7 @@ static DWORD WINAPI follow_player(void *unused) {
         if (!f.session || what || heard != NEWS_TIME || GetTickCount64() - read_at >= wait) {
             read_at = GetTickCount64();
             ZeroMemory(&now, sizeof now);
-            if (f.session) now.state = read_state(f.session, &now.can_seek);
+            if (f.session) now.state = read_state(f.session, shared.state, &now.can_seek);
             if (now.state != TRACK_NONE) read_names(f.session, &now, told);
         }
         Progress progress = { 0 };
