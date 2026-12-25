@@ -1,28 +1,28 @@
 namespace testblood
 
-fn paint_grip(held: bool, mut c: ui.canvas.Ctx) {
-    let st = pen(DOT, if held { ink() } else { gray(96) })
+fn paint_grip(t: u64, held: bool, mut c: ui.canvas.Ctx) {
+    let st = pen(DOT, if held { ink(t) } else { gray(t, 96) })
     for row in 0..3 {
         let y = 1.0 + row.to_f32() * 4.0
         for x in [0.0f32, 4.0] { line(mut c, x, y, x + DOT, y, st) }
     }
 }
 
-fn paint_switch(on: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
+fn paint_switch(t: u64, on: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
     if on {
         line(mut c, 0.0, 5.0, 10.0, 5.0, pen(10.0, color))
         return
     }
-    let st = pen(1.0, gray(122))
+    let st = pen(1.0, gray(t, 122))
     line(mut c, 0.0, 0.5, 10.0, 0.5, st)
     line(mut c, 0.0, 9.5, 10.0, 9.5, st)
     line(mut c, 0.5, 1.0, 0.5, 9.0, st)
     line(mut c, 9.5, 1.0, 9.5, 9.0, st)
 }
 
-fn paint_tabs(tab: f32, color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_tabs(t: u64, tab: f32, color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
     let half = size.w * 0.5
-    line(mut c, 0.0, size.h - 1.5, size.w, size.h - 1.5, pen(1.0, gray(52)))
+    line(mut c, 0.0, size.h - 1.5, size.w, size.h - 1.5, pen(1.0, gray(t, 52)))
     let x = tab * half
     for i in 0..3 {
         let y = size.h - 2.5 + i.to_f32()
@@ -30,23 +30,24 @@ fn paint_tabs(tab: f32, color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
     }
 }
 
-fn paint_pips(at: u64, count: u64, color: ui.Color, mut c: ui.canvas.Ctx) {
+fn paint_pips(t: u64, at: u64, count: u64, color: ui.Color, mut c: ui.canvas.Ctx) {
     for i in 0..count {
         let x = i.to_f32() * 4.0 + 1.0
-        line(mut c, x, 0.0, x, 8.0, pen(DOT, if i == at { color } else { gray(74) }))
+        line(mut c, x, 0.0, x, 8.0, pen(DOT, if i == at { color } else { gray(t, 74) }))
     }
 }
 
 fn tabs_view(mut v: ui.View<Msg>, s: State, faint: ui.StyleId) {
+    let t = s.theme
     let size = ui.Size { w: 260.0, h: 26.0 }
     let color = accent(s)
-    v.row("line", room(ui.Rect.new(PAD, 40.0, size.w, size.h), faint, .Start)) { mut v => v.canvas("ink", size) { mut c, _ => paint_tabs(s.board.tab, color, size, mut c) } }
+    v.row("line", room(ui.Rect.new(PAD, 40.0, size.w, size.h), faint, .Start)) { mut v => v.canvas("ink", size) { mut c, _ => paint_tabs(s.theme, s.board.tab, color, size, mut c) } }
     for i in 0..2 {
         let on = s.board.options == (i == 1)
         let spot = ui.Rect.new(PAD + i.to_f32() * 130.0, 40.0, 130.0, 24.0)
         v.row(TAB_KEYS[i], room(spot, faint, .Start)) { mut v =>
             let over = v.is_hovered(v.scope_id().child("tab"))
-            let word = letters(mut v, if on || over { ink() } else { dim() }, strong(12.0))
+            let word = letters(mut v, if on || over { ink(t) } else { dim(t) }, strong(12.0))
             v.row("tab", ui.Box { w: .Fixed(spot.w), h: .Fixed(spot.h), align: .Center }) { mut v => v.text("text", tab_name(s.english, i), word) }
             if s.board.editing { v.on_click(.Tab { options: i == 1 }) }
         }
@@ -54,6 +55,7 @@ fn tabs_view(mut v: ui.View<Msg>, s: State, faint: ui.StyleId) {
 }
 
 fn list_view(mut v: ui.View<Msg>, s: State) {
+    let t = s.theme
     let shown = s.board.list * open_part(s)
     if shown < 0.01 { return }
     tabs_view(mut v, s, faded(mut v, shown))
@@ -71,18 +73,18 @@ fn list_view(mut v: ui.View<Msg>, s: State) {
         }
     }
     let most = most_scroll(s.board)
-    if most > 0.0 && s.board.editing { scroll_bar(mut v, page, s.board.scroll / most, page.h / (page.h + most), shown) }
+    if most > 0.0 && s.board.editing { scroll_bar(mut v, s.theme, page, s.board.scroll / most, page.h / (page.h + most), shown) }
 }
 
-fn scroll_bar(mut v: ui.View<Msg>, page: ui.Rect, at: f32, part: f32, shown: f32) {
+fn scroll_bar(mut v: ui.View<Msg>, t: u64, page: ui.Rect, at: f32, part: f32, shown: f32) {
     let spot = ui.Rect.new(WIDTH - 10.0, page.y + 6.0, 8.0, page.h - 8.0)
     let long = spot.h * part
     let top = (spot.h - long) * at
     v.row("bar", room(spot, faded(mut v, shown), .Start)) { mut v =>
         v.stack("touch", ui.Box { w: .Fixed(spot.w), h: .Fixed(spot.h) }) { mut v =>
             v.canvas("ink", ui.Size { w: spot.w, h: spot.h }) { mut c, _ =>
-                line(mut c, 4.0, 0.0, 4.0, spot.h, pen(1.0, gray(44)))
-                line(mut c, 4.0, top, 4.0, top + long, pen(DOT, gray(150)))
+                line(mut c, 4.0, 0.0, 4.0, spot.h, pen(1.0, gray(t, 44)))
+                line(mut c, 4.0, top, 4.0, top + long, pen(DOT, gray(t, 150)))
             }
             v.on_drag { ev => if ev.kind is .Move { .Some(.Scroll { by: ev.dy / part }) } else { .None } }
         }
@@ -90,11 +92,12 @@ fn scroll_bar(mut v: ui.View<Msg>, page: ui.Rect, at: f32, part: f32, shown: f32
 }
 
 fn sheet_view(mut v: ui.View<Msg>, s: State, shown: f32) {
+    let t = s.theme
     let parts = shown * (1.0 - ramp(s.board.tab, 0.0, 0.5))
     let options = shown * ramp(s.board.tab, 0.5, 1.0)
-    let calm = letters(mut v, dim(), mono())
+    let calm = letters(mut v, dim(t), mono())
     let mark = letters(mut v, accent(s), mono())
-    let bright = letters(mut v, ink(), mono())
+    let bright = letters(mut v, ink(t), mono())
     if parts > 0.01 {
         v.row("how", room(on_sheet(PAD, 74.0, 260.0, 18.0), faded(mut v, parts), .Start)) { mut v =>
             v.text("what", say(s.english, "arrastra: orden. ", "drag: order. "), calm)
@@ -120,10 +123,11 @@ fn sheet_view(mut v: ui.View<Msg>, s: State, shown: f32) {
 fn on_sheet(x: f32, y: f32, w: f32, h: f32) -> ui.Rect { ui.Rect.new(x, y - LIST_TOP, w, h) }
 
 fn choice_row(mut v: ui.View<Msg>, s: State, row: u64, shown: f32) {
-    let style = v.style(ui.Style { bg: .Some(ground()), hover_bg: .Some(gray(22)), opacity: shown })
-    let name = letters(mut v, ink(), strong(13.0))
-    let words = letters(mut v, dim(), mono())
-    let value = letters(mut v, gold(), mono())
+    let t = s.theme
+    let style = v.style(ui.Style { bg: .Some(ground(t)), hover_bg: .Some(gray(t, 22)), opacity: shown })
+    let name = letters(mut v, ink(t), strong(13.0))
+    let words = letters(mut v, dim(t), mono())
+    let value = letters(mut v, gold(t), mono())
     let color = accent(s)
     let told: f32 = if switch_of(s, row) is .Some(_) { 140.0 } else { 70.0 }
     let inside = ui.Box { w: .Fixed(WIDTH - 20.0), h: .Fixed(CHOICE_H), pad: ui.Insets.xy(10.0, 0.0), align: .Center, style }
@@ -133,11 +137,11 @@ fn choice_row(mut v: ui.View<Msg>, s: State, row: u64, shown: f32) {
             v.text_box("hint", choice_hint(s.english, row), .Fixed(told), .Hug, words)
             v.row("end", ui.Box { w: .Fixed(182.0 - told), h: .Fill, align: .Center, justify: .End }) { mut v =>
                 if switch_of(s, row) is .Some(on) {
-                    v.canvas_static("switch", ui.Size { w: 10.0, h: 10.0 }) { mut c => paint_switch(on, color, mut c) }
+                    v.canvas_static("switch", ui.Size { w: 10.0, h: 10.0 }) { mut c => paint_switch(t, on, color, mut c) }
                 } else {
                     let (at, count) = choice_at(s, row)
                     v.text("value", "${choice_text(s, row)} ", value)
-                    v.canvas_static("pips", ui.Size { w: count.to_f32() * 4.0 - 2.0, h: 8.0 }) { mut c => paint_pips(at, count, color, mut c) }
+                    v.canvas_static("pips", ui.Size { w: count.to_f32() * 4.0 - 2.0, h: 8.0 }) { mut c => paint_pips(t, at, count, color, mut c) }
                 }
             }
         }
@@ -149,22 +153,23 @@ fn choice_row(mut v: ui.View<Msg>, s: State, row: u64, shown: f32) {
 }
 
 fn list_row(mut v: ui.View<Msg>, s: State, m: u64, shown: f32) {
+    let t = s.theme
     let held = s.board.held == .Some(m)
     let on = s.board.shown[m]
     let color = accent(s)
-    let row = v.style(ui.Style { bg: .Some(if held { gray(34) } else { ground() }), hover_bg: .Some(gray(if held { 34 } else { 22 })), opacity: shown })
-    let number = letters(mut v, gold(), mono())
-    let name = letters(mut v, if on { ink() } else { dim() }, strong(13.0))
-    let words = letters(mut v, dim(), mono())
+    let row = v.style(ui.Style { bg: .Some(if held { gray(t, 34) } else { ground(t) }), hover_bg: .Some(gray(t, if held { 34 } else { 22 })), opacity: shown })
+    let number = letters(mut v, gold(t), mono())
+    let name = letters(mut v, if on { ink(t) } else { dim(t) }, strong(13.0))
+    let words = letters(mut v, dim(t), mono())
     let place = ((s.board.spot[m].row - ROWS_Y) / ROW_H + 1.5).to_i64()
     let inside = ui.Box { w: .Fixed(WIDTH - 20.0), h: .Fixed(ROW_H), pad: ui.Insets.xy(10.0, 0.0), align: .Center, style: row }
     v.row(EACH[m].key, room(on_sheet(10.0, s.board.spot[m].row, WIDTH - 20.0, ROW_H), ui.StyleId.none(), .Start)) { mut v =>
         v.row("row", inside) { mut v =>
-            v.canvas_static("grip", ui.Size { w: 16.0, h: 10.0 }) { mut c => paint_grip(held, mut c) }
+            v.canvas_static("grip", ui.Size { w: 16.0, h: 10.0 }) { mut c => paint_grip(t, held, mut c) }
             v.text_box("number", two(place), .Fixed(26.0), .Hug, number)
             v.text_box("name", title_of(s.english, m), .Fixed(62.0), .Hug, name)
             v.text_box("hint", if m == GPU && s.board.no_gpu { say(s.english, "no detectada", "not detected") } else { hint_of(s.english, m) }, .Fixed(146.0), .Hug, words)
-            v.canvas_static("switch", ui.Size { w: 10.0, h: 10.0 }) { mut c => paint_switch(on, color, mut c) }
+            v.canvas_static("switch", ui.Size { w: 10.0, h: 10.0 }) { mut c => paint_switch(t, on, color, mut c) }
         }
         if s.board.editing && !s.board.options {
             v.on_click(.ToggleModule { m })

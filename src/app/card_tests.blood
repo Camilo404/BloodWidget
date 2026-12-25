@@ -44,17 +44,17 @@ test "the pointer wakes it when tucked away" {
 test "the drawings fit in one canvas each" {
     let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, SKY.w, SKY.h), 0)
     c.begin()
-    paint_bar(60.0, false, ui.Size { w: GRAPH_W, h: GRAPH_H }, mut c)
+    paint_bar(NOIR, 60.0, false, ui.Size { w: GRAPH_W, h: GRAPH_H }, mut c)
     assert c.len() < ui.canvas.CTX_STROKES
     for w in [100.0f32, 134.0, 184.0, 230.0] {
         c.begin()
         for visual in 0..VISUALS {
             c.begin()
-            paint_sound(Motion { shown: visual, low: [0.9; 64], mid: [-0.9; 64], ghost: [0.5; 128] }, 0.9, Sound { level: [1.0; 32], peak: [1.0; 32], wave: [0.7; 128] }, 0.5, .Some(0.5), (1.0, 1.0), red(), ui.Size { w, h: BARS_H + 4.0 }, 1.0, mut c)
+            paint_sound(NOIR, Motion { shown: visual, low: [0.9; 64], mid: [-0.9; 64], ghost: [0.5; 128] }, 0.9, Sound { level: [1.0; 32], peak: [1.0; 32], wave: [0.7; 128] }, 0.5, .Some(0.5), (1.0, 1.0), red(NOIR), ui.Size { w, h: BARS_H + 4.0 }, 1.0, mut c)
             assert c.len() < ui.canvas.CTX_STROKES
         }
     }
     c.begin()
-    paint_no_cover(red(), 1.0, mut c)
+    paint_no_cover(NOIR, red(NOIR), 1.0, mut c)
     assert c.len() < ui.canvas.CTX_STROKES
 }

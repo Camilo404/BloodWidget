@@ -141,9 +141,9 @@ test "every pose fits in its canvases, whatever is around it" {
             let f = pet_fur(s, CPU)
             for limit in 0..2 {
                 c.begin()
-                if limit == 0 { paint_body_fur(f, s.pet.left, 60.0, 48.0, mut c) } else {
-                    paint_marks_fur(f, s.pet.left, 60.0, 48.0, red(), mut c)
-                    paint_around(s, f, 60.0, 48.0, red(), mut c)
+                if limit == 0 { paint_body_fur(NOIR, f, s.pet.left, 60.0, 48.0, mut c) } else {
+                    paint_marks_fur(NOIR, f, s.pet.left, 60.0, 48.0, red(NOIR), mut c)
+                    paint_around(s, f, 60.0, 48.0, red(NOIR), mut c)
                 }
                 assert c.len() > 10 && c.len() < ui.canvas.CTX_STROKES
             }

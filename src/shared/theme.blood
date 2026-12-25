@@ -1,0 +1,51 @@
+namespace testblood
+
+const NOIR: u64 = 0
+const ROSE: u64 = 1
+const PAPER: u64 = 2
+const NIGHT: u64 = 3
+const PALETTES: u64 = 4
+const RED: u32 = 0xdc2039
+const DARKEST: f32 = 9.0
+const BRIGHTEST: f32 = 242.0
+
+struct Theme { key: str, name: str, name_en: str, ground: u32, ink: u32, dim: u32, gold: u32, accent: u32, red: u32, light: bool }
+
+const THEMES: [Theme; 4] = [
+    Theme { key: "dark", name: "oscuro", name_en: "dark", ground: 0x090909, ink: 0xf2f2f2, dim: 0x7a7a7a, gold: 0xd9b98a, accent: RED, red: RED, light: false },
+    Theme { key: "pink", name: "rosa", name_en: "pink", ground: 0xffe3ef, ink: 0x4a1233, dim: 0x8f5276, gold: 0xa33a5e, accent: 0xc2187f, red: 0xcc1a00, light: true },
+    Theme { key: "light", name: "claro", name_en: "light", ground: 0xf6f5f1, ink: 0x1d1d1f, dim: 0x6b6b6b, gold: 0x8a5a14, accent: 0xc81e3a, red: 0xc81e3a, light: true },
+    Theme { key: "night", name: "noche", name_en: "night", ground: 0x10152b, ink: 0xe6e8fa, dim: 0x8088ad, gold: 0xe0b98a, accent: 0xb79cff, red: 0xff5a64, light: false },
+]
+
+fn solid(c: u32) -> ui.Color { ui.Color.from_rgb(c, 1.0) }
+
+fn red(t: u64) -> ui.Color { solid(THEMES[t].red) }
+fn ground(t: u64) -> ui.Color { solid(THEMES[t].ground) }
+fn ink(t: u64) -> ui.Color { solid(THEMES[t].ink) }
+fn dim(t: u64) -> ui.Color { solid(THEMES[t].dim) }
+fn gold(t: u64) -> ui.Color { solid(THEMES[t].gold) }
+fn glow(t: u64, alpha: f32) -> ui.Color { ink(t).with_alpha(ui.clamp01(alpha)) }
+
+fn part_way(a: u8, b: u8, part: f32) -> u8 { (mix(a.to_f32(), b.to_f32(), part) + 0.5).to_u8() }
+
+fn blend(from: u32, to: u32, level: f32) -> (u8, u8, u8) {
+    let part = ui.clamp01((level - DARKEST) / (BRIGHTEST - DARKEST))
+    let (a, b) = (rgb(from), rgb(to))
+    (part_way(a.0, b.0, part), part_way(a.1, b.1, part), part_way(a.2, b.2, part))
+}
+
+fn color_of(c: (u8, u8, u8)) -> ui.Color { ui.Color.srgb(c.0, c.1, c.2, 1.0) }
+
+fn even(t: u64, level: f32) -> (u8, u8, u8) { blend(THEMES[t].ground, THEMES[t].ink, level) }
+
+fn gray(t: u64, level: u8) -> ui.Color { color_of(even(t, level.to_f32())) }
+
+fn shadow_to_light(t: u64) -> (u32, u32) { if THEMES[t].light { (THEMES[t].ink, 0xffffff) } else { (THEMES[t].ground, THEMES[t].ink) } }
+
+fn fur(t: u64, level: u8) -> ui.Color {
+    let (shadow, light) = shadow_to_light(t)
+    color_of(blend(shadow, light, level.to_f32()))
+}
+
+fn theme_name(english: bool, t: u64) -> str { say(english, THEMES[t].name, THEMES[t].name_en) }

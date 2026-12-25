@@ -17,16 +17,16 @@ test "the accent comes from the cover and goes back to red" {
     assert accent(s) == ui.Color.from_rgb(0x32c757, 1.0)
     s.player.track.state = 0
     glide_player(mut s, 0.05)
-    assert accent(s) != red() && player_moving(s)
+    assert accent(s) != red(NOIR) && player_moving(s)
     for _ in 0..60 { glide_player(mut s, 0.008) }
-    assert accent(s) == red() && !player_moving(s)
+    assert accent(s) == red(NOIR) && !player_moving(s)
 }
 
 test "hiding the music hides its color and stops listening" {
     let s = with_music()
     assert listening(s)
     s.board.shown[MUSIC] = false
-    assert accent_goal(s) == red() && !listening(s)
+    assert accent_goal(s) == red(NOIR) && !listening(s)
     s.board.shown[MUSIC] = true
     s.calm = true
     assert !listening(s)

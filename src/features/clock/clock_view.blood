@@ -3,9 +3,9 @@ namespace testblood
 const PRINT: ui.Size = ui.Size { w: 104.0, h: 38.0 }
 const HOUR_Y: f32 = 6.0
 
-fn worn_canvas(mut v: ui.View<Msg>, _look: ()) { v.canvas_static("ink", PRINT) { mut c => paint_worn(PRINT, 1.0, 1.0, mut c) } }
+fn worn_canvas(mut v: ui.View<Msg>, t: u64) { v.canvas_static("ink", PRINT) { mut c => paint_worn(t, PRINT, 1.0, 1.0, mut c) } }
 
-fn half_stamp(mut v: ui.View<Msg>, look: (str, ui.Color)) { stamp(mut v, "half", look.0, look.1, 1.0) }
+fn half_stamp(mut v: ui.View<Msg>, look: (u64, str, ui.Color)) { stamp(mut v, look.0, "half", look.1, look.2, 1.0) }
 
 fn clock_view(mut v: ui.View<Msg>, s: State) {
     let q = shut(s)
@@ -16,7 +16,7 @@ fn clock_view(mut v: ui.View<Msg>, s: State) {
     if s.local is .Some(_) && open_part(s) * here > 0.01 && ui.ExternalSlot.new(SKY_SLOT) is .Some(slot) {
         v.row("sky", room(sky_spot(s), faded(mut v, open_part(s) * here), .Start)) { mut v => v.image("picture", SKY, ui.ImageId.external(slot)) }
         if meteor_falls(s) {
-            v.row("meteor", room(sky_spot(s), faded(mut v, open_part(s) * here), .Start)) { mut v => v.canvas("ink", SKY) { mut c, _ => paint_meteor(s.meteor, s.now_ms, 1.0, mut c) } }
+            v.row("meteor", room(sky_spot(s), faded(mut v, open_part(s) * here), .Start)) { mut v => v.canvas("ink", SKY) { mut c, _ => paint_meteor(s.theme, s.meteor, s.now_ms, 1.0, mut c) } }
         }
     }
     let shown = if folded_clock(s) { std.f32.max(here, gauge_part(s)) } else { here * open_part(s) }
@@ -36,7 +36,7 @@ fn clock_view(mut v: ui.View<Msg>, s: State) {
         let folded = gauge_part(s)
         if folded > 0.01 && layout(s.dock) == .Corner && gauge_clock(s.board) {
             let faint = faded(mut v, folded)
-            let calm = letters(mut v, dim(), ui.Font.sized(11.0, ui.FACE_TABULAR_MONO))
+            let calm = letters(mut v, dim(s.theme), ui.Font.sized(11.0, ui.FACE_TABULAR_MONO))
             v.row("day", room(ui.Rect.new(g.x + 92.0, g.y + 8.0, 60.0, 28.0), faint, .End)) { mut v =>
                 v.text("text", "${day_name(s.english, weekday_index(dt.date))} ${two(dt.date.day.to_i64())}", calm)
             }
@@ -48,10 +48,10 @@ fn beside_clock(mut v: ui.View<Msg>, s: State, dt: std.time.DateTime, faint: ui.
     let at = card(s)
     let top = at.y + s.board.spot[CLOCK].y
     let color = accent(s)
-    v.row("worn", room(ui.Rect.new(at.x + PAD, top + HOUR_Y + 7.0, PRINT.w, PRINT.h), faint, .Start)) { mut v => v.memo("worn", (), worn_canvas) }
+    v.row("worn", room(ui.Rect.new(at.x + PAD, top + HOUR_Y + 7.0, PRINT.w, PRINT.h), faint, .Start)) { mut v => v.memo("worn", s.theme, worn_canvas) }
     if s.day24 { return }
     let after = v.measure_text(clock_of(s), ui.Font.sized(48.0, FACE_DISPLAY)) + 8.0
     v.row("half", room(ui.Rect.new(at.x + PAD + after, top + HOUR_Y + 27.0, 30.0, 18.0), faint, .Start)) { mut v =>
-        v.memo("half", (half_of(dt), color), half_stamp)
+        v.memo("half", (s.theme, half_of(dt), color), half_stamp)
     }
 }

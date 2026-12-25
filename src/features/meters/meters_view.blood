@@ -58,6 +58,7 @@ fn snug(k: Meter, spot: ui.Rect, wide: f32, least: f32) -> ui.Rect {
 }
 
 struct Meter {
+    theme: u64
     m: u64
     i: u64
     to: Slot
@@ -79,6 +80,7 @@ fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
     if shown < 0.01 { return }
     let i = rank(s.board, m)
     let k = Meter {
+        theme: s.theme
         m
         i
         to: slot(s, i)
@@ -129,12 +131,12 @@ fn meter_touch(mut v: ui.View<Msg>, s: State, k: Meter) {
     }
 }
 
-fn meter_ink(k: Meter) -> ui.Color { if k.alarm { red() } else { ink() } }
+fn meter_ink(k: Meter) -> ui.Color { if k.alarm { red(k.theme) } else { ink(k.theme) } }
 
 fn meter_font(k: Meter) -> ui.Font { ui.Font.sized(mix(14.0, 11.0, k.q), FACE_STRONG) }
 
 fn meter_name(mut v: ui.View<Msg>, s: State, k: Meter) {
-    let color = if on_strip(s) && !k.alarm { ui.Color.mix_srgb(ink(), dim(), k.q) } else { meter_ink(k) }
+    let color = if on_strip(s) && !k.alarm { ui.Color.mix_srgb(ink(k.theme), dim(k.theme), k.q) } else { meter_ink(k) }
     let name = v.style(ui.Style { color: .Some(color), font: meter_font(k), opacity: k.shown })
     let title = title_of(s.english, k.m)
     let to = if k.layout == .Side { snug(k, k.to.name, v.measure_text(title, meter_font(k)), 0.0) } else { k.to.name }
@@ -146,10 +148,10 @@ fn meter_note(mut v: ui.View<Msg>, s: State, k: Meter, ago: str) {
     if seen <= 0.01 { return }
     let too_hot = k.m == GPU && gpu_too_hot(s.vitals) && k.lens is .None
     let mono = ui.Font.sized(12.0, if too_hot { FACE_STRONG } else { ui.FACE_TABULAR_MONO })
-    let words = letters(mut v, if too_hot { red() } else { dim() }, mono)
-    let figure = letters(mut v, if too_hot { red() } else { gold() }, mono)
+    let words = letters(mut v, if too_hot { red(k.theme) } else { dim(k.theme) }, mono)
+    let figure = letters(mut v, if too_hot { red(k.theme) } else { gold(k.theme) }, mono)
     let mark = letters(mut v, accent(s), mono)
-    let said = letters(mut v, ink(), mono)
+    let said = letters(mut v, ink(k.theme), mono)
     let x = between(s, ui.Rect.new(PAD + 35.0, k.top, 160.0, 18.0), k.to.name).x
     let at = ui.Rect.new(x, mix(k.top, k.to.name.y, s.dock.fold_y.x), 160.0, 18.0)
     v.row("detail", room(at, faded(mut v, seen), .Start)) { mut v =>
@@ -180,16 +182,16 @@ fn meter_value(mut v: ui.View<Msg>, s: State, k: Meter, value: Option<f32>) {
     v.row("value", room(at, faded(mut v, seen), .End)) { mut v =>
         if value is .Some(p) {
             if k.m == NET { v.text("text", if k.q < 0.3 { rate_text(p) } else { short_rate(p) }, plain) }
-            else if too_high(s.vitals, k.m, p) && k.q < 0.3 { stamp(mut v, "high", percent_text(p), red(), 1.0) } else { v.text("text", percent_text(p), plain) }
+            else if too_high(s.vitals, k.m, p) && k.q < 0.3 { stamp(mut v, k.theme, "high", percent_text(p), red(k.theme), 1.0) } else { v.text("text", percent_text(p), plain) }
         } else { v.text("text", "--", plain) }
     }
 }
 
-fn track_canvas(mut v: ui.View<Msg>, look: (f32, f32, f32)) {
-    let size = ui.Size { w: look.0, h: look.1 }
+fn track_canvas(mut v: ui.View<Msg>, look: (u64, f32, f32, f32)) {
+    let size = ui.Size { w: look.1, h: look.2 }
     v.canvas_static("ink", size) { mut c =>
-        c.set_alpha(look.2)
-        paint_track(size, mut c)
+        c.set_alpha(look.3)
+        paint_track(look.0, size, mut c)
     }
 }
 
@@ -204,12 +206,12 @@ fn meter_graph(mut v: ui.View<Msg>, k: Meter, at: ui.Rect) {
     let size = ui.Size { w: at.w, h: at.h }
     let plot = v.style(ui.Style { clip_children: true })
     let drawn = drawn_part(k.q, k.i)
-    v.row("track", room(at, ui.StyleId.none(), .Start)) { mut v => v.memo("track", (size.w, size.h, seen), track_canvas) }
+    v.row("track", room(at, ui.StyleId.none(), .Start)) { mut v => v.memo("track", (k.theme, size.w, size.h, seen), track_canvas) }
     v.row("graph", room(at, ui.StyleId.none(), .Start)) { mut v =>
         v.canvas_styled("ink", size, plot) { mut c, _ =>
             c.set_alpha(seen)
             if drawn < 1.0 { c.set_clip(ui.Rect.new(0.0, 0.0, size.w * drawn, size.h)) }
-            if drawn > 0.0 { paint_graph(k.history, k.alarm, k.slide, k.shake, size, mut c) }
+            if drawn > 0.0 { paint_graph(k.theme, k.history, k.alarm, k.slide, k.shake, size, mut c) }
         }
     }
 }
@@ -221,7 +223,7 @@ fn meter_bar(mut v: ui.View<Msg>, k: Meter, graph: ui.Rect) {
     v.row("bar", room(graph, ui.StyleId.none(), .Start)) { mut v =>
         v.canvas("ink", size) { mut c, _ =>
             c.set_alpha(seen)
-            paint_bar(filled(k.history, k.live), k.alarm, size, mut c)
+            paint_bar(k.theme, filled(k.history, k.live), k.alarm, size, mut c)
         }
     }
 }

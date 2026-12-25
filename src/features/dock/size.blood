@@ -169,10 +169,10 @@ fn corner_view(mut v: ui.View<Msg>, s: State) {
     if seen < 0.01 { return }
     let (left, top) = (s.dock.place.dock_x > 0, s.dock.place.dock_y > 0)
     let faint = faded(mut v, seen)
-    let button = v.style(ui.Style { hover_bg: .Some(gray(44)) })
+    let button = v.style(ui.Style { hover_bg: .Some(gray(s.theme, 44)) })
     v.row("spot", room(corner_spot(s), faint, .End)) { mut v =>
         v.stack("touch", ui.Box { w: .Fixed(CORNER), h: .Fixed(CORNER), style: button }) { mut v =>
-            v.canvas("ink", ui.Size { w: CORNER, h: CORNER }) { mut c, _ => paint_corner(left, top, if s.dock.pinch.on { accent(s) } else { gray(110) }, mut c) }
+            v.canvas("ink", ui.Size { w: CORNER, h: CORNER }) { mut c, _ => paint_corner(left, top, if s.dock.pinch.on { accent(s) } else { gray(s.theme, 110) }, mut c) }
         }
         v.on_drag { ev =>
             match ev.kind {

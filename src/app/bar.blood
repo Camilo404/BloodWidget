@@ -4,8 +4,8 @@ const BAR_Y: f32 = 12.0
 const BUTTON: f32 = 20.0
 const ICON: ui.Size = ui.Size { w: BUTTON, h: BUTTON }
 
-fn paint_level(on_top: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
-    let sheet = pen(1.0, gray(150))
+fn paint_level(t: u64, on_top: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
+    let sheet = pen(1.0, gray(t, 150))
     line(mut c, 8.0, 6.5, 14.0, 6.5, sheet)
     line(mut c, 13.5, 7.0, 13.5, 12.0, sheet)
     if on_top {
@@ -20,14 +20,14 @@ fn paint_level(on_top: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
     }
 }
 
-fn paint_cross(k: f32, mut c: ui.canvas.Ctx) {
-    let st = pen(1.5, gray(150))
+fn paint_cross(t: u64, k: f32, mut c: ui.canvas.Ctx) {
+    let st = pen(1.5, gray(t, 150))
     zoom(mut c, k, 6.0, 6.0, 14.0, 14.0, st)
     zoom(mut c, k, 14.0, 6.0, 6.0, 14.0, st)
 }
 
-fn paint_list(on: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
-    let st = pen(2.0, if on { color } else { gray(150) })
+fn paint_list(t: u64, on: bool, color: ui.Color, mut c: ui.canvas.Ctx) {
+    let st = pen(2.0, if on { color } else { gray(t, 150) })
     line(mut c, 6.0, 7.0, 14.0, 7.0, st)
     line(mut c, 6.0, 10.0, 11.0, 10.0, st)
     line(mut c, 6.0, 13.0, 14.0, 13.0, st)
@@ -41,8 +41,8 @@ fn paint_arrival(color: ui.Color, mut c: ui.canvas.Ctx) {
     line(mut c, 6.0, 14.0, 14.0, 14.0, st)
 }
 
-fn paint_moon(mut c: ui.canvas.Ctx) {
-    let st = pen(1.0, gray(150))
+fn paint_moon(t: u64, mut c: ui.canvas.Ctx) {
+    let st = pen(1.0, gray(t, 150))
     for row in 6..14 {
         let y = row.to_f32() + 0.5
         let (from_middle, from_bite) = (y - 10.0, y - 8.5)
@@ -53,15 +53,15 @@ fn paint_moon(mut c: ui.canvas.Ctx) {
     }
 }
 
-fn moon_icon(mut v: ui.View<Msg>, _look: ()) { v.canvas_static("ink", ICON) { mut c => paint_moon(mut c) } }
+fn moon_icon(mut v: ui.View<Msg>, t: u64) { v.canvas_static("ink", ICON) { mut c => paint_moon(t, mut c) } }
 
 fn arrival_icon(mut v: ui.View<Msg>, color: ui.Color) { v.canvas_static("ink", ICON) { mut c => paint_arrival(color, mut c) } }
 
-fn list_icon(mut v: ui.View<Msg>, look: (bool, ui.Color)) { v.canvas_static("ink", ICON) { mut c => paint_list(look.0, look.1, mut c) } }
+fn list_icon(mut v: ui.View<Msg>, look: (u64, bool, ui.Color)) { v.canvas_static("ink", ICON) { mut c => paint_list(look.0, look.1, look.2, mut c) } }
 
-fn level_icon(mut v: ui.View<Msg>, look: (bool, ui.Color)) { v.canvas_static("ink", ICON) { mut c => paint_level(look.0, look.1, mut c) } }
+fn level_icon(mut v: ui.View<Msg>, look: (u64, bool, ui.Color)) { v.canvas_static("ink", ICON) { mut c => paint_level(look.0, look.1, look.2, mut c) } }
 
-fn close_icon(mut v: ui.View<Msg>, _look: ()) { v.canvas_static("ink", ICON) { mut c => paint_cross(1.0, mut c) } }
+fn close_icon(mut v: ui.View<Msg>, t: u64) { v.canvas_static("ink", ICON) { mut c => paint_cross(t, 1.0, mut c) } }
 
 fn bar_text(s: State) -> str {
     if s.board.editing { return say(s.english, "AJUSTES", "SETTINGS") }
@@ -74,12 +74,12 @@ fn bar_view(mut v: ui.View<Msg>, s: State) {
     if seen < 0.01 { return }
     let open = shut(s) < 0.3
     let at = card(s)
-    let color = accent(s)
+    let (t, color) = (s.theme, accent(s))
     let (on_top, editing) = (s.dock.place.on_top, s.board.editing)
     let faint = faded(mut v, seen)
-    let bright = letters(mut v, ink(), mono())
-    let words = letters(mut v, if editing || sky_note(s) is .Some(_) { ink() } else { dim() }, mono())
-    let button = v.style(ui.Style { hover_bg: .Some(gray(44)) })
+    let bright = letters(mut v, ink(t), mono())
+    let words = letters(mut v, if editing || sky_note(s) is .Some(_) { ink(t) } else { dim(t) }, mono())
+    let button = v.style(ui.Style { hover_bg: .Some(gray(t, 44)) })
     let square = ui.Box { w: .Fixed(BUTTON), h: .Fixed(BUTTON), style: button }
     v.row("today", room(ui.Rect.new(at.x + PAD, at.y + BAR_Y + 1.0, 206.0, 18.0), faint, .Start)) { mut v => v.text("text", bar_text(s), words) }
     v.row("buttons", room(ui.Rect.new(at.x + at.w - PAD - 194.0, at.y + BAR_Y, 200.0, BUTTON), faint, .End)) { mut v =>
@@ -97,18 +97,18 @@ fn bar_view(mut v: ui.View<Msg>, s: State) {
             v.stack("new", square) { mut v => v.memo("icon", color, arrival_icon) }
             if open { v.on_click(.InstallRelease) }
         }
-        v.stack("sleep", square) { mut v => v.memo("icon", (), moon_icon) }
+        v.stack("sleep", square) { mut v => v.memo("icon", t, moon_icon) }
         if open { v.on_click(.Rest) }
-        v.stack("list", square) { mut v => v.memo("icon", (editing, color), list_icon) }
+        v.stack("list", square) { mut v => v.memo("icon", (t, editing, color), list_icon) }
         if open { v.on_click(.Arrange) }
         if !on_bar(s.dock.place) {
-            v.stack("level", square) { mut v => v.memo("icon", (on_top, color), level_icon) }
+            v.stack("level", square) { mut v => v.memo("icon", (t, on_top, color), level_icon) }
             if open {
                 v.on_click(.ToggleOnTop)
                 v.describe_switch(on_top)
             }
         }
-        v.stack("close", square) { mut v => v.memo("icon", (), close_icon) }
+        v.stack("close", square) { mut v => v.memo("icon", t, close_icon) }
         if open { v.on_click(.Close) }
     }
 }

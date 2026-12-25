@@ -35,8 +35,8 @@ fn cloud_at(x: f32, y: f32, middles: [f32; 6]) -> f32 {
 }
 
 fn paint_air(look: Look, h: Heavens, mut out: [u8]) {
-    std.slice.fill(mut out, 9)
-    for i in 0..(SKY_BYTES / 4) { out[i * 4 + 3] = 255 }
+    let empty = even(look.theme, 9.0)
+    for i in 0..(SKY_BYTES / 4) { texel(mut out, i * 4, empty, 255) }
     if h.day <= 0.0 && h.dusk <= 0.0 { return }
     let glow = rgb(look.glow)
     let middles = cloud_middles(look.beat)
@@ -52,9 +52,9 @@ fn paint_air(look: Look, h: Heavens, mut out: [u8]) {
         let haze = h.day * (0.05 + 0.22 * low * deep)
         for x in CLEAR_X..SKY_W {
             let at = grain(x / 2, y / 2)
-            if h.day > 0.3 && cloud_at(x.to_f32(), y.to_f32(), middles) * h.day * clear[x] > at { dot(mut out, x, y, even(178.0)) }
+            if h.day > 0.3 && cloud_at(x.to_f32(), y.to_f32(), middles) * h.day * clear[x] > at { dot(mut out, x, y, even(look.theme, 178.0)) }
             else if h.dusk > 0.0 && h.dusk * clear[x] * low * deep * warm[x] > at { dot(mut out, x, y, glow) }
-            else if haze * clear[x] > at { dot(mut out, x, y, even(96.0)) }
+            else if haze * clear[x] > at { dot(mut out, x, y, even(look.theme, 96.0)) }
         }
     }
 }
@@ -68,30 +68,37 @@ fn paint_stars(look: Look, h: Heavens, mut out: [u8]) {
         let dimmed = chance(i * 7 + 1000 + look.beat.to_u64() * 131) < 0.1
         let light = size * night * (if dimmed { 0.45 } else { 1.0 })
         if light < 0.2 { continue }
-        dot(mut out, x, y, even(60.0 + 170.0 * light))
+        dot(mut out, x, y, even(look.theme, 60.0 + 170.0 * light))
         if light > 0.9 && x > 0 && y > 0 {
-            for (a, b) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] { dot(mut out, a, b, even(88.0)) }
+            for (a, b) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] { dot(mut out, a, b, even(look.theme, 88.0)) }
         }
     }
 }
 
-fn paint_path(mut out: [u8]) {
+fn paint_path(t: u64, mut out: [u8]) {
     for i in 1..24 {
         let a = PI * i.to_f32() / 24.0
-        dot(mut out, (BODY_X - std.f32.cos(a) * SWING).to_u64(), (HORIZON.to_f32() - std.f32.sin(a) * CLIMB).to_u64(), even(70.0))
+        dot(mut out, (BODY_X - std.f32.cos(a) * SWING).to_u64(), (HORIZON.to_f32() - std.f32.sin(a) * CLIMB).to_u64(), even(t, 70.0))
     }
 }
 
+fn shine(look: Look) -> (u32, u32) {
+    let t = THEMES[look.theme]
+    (t.ground, if t.light { look.glow } else { t.ink })
+}
+
 fn moon_dot(look: Look, ux: f32, uy: f32, x: u64, y: u64) -> (u8, u8, u8) {
+    let (night, bright) = shine(look)
     let light = moon_light(ux, uy, look.age)
-    let .Some(s) = look.shade else { return printed(light, x, y) }
+    let .Some(s) = look.shade else { return printed(night, bright, light, x, y) }
     let (dx, dy) = (ux - s.x, uy - s.y)
     let dark = 1.0 - ramp(std.f32.sqrt(dx * dx + dy * dy) - s.r, -0.1, 0.1)
-    if s.total { return if light * mix(1.0, 0.7, dark) > grain(x, y) { rgb(RED) } else { even(9.0) } }
-    printed(light * mix(1.0, 0.14, dark), x, y)
+    if s.total { return if light * mix(1.0, 0.7, dark) > grain(x, y) { rgb(THEMES[look.theme].red) } else { rgb(night) } }
+    printed(night, bright, light * mix(1.0, 0.14, dark), x, y)
 }
 
 fn paint_body(look: Look, h: Heavens, mut out: [u8]) {
+    let (back, bright) = shine(look)
     let r = if h.sunny { SUN_R } else { MOON_R }
     let reach = r * (if h.sunny { 1.55 } else { 1.14 })
     for y in std.f32.max(h.y - reach, 0.0).to_u64()..HORIZON {
@@ -99,29 +106,29 @@ fn paint_body(look: Look, h: Heavens, mut out: [u8]) {
             let (ux, uy) = ((x.to_f32() + 0.5 - h.x) / r, (y.to_f32() + 0.5 - h.y) / r)
             let far = std.f32.sqrt(ux * ux + uy * uy)
             if far <= 1.0 {
-                dot(mut out, x, y, if h.sunny { printed(1.0 - ramp(far, 0.7, 1.3) * 0.7, x, y) } else { moon_dot(look, ux, uy, x, y) })
+                dot(mut out, x, y, if h.sunny { printed(back, bright, 1.0 - ramp(far, 0.7, 1.3) * 0.7, x, y) } else { moon_dot(look, ux, uy, x, y) })
             } else if far < 1.14 {
-                dot(mut out, x, y, even(9.0))
+                dot(mut out, x, y, rgb(back))
             } else if h.sunny && far > 1.25 && far < 1.55 {
                 for i in 0..8 {
                     let a = PI * i.to_f32() / 8.0
-                    if (ux * std.f32.sin(a) - uy * std.f32.cos(a)).abs() * r < 0.6 { dot(mut out, x, y, even(200.0)) }
+                    if (ux * std.f32.sin(a) - uy * std.f32.cos(a)).abs() * r < 0.6 { dot(mut out, x, y, blend(back, bright, 200.0)) }
                 }
             }
         }
     }
 }
 
-fn paint_land(mut out: [u8]) {
+fn paint_land(t: u64, mut out: [u8]) {
     for x in 0..SKY_W {
         let at = x.to_f32()
         let tall = 3.0 + 3.2 * std.f32.sin(at * 0.045 + 1.0) + 2.2 * std.f32.sin(at * 0.11 + 0.4) + 1.3 * std.f32.sin(at * 0.27)
         let top = HORIZON - std.f32.max(tall, 0.0).to_u64()
         for y in top..HORIZON {
             let speck = y > top + 1 && grain(x, y) < 0.22 - (y - top).to_f32() * 0.02
-            dot(mut out, x, y, even(if y == top { 120.0 } else if speck { 110.0 } else { 9.0 }))
+            dot(mut out, x, y, even(t, if y == top { 120.0 } else if speck { 110.0 } else { 9.0 }))
         }
-        dot(mut out, x, HORIZON, even(110.0))
+        dot(mut out, x, HORIZON, even(t, 110.0))
     }
 }
 
@@ -129,19 +136,19 @@ fn paint_sky(look: Look, mut out: [u8]) {
     let h = heavens(look.minute)
     paint_air(look, h, mut out)
     paint_stars(look, h, mut out)
-    paint_path(mut out)
+    paint_path(look.theme, mut out)
     paint_body(look, h, mut out)
-    paint_land(mut out)
+    paint_land(look.theme, mut out)
 }
 
-fn paint_meteor(m: Meteor, now: f64, k: f32, mut c: ui.canvas.Ctx) {
-    let t = ((now - m.born_ms) / METEOR_MS).to_f32()
-    if t < 0.0 || t >= 1.0 { return }
-    let fade = 1.0 - ramp(t, 0.55, 1.0)
+fn paint_meteor(t: u64, m: Meteor, now: f64, k: f32, mut c: ui.canvas.Ctx) {
+    let part = ((now - m.born_ms) / METEOR_MS).to_f32()
+    if part < 0.0 || part >= 1.0 { return }
+    let fade = 1.0 - ramp(part, 0.55, 1.0)
     for i in 0..18 {
-        let back = t - i.to_f32() * 0.016
+        let back = part - i.to_f32() * 0.016
         if back < 0.0 { return }
         let (x, y) = (std.f32.floor(m.x + m.dx * back), std.f32.floor(m.y + m.dy * back) + 0.5)
-        zoom(mut c, k, x, y, x + (if i < 2 { 2.0 } else { 1.0 }), y, pen(1.0, glow(fade * (1.0 - i.to_f32() / 18.0))))
+        zoom(mut c, k, x, y, x + (if i < 2 { 2.0 } else { 1.0 }), y, pen(1.0, glow(t, fade * (1.0 - i.to_f32() / 18.0))))
     }
 }

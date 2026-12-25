@@ -28,20 +28,20 @@ fn swashed(y: f32, x: f32, shake: (f32, f32), size: ui.Size) -> f32 {
     std.f32.clamp(y - swash(shake, x / size.w), 1.0, size.h - 1.0)
 }
 
-fn paint_track(size: ui.Size, mut c: ui.canvas.Ctx) {
-    let dots = ui.canvas.StrokeStyle { width: DOT, ink: gray(48), dash_period: 10.0, dash_duty: 0.2, caps: ui.CAP_DASH }
+fn paint_track(t: u64, size: ui.Size, mut c: ui.canvas.Ctx) {
+    let dots = ui.canvas.StrokeStyle { width: DOT, ink: gray(t, 48), dash_period: 10.0, dash_duty: 0.2, caps: ui.CAP_DASH }
     let y: f32 = 1.0
     while y < size.h - 4.0 {
         line(mut c, 0.0, y, size.w, y, dots)
         y += 10.0
     }
-    line(mut c, 0.0, size.h - 0.5, size.w, size.h - 0.5, pen(1.0, gray(70)))
+    line(mut c, 0.0, size.h - 0.5, size.w, size.h - 0.5, pen(1.0, gray(t, 70)))
 }
 
-fn paint_graph(h: History, alarm: bool, slide: f32, shake: (f32, f32), size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_graph(t: u64, h: History, alarm: bool, slide: f32, shake: (f32, f32), size: ui.Size, mut c: ui.canvas.Ctx) {
     let step = size.w / SPANS
-    let edge = ui.canvas.StrokeStyle { width: 1.5, ink: if alarm { red() } else { ink() }, caps: ui.CAP_ROUND }
-    let solid = pen(DOT, if alarm { red() } else { gray(168) })
+    let edge = ui.canvas.StrokeStyle { width: 1.5, ink: if alarm { red(t) } else { ink(t) }, caps: ui.CAP_ROUND }
+    let solid = pen(DOT, if alarm { red(t) } else { gray(t, 168) })
     let half = dotted(solid)
     let rows = (size.h / DOT).to_i64()
     for col in 0..std.num.min((size.w / DOT).to_u64(), 130) {
@@ -73,8 +73,8 @@ fn paint_lens(k: Meter, x: f32, color: ui.Color, mut c: ui.canvas.Ctx) {
     c.arc(ui.canvas.Pt.new(x, std.f32.min(y, GRAPH_H - 4.0)), 3.5, 0.0, 2.0 * PI, pen(2.0, color))
 }
 
-fn paint_bar(percent: f32, alarm: bool, size: ui.Size, mut c: ui.canvas.Ctx) {
-    let hatch = pen(1.0, gray(74))
+fn paint_bar(t: u64, percent: f32, alarm: bool, size: ui.Size, mut c: ui.canvas.Ctx) {
+    let hatch = pen(1.0, gray(t, 74))
     c.set_clip(ui.Rect.new(0.0, 0.0, size.w, size.h))
     let foot = 0.0 - size.h
     while foot < size.w {
@@ -82,7 +82,7 @@ fn paint_bar(percent: f32, alarm: bool, size: ui.Size, mut c: ui.canvas.Ctx) {
         foot += 4.0
     }
     let full = std.f32.max(ui.clamp01(percent / 100.0) * size.w, 2.0)
-    let st = pen(1.4, if alarm { red() } else { gray(200) })
+    let st = pen(1.4, if alarm { red(t) } else { gray(t, 200) })
     for i in 0..std.num.min((size.h + 0.5).to_u64(), 60) {
         let at = i.to_f32() + 0.5
         let end = std.f32.max(full - ROUGH[(i * 3 + 1) % 11] * 1.5, 1.0)

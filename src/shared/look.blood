@@ -11,17 +11,6 @@ const WORN: [(f32, f32); 12] = [
     (0.61, 0.74), (0.68, 0.06), (0.77, 0.47), (0.84, 0.88), (0.91, 0.27), (0.96, 0.66),
 ]
 
-const RED: u32 = 0xdc2039
-
-fn red() -> ui.Color { ui.Color.from_rgb(RED, 1.0) }
-
-fn ground() -> ui.Color { ui.Color.srgb(9, 9, 9, 1.0) }
-fn ink() -> ui.Color { ui.Color.srgb(242, 242, 242, 1.0) }
-fn dim() -> ui.Color { ui.Color.srgb(122, 122, 122, 1.0) }
-fn gold() -> ui.Color { ui.Color.srgb(217, 185, 138, 1.0) }
-fn gray(level: u8) -> ui.Color { ui.Color.srgb(level, level, level, 1.0) }
-fn glow(alpha: f32) -> ui.Color { ui.Color.srgb(242, 242, 242, ui.clamp01(alpha)) }
-
 fn mono() -> ui.Font { ui.Font.sized(12.0, ui.FACE_TABULAR_MONO) }
 fn strong(points: f32) -> ui.Font { ui.Font.sized(points, FACE_STRONG) }
 
@@ -53,7 +42,7 @@ fn room(r: ui.Rect, style: ui.StyleId, justify: ui.Justify) -> ui.Box {
     ui.Box { w: .Fixed(x + r.w), h: .Fixed(y + r.h), pad: ui.Insets { left: x, top: y }, style, justify, align: .Center }
 }
 
-fn paint_stamp(size: ui.Size, color: ui.Color, k: f32, mut c: ui.canvas.Ctx) {
+fn paint_stamp(t: u64, size: ui.Size, color: ui.Color, k: f32, mut c: ui.canvas.Ctx) {
     let st = pen(1.6, color)
     let rows = size.h.to_u64()
     for i in 0..rows {
@@ -61,24 +50,24 @@ fn paint_stamp(size: ui.Size, color: ui.Color, k: f32, mut c: ui.canvas.Ctx) {
         zoom(mut c, k, ROUGH[i % 11], y, size.w - ROUGH[(i * 3 + 4) % 11], y, st)
     }
     c.set_clip(ui.Rect.new(0.0, 0.0, size.w * k, 4.0 * k))
-    paint_worn(size, 1.0, k, mut c)
+    paint_worn(t, size, 1.0, k, mut c)
     c.set_clip(ui.Rect.new(0.0, (size.h - 4.0) * k, size.w * k, 4.0 * k))
-    paint_worn(size, 1.0, k, mut c)
+    paint_worn(t, size, 1.0, k, mut c)
     c.clear_clip()
 }
 
-fn stamp(mut v: ui.View<Msg>, key: str, text: str, color: ui.Color, k: f32) {
+fn stamp(mut v: ui.View<Msg>, t: u64, key: str, text: str, color: ui.Color, k: f32) {
     let size = ui.Size { w: text.len().to_f32() * 7.1 + 11.0, h: 18.0 }
-    let style = v.style(ui.Style { color: .Some(ground()), font: strong(12.0 * k) })
+    let style = v.style(ui.Style { color: .Some(ground(t)), font: strong(12.0 * k) })
     v.stack(key, ui.Box { w: .Fixed(size.w * k), h: .Fixed(size.h * k) }) { mut v =>
-        v.canvas_static("ink", ui.Size { w: size.w * k, h: size.h * k }) { mut c => paint_stamp(size, color, k, mut c) }
+        v.canvas_static("ink", ui.Size { w: size.w * k, h: size.h * k }) { mut c => paint_stamp(t, size, color, k, mut c) }
         v.row("on", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => v.text("text", text, style) }
     }
 }
 
-fn paint_worn(size: ui.Size, spot: f32, k: f32, mut c: ui.canvas.Ctx) {
+fn paint_worn(t: u64, size: ui.Size, spot: f32, k: f32, mut c: ui.canvas.Ctx) {
     for i in 0..12 {
         let (x, y) = (std.f32.floor(WORN[i].0 * size.w), std.f32.floor(WORN[i].1 * size.h) + 0.5)
-        zoom(mut c, k, x, y, x + spot + (i % 3).to_f32(), y, pen(1.0, ground()))
+        zoom(mut c, k, x, y, x + spot + (i % 3).to_f32(), y, pen(1.0, ground(t)))
     }
 }

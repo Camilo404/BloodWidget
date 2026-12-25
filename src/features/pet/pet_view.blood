@@ -40,7 +40,7 @@ fn fur_line(left: bool, x: f32, y: f32, row: i64, from: i64, to: i64, color: ui.
     if left { line(mut c, x - b + 1.0, mid, x - a + 1.0, mid, pen(1.0, color)) } else { line(mut c, x + a, mid, x + b, mid, pen(1.0, color)) }
 }
 
-fn paint_body_fur(f: Fur, left: bool, x: f32, y: f32, mut c: ui.canvas.Ctx) {
+fn paint_body_fur(t: u64, f: Fur, left: bool, x: f32, y: f32, mut c: ui.canvas.Ctx) {
     for row in -1..FUR_H.to_i64() {
         for edge in [true, false] {
             let from: Option<i64> = .None
@@ -48,7 +48,7 @@ fn paint_body_fur(f: Fur, left: bool, x: f32, y: f32, mut c: ui.canvas.Ctx) {
                 let on = if edge { fur_edge(f, col, row) } else { fur_at(f, col, row) != NONE }
                 if on && from is .None { from = .Some(col) }
                 if !on && from is .Some(a) {
-                    fur_line(left, x, y, row, a, col, if edge { ground() } else { ink() }, mut c)
+                    fur_line(left, x, y, row, a, col, fur(t, if edge { 9 } else { 242 }), mut c)
                     from = .None
                 }
             }
@@ -56,23 +56,23 @@ fn paint_body_fur(f: Fur, left: bool, x: f32, y: f32, mut c: ui.canvas.Ctx) {
     }
 }
 
-fn paint_marks_fur(f: Fur, left: bool, x: f32, y: f32, color: ui.Color, mut c: ui.canvas.Ctx) {
+fn paint_marks_fur(t: u64, f: Fur, left: bool, x: f32, y: f32, color: ui.Color, mut c: ui.canvas.Ctx) {
     for row in 0..FUR_H.to_i64() {
         let col: i64 = 0
         while col < FUR_W.to_i64() {
             let (from, kind) = (col, fur_at(f, col, row))
             while col < FUR_W.to_i64() && fur_at(f, col, row) == kind { col += 1 }
             if kind == NONE || kind == WHITE { continue }
-            fur_line(left, x, y, row, from, col, if kind == COLLAR { color } else if kind == SHADE { gray(150) } else if kind == DARK { gray(96) } else { gray(20) }, mut c)
+            fur_line(left, x, y, row, from, col, if kind == COLLAR { color } else { fur(t, if kind == SHADE { 150 } else if kind == DARK { 96 } else { 20 }) }, mut c)
         }
     }
 }
 
-fn paint_snore(x: f32, y: f32, puff: u64, mut c: ui.canvas.Ctx) {
+fn paint_snore(t: u64, x: f32, y: f32, puff: u64, mut c: ui.canvas.Ctx) {
     for i in 0..puff {
         let n = i.to_f32()
         let (left, top) = (x + n * 6.0, y - n * 6.0)
-        let st = pen(1.0, gray(if i + 1 == puff { 200 } else { 122 }))
+        let st = pen(1.0, gray(t, if i + 1 == puff { 200 } else { 122 }))
         line(mut c, left, top + 0.5, left + 4.0, top + 0.5, st)
         line(mut c, left + 2.0, top + 1.5, left + 3.0, top + 1.5, st)
         line(mut c, left + 1.0, top + 2.5, left + 2.0, top + 2.5, st)
@@ -80,13 +80,13 @@ fn paint_snore(x: f32, y: f32, puff: u64, mut c: ui.canvas.Ctx) {
     }
 }
 
-fn paint_sweat(x: f32, y: f32, now: f64, mut c: ui.canvas.Ctx) {
+fn paint_sweat(t: u64, x: f32, y: f32, now: f64, mut c: ui.canvas.Ctx) {
     for i in 0..2 {
-        let t = ((now + i.to_f64() * 450.0) % 900.0 / 900.0).to_f32()
+        let part = ((now + i.to_f64() * 450.0) % 900.0 / 900.0).to_f32()
         let side: f32 = if i == 0 { -1.0 } else { 1.0 }
-        let at = std.f32.floor(x + side * (8.0 + 5.0 * t))
-        let top = std.f32.floor(y - 5.0 * t + 14.0 * t * t)
-        line(mut c, at, top, at, top + 3.0, pen(2.0, glow(1.0 - ramp(t, 0.7, 1.0))))
+        let at = std.f32.floor(x + side * (8.0 + 5.0 * part))
+        let top = std.f32.floor(y - 5.0 * part + 14.0 * part * part)
+        line(mut c, at, top, at, top + 3.0, pen(2.0, glow(t, 1.0 - ramp(part, 0.7, 1.0))))
     }
 }
 
@@ -110,8 +110,8 @@ fn paint_around(s: State, f: Fur, x: f32, y: f32, color: ui.Color, mut c: ui.can
     let at = x + (if s.pet.left { 0.0 - f.head.0 } else { f.head.0 })
     let top = y + f.head.1
     if on_pet(s) && s.pet.mood != .Fright { paint_hearts(at, top - 5.0, now, color, mut c) }
-    else if s.pet.mood == .Sleep { paint_snore(at + 3.0, top - 10.0, if s.calm { 2 } else { (now / 1000.0).to_u64() % 4 }, mut c) }
-    else if pet_hot(s) { paint_sweat(at, top - 3.0, now, mut c) }
+    else if s.pet.mood == .Sleep { paint_snore(s.theme, at + 3.0, top - 10.0, if s.calm { 2 } else { (now / 1000.0).to_u64() % 4 }, mut c) }
+    else if pet_hot(s) { paint_sweat(s.theme, at, top - 3.0, now, mut c) }
 }
 
 fn pet_hop(p: Pet, now: f64) -> f32 {
@@ -132,10 +132,10 @@ fn pet_view(mut v: ui.View<Msg>, s: State) {
     let x = std.f32.floor(s.pet.x)
     let y = PET_ROOM + std.f32.floor(s.pet.y - pet_hop(s.pet, s.now_ms))
     let faint = faded(mut v, seen)
-    v.row("pet", room(at, faint, .Start)) { mut v => v.canvas("ink", size) { mut c, _ => paint_body_fur(f, s.pet.left, x, y, mut c) } }
+    v.row("pet", room(at, faint, .Start)) { mut v => v.canvas("ink", size) { mut c, _ => paint_body_fur(s.theme, f, s.pet.left, x, y, mut c) } }
     v.row("marks", room(at, faint, .Start)) { mut v =>
         v.canvas("ink", size) { mut c, _ =>
-            paint_marks_fur(f, s.pet.left, x, y, color, mut c)
+            paint_marks_fur(s.theme, f, s.pet.left, x, y, color, mut c)
             paint_around(s, f, x, y, color, mut c)
         }
     }

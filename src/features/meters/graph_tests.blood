@@ -26,7 +26,7 @@ test "a restless graph still fits in one canvas" {
     let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, GRAPH_W, GRAPH_H), 0)
     for i in 0..5 {
         c.begin()
-        paint_graph(h, false, i.to_f32() / 4.0, (1.0, 1.0), ui.Size { w: GRAPH_W, h: GRAPH_H }, mut c)
+        paint_graph(NOIR, h, false, i.to_f32() / 4.0, (1.0, 1.0), ui.Size { w: GRAPH_W, h: GRAPH_H }, mut c)
         assert c.len() < ui.canvas.CTX_STROKES
     }
 }

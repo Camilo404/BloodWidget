@@ -22,8 +22,8 @@ pub struct Player {
     motion: Motion = Motion {}
     volume: f32 = 0.0
     volume_ms: f64 = -10000.0
-    from: ui.Color = red()
-    to: ui.Color = red()
+    from: ui.Color = red(NOIR)
+    to: ui.Color = red(NOIR)
     tint: f32 = 1.0
 }
 
@@ -36,7 +36,7 @@ fn playing(s: State) -> bool { s.player.track.state == PLAYING }
 fn accent(s: State) -> ui.Color { ui.Color.mix_srgb(s.player.from, s.player.to, s.player.tint) }
 
 fn accent_rgb(s: State) -> u32 {
-    if s.board.shown[MUSIC] && has_media(s) && s.player.track.accent != 0 { s.player.track.accent } else { RED }
+    if s.theme == NOIR && s.board.shown[MUSIC] && has_media(s) && s.player.track.accent != 0 { s.player.track.accent } else { THEMES[s.theme].accent }
 }
 
 fn accent_goal(s: State) -> ui.Color { ui.Color.from_rgb(accent_rgb(s), 1.0) }

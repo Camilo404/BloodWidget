@@ -2,7 +2,7 @@ namespace testblood
 
 fn paint_edge(s: State, mut c: ui.canvas.Ctx) {
     let at = card(s)
-    let st = pen(3.0, glow(s.dock.lit.x))
+    let st = pen(3.0, glow(s.theme, s.dock.lit.x))
     let reach = 0.5 * ui.clamp01(s.dock.lit.x * 1.4)
     if s.dock.near_x != 0 {
         let x = if s.dock.near_x > 0 { at.x + at.w - 1.5 } else { at.x + 1.5 }
@@ -19,9 +19,9 @@ fn paint_edge(s: State, mut c: ui.canvas.Ctx) {
 fn empty_view(mut v: ui.View<Msg>, s: State) {
     let seen = open_part(s) * (1.0 - s.board.list)
     for m in 0..MODULES { if present(s, m) || s.board.spot[m].seen > 0.0 { return } }
-    let words = v.style(ui.Style { color: .Some(dim()), font: mono(), opacity: seen })
+    let words = v.style(ui.Style { color: .Some(dim(s.theme)), font: mono(), opacity: seen })
     let mark = v.style(ui.Style { color: .Some(accent(s)), font: mono(), opacity: seen })
-    let bright = v.style(ui.Style { color: .Some(ink()), font: mono(), opacity: seen })
+    let bright = v.style(ui.Style { color: .Some(ink(s.theme)), font: mono(), opacity: seen })
     v.row("empty", room(ui.Rect.new(PAD, TOP + 16.0, 260.0, 18.0), ui.StyleId.none(), .Start)) { mut v =>
         v.text("text", say(s.english, "nada a la vista. ", "nothing to show. "), words)
         v.text("mark", "▸ ", mark)
@@ -39,7 +39,7 @@ fn carry(ev: ui.DragEvent) -> Option<Msg> {
 
 fn draw(s: State, mut v: ui.View<Msg>) {
     let at = card(s)
-    let face = v.style(ui.Style { bg: .Some(ground()), border_w: 1.0, border: .Some(if alarmed(s.vitals) { red() } else { gray(42) }) })
+    let face = v.style(ui.Style { bg: .Some(ground(s.theme)), border_w: 1.0, border: .Some(if alarmed(s.vitals) { red(s.theme) } else { gray(s.theme, 42) }) })
     v.stack("stage", whole()) { mut v =>
         v.on_drag(carry)
         v.row("card", room(at, ui.StyleId.none(), .Start)) { mut v => v.rect("face", ui.Box { w: .Fixed(at.w), h: .Fixed(at.h), style: face }) }

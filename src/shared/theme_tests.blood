@@ -1,0 +1,66 @@
+namespace testblood
+
+fn light_of(c: u32) -> f32 {
+    let (r, g, b) = rgb(c)
+    let (r, g, b) = (r.to_f32() / 255.0, g.to_f32() / 255.0, b.to_f32() / 255.0)
+    0.2126 * r * r + 0.7152 * g * g + 0.0722 * b * b
+}
+
+fn contrast(a: u32, b: u32) -> f32 {
+    let (x, y) = (light_of(a) + 0.05, light_of(b) + 0.05)
+    std.f32.max(x, y) / std.f32.min(x, y)
+}
+
+test "every theme can be read" {
+    for t in THEMES {
+        assert contrast(t.ink, t.ground) > 10.0
+        for c in [t.dim, t.gold, t.accent, t.red] { assert contrast(c, t.ground) > 4.0 }
+        assert t.light == (light_of(t.ground) > light_of(t.ink))
+    }
+}
+
+test "the dark theme keeps its grays" {
+    for level in 9..243 {
+        let l = level.to_u8()
+        assert even(NOIR, level.to_f32()) == (l, l, l) && fur(NOIR, l) == gray(NOIR, l)
+    }
+}
+
+test "a theme keeps its accent whatever the cover, and the dark one follows it" {
+    let s = with_music()
+    let cover = s.player.track.accent
+    assert accent_rgb(s) == cover
+    for t in 1..PALETTES {
+        s.theme = t
+        assert accent_rgb(s) == THEMES[t].accent && accent_rgb(s) != cover
+    }
+}
+
+test "the theme goes round, survives a restart and starts without a fade" {
+    let s = State {}
+    for t in 1..PALETTES {
+        choose(mut s, THEME)
+        assert s.theme == t && choice_at(s, THEME) == (t, PALETTES)
+        let again = State {}
+        read_prefs(mut again, prefs_text(s))
+        assert again.theme == t && accent(again) == solid(THEMES[t].accent) && !player_moving(again)
+    }
+    choose(mut s, THEME)
+    assert s.theme == NOIR
+    read_prefs(mut s, "theme green")
+    assert s.theme == NOIR
+}
+
+test "the sky and the printed cover change with the theme" {
+    let s = State { local: .Some(std.time.DateTime { date: std.time.date(2026, 12, 25)?, time: std.time.TimeOfDay { hour: 13, minute: 0, second: 0, nano: 0 } }) }
+    let before = sky_look(s)
+    s.theme = ROSE
+    assert sky_look(s) != before
+    let d = std.bytes.Bytes.zeroed(SKY_BYTES)
+    if sky_look(s) is .Some(look) { paint_sky(look, mut d.slice_mut(0, SKY_BYTES)) }
+    assert d.view_of()[0] == 255 && d.view_of()[1] == 227 && d.view_of()[2] == 239 && d.view_of()[3] == 255
+    let art = halves()
+    let out = std.bytes.Bytes.zeroed(ART_BYTES)
+    paint_print(ArtLook { theme: ROSE, cover: 1, w: 128, h: 128, glow: 0x3060c0, pulse: 0.0, rings: [9.0; 3] }, art.view_of(), mut out.slice_mut(0, ART_BYTES))
+    assert texel_at(out.view_of(), 20, 40).0 > texel_at(out.view_of(), 100, 40).0
+}

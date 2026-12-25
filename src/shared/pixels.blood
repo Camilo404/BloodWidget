@@ -22,15 +22,10 @@ fn grain(x: u64, y: u64) -> f32 { GRAINS[(y & 7) * 8 + (x & 7)] }
 
 fn rgb(c: u32) -> (u8, u8, u8) { ((c >> 16 & 255).to_u8(), (c >> 8 & 255).to_u8(), (c & 255).to_u8()) }
 
-fn even(level: f32) -> (u8, u8, u8) {
-    let g = level.to_u8()
-    (g, g, g)
-}
-
-fn printed(light: f32, x: u64, y: u64) -> (u8, u8, u8) {
+fn printed(from: u32, to: u32, light: f32, x: u64, y: u64) -> (u8, u8, u8) {
     let at = ui.clamp01(light) * 3.0
     let i = std.num.min(at.to_u64(), 2)
-    even(TONES[if at - i.to_f32() > grain(x, y) { i + 1 } else { i }])
+    blend(from, to, TONES[if at - i.to_f32() > grain(x, y) { i + 1 } else { i }])
 }
 
 fn brightness(c: (u8, u8, u8)) -> f32 { (0.3 * c.0.to_f32() + 0.59 * c.1.to_f32() + 0.11 * c.2.to_f32()) / 255.0 }

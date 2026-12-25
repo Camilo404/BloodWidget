@@ -31,14 +31,14 @@ pub struct Motion {
 }
 
 @derive(Copy, Eq)
-pub struct ArtLook { cover: u32, w: u32, h: u32, glow: u32, pulse: f32, rings: [f32; 3] }
+pub struct ArtLook { theme: u64 = NOIR, cover: u32, w: u32, h: u32, glow: u32, pulse: f32, rings: [f32; 3] }
 
 fn art_look(s: State) -> Option<ArtLook> {
     let t = s.player.track
     let m = s.player.motion
     if m.shown != PRINTED || t.cover_w == 0 || !present(s, MUSIC) { return .None }
     if !resting(s) && (s.hidden || open_part(s) <= 0.01 || s.board.list >= 1.0) { return .None }
-    .Some(ArtLook { cover: t.cover, w: t.cover_w, h: t.cover_h, glow: accent_rgb(s), pulse: m.pulse, rings: m.rings })
+    .Some(ArtLook { theme: s.theme, cover: t.cover, w: t.cover_w, h: t.cover_h, glow: accent_rgb(s), pulse: m.pulse, rings: m.rings })
 }
 
 fn mean(l: [f32; 32], from: u64, to: u64) -> f32 {
