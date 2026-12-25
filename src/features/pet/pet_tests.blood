@@ -138,7 +138,7 @@ test "every foot on the ground touches the slope under it" {
 
 test "every pose fits in its canvases, whatever is around it" {
     let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, GRAPH_W, GRAPH_H + PET_ROOM), 0)
-    for mood in [Mood.Sit, .Walk, .Wash, .Dance, .Sleep, .Stretch, .Fright, .Petted] {
+    for mood in [Mood.Sit, .Walk, .Wash, .Dance, .Sleep, .Stretch, .Fright, .Petted, .Chase, .Swat, .Gaze] {
         for step in 0..12 {
             let s = at_hour(12)
             s.vitals.now.gpu_temp = 90.0
@@ -156,4 +156,77 @@ test "every pose fits in its canvases, whatever is around it" {
             }
         }
     }
+}
+
+fn tease(mut s: State, x: f32, seconds: f64) {
+    let end = s.now_ms + seconds * 1000.0
+    let turn = false
+    while s.now_ms < end {
+        turn = !turn
+        s.attention.hand = .Some((PAD + x + (if turn { 1.0 } else { 0.0 }), s.board.spot[CPU].y + 30.0))
+        live(mut s, 0.08)
+    }
+}
+
+test "it runs after the pointer, stops a step away and leaves the reading in sight" {
+    for x in [230.0f32, 4.0] {
+        let s = at_hour(12)
+        s.pet.x = 120.0
+        tease(mut s, x, 0.5)
+        assert s.pet.mood == .Chase && s.pet.left == (x < 120.0) && pet_busy(s)
+        tease(mut s, x, 2.0)
+        assert s.pet.mood == .Swat && s.pet.left == (x < 120.0)
+        assert (s.pet.x - x).abs() >= PAW_REACH - 1.1 && (s.pet.x - x).abs() <= NEAR_PREY && !on_pet(s) && lens(s) is .Some(_)
+    }
+}
+
+test "it only plays with a pointer that moves, and gets bored" {
+    let s = at_hour(12)
+    tease(mut s, 200.0, 1.0)
+    let hand = s.attention.hand
+    live(mut s, 1.5)
+    assert s.attention.hand == hand && !plays(s.pet.mood)
+    live(mut s, 1.0)
+    tease(mut s, 40.0, PLAY_MS / 1000.0 + 0.5)
+    assert !plays(s.pet.mood)
+    tease(mut s, 220.0, 3.0)
+    assert !plays(s.pet.mood)
+    tease(mut s, 220.0, BORED_MS / 1000.0)
+    assert plays(s.pet.mood) || s.pet.play_ms > s.pet.bored_ms - 1.0
+}
+
+test "asleep, hot or without animations it does not play" {
+    let asleep = at_hour(2)
+    tease(mut asleep, 200.0, 1.0)
+    let warm = at_hour(12)
+    warm.vitals.now.gpu_temp = 90.0
+    tease(mut warm, 200.0, 1.0)
+    let calm = at_hour(12)
+    calm.calm = true
+    tease(mut calm, 200.0, 1.0)
+    assert asleep.pet.mood == .Sleep && !plays(warm.pet.mood) && calm.pet.mood == .Sit && calm.pet.x == 60.0
+}
+
+test "it watches a falling star, and goes back to its things" {
+    let s = at_hour(21)
+    live(mut s, 1.0)
+    s.meteor = Meteor { born_ms: s.now_ms, x: 180.0, dx: -40.0 }
+    live(mut s, 0.2)
+    assert s.pet.mood == .Gaze && s.pet.left == (star_x(s) < s.pet.x) && gaze(s, CPU).1 == -1.0
+    live(mut s, 3.0)
+    assert s.pet.mood != .Gaze
+    let asleep = at_hour(2)
+    live(mut asleep, 1.0)
+    asleep.meteor = Meteor { born_ms: asleep.now_ms, x: 180.0, dx: -40.0 }
+    live(mut asleep, 0.2)
+    assert asleep.pet.mood == .Sleep
+}
+
+test "it stays up the night a shower is at its peak" {
+    let s = State { local: .Some(clock_at(2026, 12, 14, 2, 0)), now_ms: 1000.0 }
+    live(mut s, 1.0)
+    assert stays_up(s) && s.pet.mood != .Sleep
+    s.local = .Some(clock_at(2026, 12, 16, 2, 0))
+    live(mut s, 1.0)
+    assert !stays_up(s) && s.pet.mood == .Sleep
 }

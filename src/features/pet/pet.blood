@@ -12,10 +12,17 @@ const WARM: f32 = 75.0
 const SCARE: f32 = 0.3
 const SCARED_MS: f64 = 900.0
 const STRETCH_MS: f64 = 1700.0
+const RUN: f32 = 75.0
+const PAW_REACH: f32 = 18.0
+const NEAR_PREY: f32 = 26.0
+const PREY_MS: f64 = 1200.0
+const PLAY_MS: f64 = 7000.0
+const BORED_MS: f64 = 10000.0
+const GAZE_MS: f64 = 2500.0
 const RELIEF: u64 = 44
 const RELIEF_MID: f32 = 20.0
 
-@derive(Copy, Eq) pub enum Mood { Sit, Walk, Wash, Dance, Sleep, Stretch, Fright, Petted }
+@derive(Copy, Eq) pub enum Mood { Sit, Walk, Wash, Dance, Sleep, Stretch, Fright, Petted, Chase, Swat, Gaze }
 
 @derive(Copy)
 pub struct Pet {
@@ -28,10 +35,14 @@ pub struct Pet {
     beat_ms: f64 = 0.0
     step: u64 = 0
     bass: f32 = 0.0
+    prey: Option<(f32, f32)> = .None
+    prey_ms: f64 = -10000.0
+    play_ms: f64 = 0.0
+    bored_ms: f64 = 0.0
 }
 
 @derive(Copy)
-struct Around { music: bool = false, hot: bool = false, night: bool = false, calm: bool = false, hit: bool = false, hand: bool = false }
+struct Around { music: bool = false, hot: bool = false, night: bool = false, calm: bool = false, hit: bool = false, hand: bool = false, star: bool = false, prey: Option<f32> = .None }
 
 fn pet_home(s: State) -> Option<u64> { lead_of(s.board) }
 
@@ -50,6 +61,15 @@ fn bedtime(s: State) -> bool {
     hour >= 23 || hour < 6
 }
 
+fn stays_up(s: State) -> bool {
+    let .Some(dt) = s.local else { return false }
+    if shower_on(dt.date) is .Some(f) { f.days == 0 } else { false }
+}
+
+fn runs(mood: Mood) -> bool { mood == .Walk || mood == .Chase }
+
+fn plays(mood: Mood) -> bool { mood == .Chase || mood == .Swat }
+
 fn pet_busy(s: State) -> bool {
     pet_seen(s) && !s.calm && ((s.pet.mood != .Sit && s.pet.mood != .Sleep) || pet_hot(s))
 }
@@ -60,6 +80,28 @@ fn pet_hand(s: State) -> Option<(f32, f32)> {
     if !pet_seen(s) || s.board.list > 0.0 { return .None }
     .Some((x - card(s).x - PAD - s.pet.x, y - s.board.spot[m].y - 24.0 - s.pet.y))
 }
+
+fn watch_prey(mut s: State, m: u64) {
+    let now = s.now_ms
+    let over = if s.attention.hand is .Some((x, y)) {
+        let top = s.board.spot[m].y
+        s.board.list == 0.0 && x >= PAD && x <= PAD + GRAPH_W && y >= top + HEAD_H && y < top + EACH[m].tall
+    } else { false }
+    let at: Option<(f32, f32)> = if over { s.attention.hand } else { .None }
+    if at is .Some(_) && at != s.pet.prey { s.pet.prey_ms = now }
+    s.pet.prey = at
+    if plays(s.pet.mood) && now - s.pet.play_ms >= PLAY_MS { s.pet.bored_ms = now + BORED_MS }
+}
+
+fn prey_away(s: State) -> Option<f32> {
+    let .Some((x, _)) = s.pet.prey else { return .None }
+    if s.calm || s.now_ms - s.pet.prey_ms >= PREY_MS || s.now_ms < s.pet.bored_ms { return .None }
+    .Some(x - PAD - s.pet.x)
+}
+
+fn star_x(s: State) -> f32 { s.meteor.x + s.meteor.dx * ui.clamp01(((s.now_ms - s.meteor.born_ms) / METEOR_MS).to_f32()) }
+
+fn sees_star(s: State) -> bool { !s.calm && !resting(s) && s.now_ms - s.meteor.born_ms < GAZE_MS }
 
 fn on_pet(s: State) -> bool {
     let .Some((x, y)) = pet_hand(s) else { return false }
@@ -73,7 +115,7 @@ fn relief_at(s: State, m: u64, x: f32) -> f32 {
 
 fn pet_relief(s: State, m: u64) -> [f32; 44] {
     let out = [0.0f32; 44]
-    if s.pet.mood != .Walk { return out }
+    if !runs(s.pet.mood) { return out }
     for i in 0..RELIEF {
         let off = i.to_f32() - RELIEF_MID
         let x = std.f32.clamp(s.pet.x + (if s.pet.left { 0.0 - off } else { off }), 0.0, GRAPH_W - 1.0)
@@ -85,7 +127,7 @@ fn pet_relief(s: State, m: u64) -> [f32; 44] {
 fn pet_ground(s: State, m: u64) -> f32 {
     let (a, b, c) = (relief_at(s, m, s.pet.x - 6.0), relief_at(s, m, s.pet.x), relief_at(s, m, s.pet.x + 6.0))
     let middle = (a + b + c) / 3.0
-    if s.pet.mood == .Walk { middle } else { (middle + std.f32.min(a, std.f32.min(b, c))) * 0.5 }
+    if runs(s.pet.mood) { middle } else { (middle + std.f32.min(a, std.f32.min(b, c))) * 0.5 }
 }
 
 fn pet_mood(mut p: Pet, a: Around, now: f64) {
@@ -101,6 +143,9 @@ fn pet_mood(mut p: Pet, a: Around, now: f64) {
         else if sleeps { .Sleep }
         else if a.calm { .Sit }
         else if p.mood == .Sleep { .Stretch }
+        else if a.star { .Gaze }
+        else if a.prey is .Some(away) { if away.abs() > (if p.mood == .Chase { PAW_REACH + 0.5 } else { NEAR_PREY }) { .Chase } else { .Swat } }
+        else if plays(p.mood) || p.mood == .Gaze { .Sit }
         else if a.music { .Dance }
         else if bound && (p.mood == .Walk || p.mood == .Sit || p.mood == .Wash) { p.mood }
         else if p.mood != .Walk { .Walk }
@@ -108,6 +153,7 @@ fn pet_mood(mut p: Pet, a: Around, now: f64) {
     if want == p.mood && (bound || want != .Walk) { return }
     let seed = (now / 10.0).to_u64()
     if want == .Walk { p.left = chance(seed) < 0.5 }
+    if plays(want) && !plays(p.mood) { p.play_ms = now }
     p.mood = want
     p.until_ms = now + (if want == .Stretch { STRETCH_MS } else { 5000.0 + 9000.0 * chance(seed + 1).to_f64() })
 }
@@ -128,6 +174,12 @@ fn pet_walk(mut p: Pet, hot: bool, dt: f32) {
     p.x = std.f32.clamp(p.x, PET_EDGE, GRAPH_W - PET_EDGE)
 }
 
+fn pet_chase(mut p: Pet, away: f32, dt: f32) {
+    p.left = away < 0.0
+    let step = std.f32.min(std.f32.max(away.abs() - PAW_REACH, 0.0), RUN * dt)
+    p.x = std.f32.clamp(p.x + (if p.left { 0.0 - step } else { step }), PET_EDGE, GRAPH_W - PET_EDGE)
+}
+
 fn tend_pet(mut s: State) {
     if !pet_seen(s) { return }
     let .Some(m) = pet_home(s) else { return }
@@ -135,9 +187,13 @@ fn tend_pet(mut s: State) {
     let dt = std.f64.clamp((now - s.pet.at_ms) / 1000.0, 0.0, 0.25).to_f32()
     s.pet.at_ms = now
     let hot = pet_hot(s)
+    watch_prey(mut s, m)
+    let prey: Option<f32> = if hot { .None } else { prey_away(s) }
     let hit = s.dock.shake_x.x.abs() > SCARE || s.dock.shake_y.x.abs() > SCARE
-    pet_mood(mut s.pet, Around { music: playing(s), hot, night: bedtime(s) || stays_high(s.vitals, BATTERY), calm: s.calm, hit, hand: on_pet(s) }, now)
+    pet_mood(mut s.pet, Around { music: playing(s), hot, night: (bedtime(s) && !stays_up(s)) || stays_high(s.vitals, BATTERY), calm: s.calm, hit, hand: on_pet(s), star: sees_star(s), prey }, now)
     if s.pet.mood == .Walk { pet_walk(mut s.pet, hot, dt) }
+    if plays(s.pet.mood) && prey is .Some(away) { pet_chase(mut s.pet, away, if s.pet.mood == .Chase { dt } else { 0.0 }) }
+    if s.pet.mood == .Gaze { s.pet.left = star_x(s) < s.pet.x }
     if s.pet.mood == .Sit && pet_hand(s) is .Some((x, _)) && x.abs() > 12.0 { s.pet.left = x < 0.0 }
     if s.pet.mood == .Dance { pet_dance(mut s.pet, mean(s.player.sound.level, 0, 4), now) }
     let ground = pet_ground(s, m)
