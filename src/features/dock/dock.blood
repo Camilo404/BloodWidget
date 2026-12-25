@@ -37,6 +37,7 @@ pub struct Dock {
     drag_y: f32 = 0.0
     speed_x: f32 = 0.0
     speed_y: f32 = 0.0
+    aimed: bool = false
     near_x: i32 = 0
     near_y: i32 = 0
     lit: ui.motion.Pose = still(0.0)
@@ -125,6 +126,7 @@ fn pull(mut d: Dock, tall: f32, dx: f32, dy: f32) -> bool {
     d.fly_y = Flight {}
     if d.dragging { return false }
     d.dragging = true
+    d.aimed = false
     d.drag_x = d.place.x
     d.drag_y = d.place.y
     d.speed_x = 0.0
@@ -141,11 +143,11 @@ fn follow(mut d: Dock, on: Screen, tall: f32, dt: f32) {
     d.drag_x = d.place.x
     d.drag_y = d.place.y
     let there = if held_over_bar(d, on, tall) is .Some(_) { Place { dock_y: ON_BAR } } else { dock(d.place, on, tall) }
-    if docked(there) || d.lit.x < 0.02 {
+    d.aimed = docked(there)
+    if d.aimed || d.lit.x < 0.02 {
         d.near_x = there.dock_x
         d.near_y = there.dock_y
     }
-    if !docked(there) { d.lit = spring(d.lit, 0.0, 0.2, 0.0, dt * 2.0, 0.005) }
 }
 
 fn land(mut d: Dock, on: Screen, tall: f32) {
@@ -175,7 +177,7 @@ fn land(mut d: Dock, on: Screen, tall: f32) {
     d.dragging = false
 }
 
-fn lit_target(d: Dock) -> f32 { level(d.dragging && (d.near_x != 0 || d.near_y != 0)) }
+fn lit_target(d: Dock) -> f32 { level(d.dragging && d.aimed) }
 
 fn glide_slip(mut slip: ui.motion.Pose, mut f: Flight, mut shake: ui.motion.Pose, side: i32, dt: f32) -> f32 {
     if !f.on {
