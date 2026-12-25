@@ -3,7 +3,7 @@
 #include <audioclient.h>
 #include <mmdeviceapi.h>
 #include "../worker.h"
-#include "spectrum.h"
+#include "../../shared/spectrum.h"
 
 #define IDLE_MS 1000
 #define WAKE_MS 900

@@ -1,5 +1,5 @@
 #include "cover.h"
-#include "../media/accent.h"
+#include "../shared/accent.h"
 #include "idle.h"
 #include <curl/curl.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>

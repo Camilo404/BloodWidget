@@ -1,4 +1,4 @@
-#include "../media/spectrum.h"
+#include "../shared/spectrum.h"
 #include "idle.h"
 #include <pthread.h>
 #include <pulse/pulseaudio.h>
