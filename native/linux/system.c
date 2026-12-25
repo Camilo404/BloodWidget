@@ -1,9 +1,9 @@
+#include "../shared/widget.h"
 #include "idle.h"
+#include "worker.h"
 #include <curl/curl.h>
 #include <errno.h>
-#include <pthread.h>
 #include <spawn.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,8 +18,6 @@
 #define PATH_ROOM 4096
 
 extern char **environ;
-
-typedef struct { int major, minor, patch; } ReleaseNumber;
 
 int widget_english(void) {
     const char *names[] = { "LC_ALL", "LC_MESSAGES", "LANG" };
@@ -42,7 +40,6 @@ static bool entry_path(char *out, size_t room, bool make) {
     return len > 0 && (size_t)len < room;
 }
 
-/* The Exec line of a desktop entry quotes a path, and the entry itself escapes the quoting. */
 static bool exec_line(char *out, size_t room) {
     char exe[PATH_ROOM];
     ssize_t len = readlink("/proc/self/exe", exe, sizeof exe - 1);
@@ -130,13 +127,11 @@ void widget_release(ReleaseNumber *out) {
     bool due = asked_at == 0.0 || now_ms() - asked_at > DAY_S * 1000.0;
     if (due) asked_at = now_ms();
     pthread_mutex_unlock(&lock);
-    pthread_t thread;
-    if (due && !pthread_create(&thread, NULL, look_once, NULL)) pthread_detach(thread);
+    if (due) start_worker(look_once);
 }
 
 int widget_arriving(void) { return 0; }
 
-/* There is no installer to run here: the page has the programs and the steps. */
 void widget_install_release(void) {
     pid_t child;
     char *line[] = { "setsid", "-f", "xdg-open", LATEST, NULL };

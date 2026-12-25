@@ -94,12 +94,13 @@ fn paint_print(look: ArtLook, art: [u8], mut out: [u8]) {
 
 fn magnify(from: [u8], w: u64, h: u64, n: u64, mut out: [u8]) {
     let (cols, rows) = (w / TEXELS, h / TEXELS)
+    let wide = cols * n * 4
     for y in 0..rows {
+        let top = y * n * wide
         for x in 0..cols {
             let color = art_texel(from, w, x * TEXELS, y * TEXELS)
-            for row in (y * n)..((y + 1) * n) {
-                for col in (x * n)..((x + 1) * n) { texel(mut out, (row * cols * n + col) * 4, color, 255) }
-            }
+            for col in (x * n)..((x + 1) * n) { texel(mut out, top + col * 4, color, 255) }
         }
+        for row in 1..n { std.slice.copy_within(mut out, top + row * wide, top, wide) }
     }
 }

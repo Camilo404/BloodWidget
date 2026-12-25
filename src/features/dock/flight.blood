@@ -11,8 +11,6 @@ const HARD: f32 = 2500.0
 @derive(Copy)
 pub struct Flight { on: bool = false, coast: bool = false, lo: f32 = 0.0, hi: f32 = 0.0 }
 
-fn flying(d: Dock) -> bool { d.fly_x.on || d.fly_y.on }
-
 fn landing(d: Dock) -> bool { (d.fly_x.on && d.place.dock_x != 0) || (d.fly_y.on && d.place.dock_y != 0) }
 
 fn shaking(d: Dock) -> bool { !at_rest(d.shake_x, 0.0) || !at_rest(d.shake_y, 0.0) }

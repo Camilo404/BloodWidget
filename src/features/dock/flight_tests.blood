@@ -1,5 +1,7 @@
 namespace testblood
 
+fn flying(d: Dock) -> bool { d.fly_x.on || d.fly_y.on }
+
 fn thrown(x: f32, y: f32, speed_x: f32, speed_y: f32) -> State {
     let s = State { dock: Dock { place: Place { x, y }, speed_x, speed_y } }
     land(mut s.dock, desk(), s.board.tall)

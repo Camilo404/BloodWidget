@@ -6,6 +6,7 @@
 #include <windows.storage.streams.h>
 #include "cover.h"
 #include "../worker.h"
+#include "../../shared/widget.h"
 
 #define POLL_MS 1000
 #define PATROL_MS 10000
@@ -18,20 +19,7 @@
 #define SEEK_PARTS 10000
 #define HURRIED_POLLS 10
 
-enum { TRACK_NONE, TRACK_PAUSED, TRACK_PLAYING };
 enum { NEWS_SESSION = 1, NEWS_TRACK = 2, NEWS_STATE = 4, NEWS_TIME = 8 };
-enum { ORDER_PLAY_PAUSE = 1, ORDER_NEXT, ORDER_PREVIOUS, ORDER_SEEK };
-
-typedef struct {
-    int state;
-    float progress;
-    unsigned int cover, cover_w, cover_h;
-    unsigned int accent;
-    unsigned int title_len, artist_len;
-    unsigned char title[160], artist[96];
-    float seconds;
-    unsigned int can_seek;
-} MediaTrack;
 
 typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSessionManager Manager;
 typedef __x_ABI_CWindows_CMedia_CControl_CIGlobalSystemMediaTransportControlsSessionManagerStatics ManagerStatics;

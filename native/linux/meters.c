@@ -1,14 +1,13 @@
 #include "meters.h"
 #include "idle.h"
+#include "worker.h"
 #include <ctype.h>
 #include <dirent.h>
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-#define GB (1024.0f * 1024.0f * 1024.0f)
 #define KB_IN_GB (1024.0f * 1024.0f)
 #define CARDS 32
 #define EVERY_MS 900.0
@@ -16,15 +15,7 @@
 #define FIRST_US 400000
 #define NAME_ROOM 14
 
-typedef struct {
-    float cpu, ram_used_gb, ram_total_gb, gpu, vram_used_gb, vram_total_gb, gpu_temp;
-    int no_gpu;
-    float net_down, net_up;
-} MetricsSample;
-
-typedef struct { float cpu, ram_gb; unsigned int cpu_len, ram_len; unsigned char cpu_name[48], ram_name[48]; } BusyProcesses;
-
-static bool read_text(const char *path, char *out, size_t room) {
+bool read_text(const char *path, char *out, size_t room) {
     FILE *f = fopen(path, "re");
     if (!f) return false;
     size_t got = fread(out, 1, room - 1, f);
@@ -240,11 +231,7 @@ static void *follow_processes(void *unused) {
 void widget_busiest(BusyProcesses *out) {
     static bool started;
     pthread_mutex_lock(&busy_lock);
-    if (!started) {
-        pthread_t thread;
-        started = !pthread_create(&thread, NULL, follow_processes, NULL);
-        if (started) pthread_detach(thread);
-    }
+    if (!started) started = start_worker(follow_processes);
     *out = latest;
     if (now_ms() - latest_at > STALE_MS) out->cpu = out->ram_gb = -1.0f;
     asked = true;

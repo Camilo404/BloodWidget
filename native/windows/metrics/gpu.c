@@ -17,7 +17,6 @@ typedef LONG NTSTATUS;
 #define OWN_MEMORY (512ull * 1024 * 1024)
 
 static const IID FACTORY_ID = { 0x770aae78, 0xf26f, 0x4dba, { 0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87 } };
-static const float GB = 1024.0f * 1024.0f * 1024.0f;
 
 static HRESULT (WINAPI *make_factory)(REFIID, void **);
 static PDH_STATUS (WINAPI *open_query)(LPCWSTR, DWORD_PTR, PDH_HQUERY *);

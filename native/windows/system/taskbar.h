@@ -1,8 +1,7 @@
 #ifndef WIDGET_TASKBAR_H
 #define WIDGET_TASKBAR_H
 #include <windows.h>
-
-#define MOST_GAPS 4
+#include "../../shared/widget.h"
 
 typedef struct { LONG from, to; } Span;
 typedef struct { RECT at; Span gaps[MOST_GAPS]; int count; } Taskbar;

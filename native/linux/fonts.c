@@ -41,7 +41,6 @@ static bool lend_name(const char *path, const char *family) {
     return true;
 }
 
-/* The widget asks for two fonts of Windows. Without them others take their names, only in this program. */
 __attribute__((constructor)) static void add_faces(void) {
     char path[64];
     FcChar8 *mono;

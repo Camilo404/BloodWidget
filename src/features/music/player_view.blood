@@ -6,8 +6,8 @@ const BARS_H: f32 = 24.0
 const BAR_STEP: f32 = 6.0
 
 fn cover_size(s: State) -> ui.Size {
-    let t = s.player.track
-    ui.Size { w: if t.cover_w > 0 { COVER_H * t.cover_w.to_f32() / t.cover_h.to_f32() } else { COVER_H }, h: COVER_H }
+    let ratio = art_ratio(s.player.track)
+    ui.Size { w: if ratio > 0.0 { COVER_H * ratio } else { COVER_H }, h: COVER_H }
 }
 
 fn song_bar(s: State) -> ui.Rect {
@@ -133,20 +133,24 @@ fn wheel_order(dy: f32, loud: bool) -> Option<Msg> {
     .Some(.Skip { by: if dy > 0.0 { 1 } else { -1 } })
 }
 
-fn cover_touch(mut v: ui.View<Msg>, spot: ui.Rect) -> bool {
+fn wheel_touch(mut v: ui.View<Msg>, key: str, spot: ui.Rect, click: Msg, loud: bool) -> bool {
     let over = false
-    v.row("cover", room(spot, ui.StyleId.none(), .Start)) { mut v =>
+    v.row(key, room(spot, ui.StyleId.none(), .Start)) { mut v =>
         over = touch(mut v, spot)
-        v.on_click(.PlayPause)
+        v.on_click(click)
         v.on_input { move e =>
             match e.kind {
-                .Wheel { dy, .. } => if wheel_order(dy, e.mods.ctrl || e.mods.cmd) is .Some(order) { .Send(order) } else { .Take }
+                .Wheel { dy, .. } => if wheel_order(dy, loud || e.mods.ctrl || e.mods.cmd) is .Some(order) { .Send(order) } else { .Take }
                 _ => .Pass
             }
         }
     }
     over
 }
+
+fn cover_touch(mut v: ui.View<Msg>, spot: ui.Rect) -> bool { wheel_touch(mut v, "cover", spot, .PlayPause, false) }
+
+fn drawing_touch(mut v: ui.View<Msg>, spot: ui.Rect) -> bool { wheel_touch(mut v, "drawing", spot, .Choose { row: DRAWING }, true) }
 
 fn seek_touch(mut v: ui.View<Msg>, hand: Option<(f32, f32)>, bar: ui.Rect) -> Option<f32> {
     let aim: Option<f32> = .None
@@ -157,32 +161,23 @@ fn seek_touch(mut v: ui.View<Msg>, hand: Option<(f32, f32)>, bar: ui.Rect) -> Op
     aim
 }
 
-fn drawing_touch(mut v: ui.View<Msg>, spot: ui.Rect) -> bool {
-    let over = false
-    v.row("drawing", room(spot, ui.StyleId.none(), .Start)) { mut v =>
-        over = touch(mut v, spot)
-        v.on_click(.Choose { row: DRAWING })
-        v.on_input { move e =>
-            match e.kind {
-                .Wheel { dy, .. } => if wheel_order(dy, true) is .Some(order) { .Send(order) } else { .Take }
-                _ => .Pass
-            }
-        }
+fn cover_image(mut v: ui.View<Msg>, s: State, size: ui.Size) -> bool {
+    if art_look(s) is .Some(_) && ui.ExternalSlot.new(PRINT_SLOT) is .Some(slot) {
+        v.image("drawn", size, ui.ImageId.external(slot))
+        return true
     }
-    over
+    if s.player.track.cover_w > 0 && ui.ExternalSlot.new(COVER_SLOT) is .Some(slot) {
+        v.image("picture", size, ui.ImageId.external(slot))
+        return true
+    }
+    false
 }
 
 fn cover_view(mut v: ui.View<Msg>, s: State, spot: ui.Rect, part: f32, seen: f32) {
     let size = ui.Size { w: std.f32.max(spot.w * part, 1.0), h: spot.h }
     let turned = ui.Rect.new(spot.x + (spot.w - size.w) * 0.5, spot.y, size.w, size.h)
     v.row("art", room(turned, faded(mut v, seen), .Start)) { mut v =>
-        if art_look(s) is .Some(_) && ui.ExternalSlot.new(PRINT_SLOT) is .Some(slot) {
-            v.image("drawn", size, ui.ImageId.external(slot))
-        } else if s.player.track.cover_w > 0 && ui.ExternalSlot.new(COVER_SLOT) is .Some(slot) {
-            v.image("picture", size, ui.ImageId.external(slot))
-        } else {
-            v.memo("none", accent(s), no_cover_canvas)
-        }
+        if !cover_image(mut v, s, size) { v.memo("none", accent(s), no_cover_canvas) }
     }
 }
 
@@ -202,25 +197,25 @@ fn song_title(s: State) -> str {
 
 fn song_artist(s: State) -> str { std.text.from_utf8_lossy(s.player.track.artist[0..s.player.track.artist_len.to_u64()]) }
 
-fn song_words(mut v: ui.View<Msg>, s: State, at: ui.Rect, faint: ui.StyleId, hint: Option<str>) {
-    let track = s.player.track
-    let title = letters(mut v, if playing(s) { ink() } else { dim() }, strong(13.0))
-    let words = letters(mut v, dim(), mono())
-    let figure = letters(mut v, gold(), mono())
-    let bright = letters(mut v, ink(), mono())
-    let mark = letters(mut v, accent(s), mono())
-    v.row("title", room(ui.Rect.new(at.x, at.y - 2.0, at.w, 18.0), faint, .Start)) { mut v =>
-        v.text_box("text", song_title(s), .Fixed(at.w), .Hug, title)
-    }
-    v.row("artist", room(ui.Rect.new(at.x, at.y + 15.0, at.w, 16.0), faint, .Start)) { mut v =>
+@derive(Copy)
+struct SongLines { title: ui.Rect, artist: ui.Rect, large: ui.Font, small: ui.Font, gap: f32, timed: bool }
+
+fn song_words(mut v: ui.View<Msg>, s: State, at: SongLines, faint: ui.StyleId, hint: Option<str>) {
+    let title = letters(mut v, if playing(s) { ink() } else { dim() }, at.large)
+    let words = letters(mut v, dim(), at.small)
+    let figure = letters(mut v, gold(), at.small)
+    let bright = letters(mut v, ink(), at.small)
+    let mark = letters(mut v, accent(s), at.small)
+    v.row("title", room(at.title, faint, .Start)) { mut v => v.text_box("text", song_title(s), .Fixed(at.title.w), .Hug, title) }
+    v.row("artist", room(at.artist, faint, .Start)) { mut v =>
         if hint is .Some(text) {
             v.text("mark", "▸ ", mark)
             v.text("hint", text, bright)
         } else {
-            let time = if track.seconds > 0.0 && track.progress >= 0.0 && at.w > 130.0 { song_time(track.progress * track.seconds) } else { "" }
-            let wide = if time.len() > 0 { v.measure_text(time, mono()) + 8.0 } else { 0.0 }
-            v.text_box("text", song_artist(s), .Fixed(at.w - wide), .Hug, words)
-            if wide > 0.0 { v.row("end", ui.Box { w: .Fixed(wide), justify: .End }) { mut v => v.text("time", time, figure) } }
+            let time = if at.timed { time_told(s.player.track) } else { "" }
+            let end = if time.len() > 0 { v.measure_text(time, at.small) + at.gap } else { 0.0 }
+            v.text_box("text", song_artist(s), .Fixed(at.artist.w - end), .Hug, words)
+            if end > 0.0 { v.row("end", ui.Box { w: .Fixed(end), justify: .End }) { mut v => v.text("time", time, figure) } }
         }
     }
 }
@@ -249,7 +244,17 @@ fn player_view(mut v: ui.View<Msg>, s: State) {
 
     let left = spot.x + art.w + 12.0
     let size = ui.Size { w: at.x + at.w - PAD - left, h: BARS_H + 4.0 }
-    if shown > 0.01 { song_words(mut v, s, ui.Rect.new(left, spot.y, size.w, art.h), faint, hint_text(s, over, aim, next, size.w > 170.0)) }
+    if shown > 0.01 {
+        let lines = SongLines {
+            title: ui.Rect.new(left, spot.y - 2.0, size.w, 18.0)
+            artist: ui.Rect.new(left, spot.y + 15.0, size.w, 16.0)
+            large: strong(13.0)
+            small: mono()
+            gap: 8.0
+            timed: size.w > 130.0
+        }
+        song_words(mut v, s, lines, faint, hint_text(s, over, aim, next, size.w > 170.0))
+    }
     let open = ui.Rect.new(left, spot.y + COVER_H - size.h, size.w, size.h)
     let sound_spot = if on_strip(s) && to.sound.w > 0.0 { onto_strip(s, open, to.sound) } else { open }
     let heard = if to.sound.w > 0.0 { kept } else { shown }

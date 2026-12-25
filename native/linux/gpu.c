@@ -5,7 +5,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#define GB (1024.0f * 1024.0f * 1024.0f)
 #define LOOK_MS 30000.0
 #define FEW_READINGS 15
 #define MANY_READINGS 900
@@ -33,24 +32,17 @@ static Card nvidia, other;
 static bool read_number(const char *folder, const char *name, double *out) {
     char path[PATH_ROOM + 280];
     snprintf(path, sizeof path, "%s/%s", folder, name);
-    FILE *f = fopen(path, "re");
-    if (!f) return false;
-    char text[64] = "";
-    bool ok = fgets(text, sizeof text, f) != NULL;
-    fclose(f);
+    char text[64];
     unsigned int hex;
-    if (ok && !strncmp(text, "0x", 2)) return sscanf(text, "%x", &hex) == 1 && (*out = hex, true);
-    return ok && sscanf(text, "%lf", out) == 1;
+    if (!read_text(path, text, sizeof text)) return false;
+    if (!strncmp(text, "0x", 2)) return sscanf(text, "%x", &hex) == 1 && (*out = hex, true);
+    return sscanf(text, "%lf", out) == 1;
 }
 
 static bool says(const char *folder, const char *name, const char *want) {
-    char path[PATH_ROOM + 280], text[32] = "";
+    char path[PATH_ROOM + 280], text[32];
     snprintf(path, sizeof path, "%s/%s", folder, name);
-    FILE *f = fopen(path, "re");
-    if (!f) return false;
-    bool ok = fgets(text, sizeof text, f) && !strncmp(text, want, strlen(want));
-    fclose(f);
-    return ok;
+    return read_text(path, text, sizeof text) && !strncmp(text, want, strlen(want));
 }
 
 static bool load_nvidia(void) {
@@ -87,12 +79,10 @@ static void look_for_cards(void) {
         if (!read_number(card.folder, "vendor", &vendor)) continue;
         card.found = true;
         if ((int)vendor == NVIDIA && load_nvidia()) {
-            char path[PATH_ROOM + 16], line[128];
+            char path[PATH_ROOM + 16], text[1024];
             snprintf(path, sizeof path, "%s/uevent", card.folder);
-            FILE *f = fopen(path, "re");
-            while (f && fgets(line, sizeof line, f)) if (sscanf(line, "PCI_SLOT_NAME=%31s", card.bus) == 1) break;
-            if (f) fclose(f);
-            if (card.bus[0]) nvidia = card;
+            const char *slot = read_text(path, text, sizeof text) ? strstr(text, "PCI_SLOT_NAME=") : NULL;
+            if (slot && sscanf(slot, "PCI_SLOT_NAME=%31s", card.bus) == 1) nvidia = card;
         } else if (read_number(card.folder, "gpu_busy_percent", &use)) {
             read_number(card.folder, "mem_info_vram_total", &total);
             card.shares = total < SMALL_CARD_GB * GB && read_number(card.folder, "mem_info_gtt_total", &lent);
@@ -103,7 +93,6 @@ static void look_for_cards(void) {
     closedir(all);
 }
 
-/* A laptop turns its second card off when nobody uses it. Asking for readings keeps it on, so after a while without use this lets go, and seldom again if the card stays on for somebody else. */
 static bool read_nvidia(GpuReading *out) {
     static bool open;
     static int quiet, patience = FEW_READINGS;

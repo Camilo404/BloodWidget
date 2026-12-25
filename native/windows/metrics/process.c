@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "../worker.h"
+#include "../../shared/widget.h"
 
 #define EVERY_MS 900
 #define STALE_MS 3000
@@ -9,12 +10,6 @@
 #define NAME_ROOM 14
 #define PROCESS_LIST 5
 #define TOO_SMALL ((LONG)0xc0000004)
-
-typedef struct {
-    float cpu, ram_gb;
-    unsigned int cpu_len, ram_len;
-    unsigned char cpu_name[48], ram_name[48];
-} BusyProcesses;
 
 typedef struct {
     ULONG next, threads;
@@ -31,8 +26,6 @@ typedef struct {
 typedef struct { HANDLE id; LONGLONG created, used; } Spent;
 typedef struct { const WCHAR *name; int len; LONGLONG used, memory; } Program;
 typedef struct { Spent *items; unsigned int count; ULONGLONG at; } Sampled;
-
-static const float GB = 1024.0f * 1024.0f * 1024.0f;
 
 static LONG (WINAPI *ask_system)(int, void *, ULONG, ULONG *);
 static SRWLOCK lock = SRWLOCK_INIT;

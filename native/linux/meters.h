@@ -1,11 +1,10 @@
 #ifndef WIDGET_METERS_H
 #define WIDGET_METERS_H
 #include <stdbool.h>
+#include <stddef.h>
+#include "../shared/widget.h"
 
-#define NO_READING -1.0f
-
-typedef struct { float use, used_gb, total_gb, temp; bool missing; } GpuReading;
-
+bool read_text(const char *path, char *out, size_t room);
 void gpu_read(GpuReading *out);
 float cpu_between(const char *stat, unsigned long long last[2]);
 void memory_in(const char *text, float *used_gb, float *total_gb);

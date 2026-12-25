@@ -3,6 +3,7 @@
 #include <shellapi.h>
 #include <wchar.h>
 #include "../worker.h"
+#include "../../shared/widget.h"
 
 #define HOST L"github.com"
 #define LATEST L"/Camilo404/BloodWidget/releases/latest"
@@ -14,8 +15,6 @@
 #define DAY_MS (24ull * 60 * 60 * 1000)
 #define RETRY_LATER_MS (60ull * 60 * 1000)
 #define ANSWER_MS 10000
-
-typedef struct { int major, minor, patch; } ReleaseNumber;
 
 static SRWLOCK release_lock = SRWLOCK_INIT;
 static ReleaseNumber newest_release = { -1, -1, -1 };

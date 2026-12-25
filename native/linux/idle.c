@@ -1,7 +1,7 @@
 #include "idle.h"
 #include "protocols/ext-idle-notify-v1-client-protocol.h"
 #include "protocols/ext-idle-notify-v1-protocol.c"
-#include <pthread.h>
+#include "worker.h"
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,7 +46,6 @@ static void lost(void *data, struct wl_registry *r, uint32_t name) { (void)data,
 
 static const struct wl_registry_listener GLOBALS = { .global = found, .global_remove = lost };
 
-/* GNOME has no such notices: it answers questions. Its flag 8 is a program that keeps the session awake, such as a video. */
 static void ask_gnome(void) {
     sd_bus *bus = NULL;
     if (sd_bus_open_user(&bus) < 0) return;
@@ -92,10 +91,7 @@ static void *follow_idle(void *unused) {
     return NULL;
 }
 
-static void start(void) {
-    pthread_t thread;
-    if (!pthread_create(&thread, NULL, follow_idle, NULL)) pthread_detach(thread);
-}
+static void start(void) { start_worker(follow_idle); }
 
 double idle_ms(void) {
     static pthread_once_t once = PTHREAD_ONCE_INIT;

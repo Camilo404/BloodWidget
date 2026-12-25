@@ -9,8 +9,6 @@
 #define BACKDROP_NONE 1
 #define RECHECKS 20
 #define RECHECK_MS 25
-#define LEVEL_DESKTOP 0
-#define LEVEL_TASKBAR 2
 
 static DWORD process_of(HWND w) {
     DWORD pid = 0;
@@ -161,8 +159,6 @@ double widget_now_ms(void) {
     return (double)t.QuadPart * 1000.0 / (double)f.QuadPart;
 }
 
-typedef struct { float x, y; int inside, down; } WidgetPointer;
-
 void widget_pointer(WidgetPointer *out) {
     ZeroMemory(out, sizeof *out);
     HWND own = own_window();
@@ -175,8 +171,6 @@ void widget_pointer(WidgetPointer *out) {
     out->inside = GetAncestor(WindowFromPoint(p), GA_ROOT) == own;
     out->down = GetCapture() == own;
 }
-
-typedef struct { float left, top, right, bottom; int free_left, free_top, free_right, free_bottom; float bar_top, bar_bottom, gaps[2 * MOST_GAPS]; } WidgetScreen;
 
 static int nothing_at(LONG x, LONG y) {
     POINT p = { x, y };
@@ -234,8 +228,6 @@ int widget_shape(float x, float y, float w, float h) {
     memcpy(last, now, sizeof now);
     return 1;
 }
-
-typedef struct { float idle_ms, scale, x, y, w, h, hand_x, hand_y; int busy, leave; } WidgetRest;
 
 static BOOL display_in_use(void) {
     ULONG state = 0;

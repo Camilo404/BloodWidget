@@ -76,7 +76,6 @@ static void lost(void *data, struct wl_registry *r, uint32_t name) {
 
 static const struct wl_registry_listener GLOBALS = { .global = found, .global_remove = lost };
 
-/* These desktops do not tell which part their bars take. */
 int wayland_monitors(Monitor *out) {
     static bool tried;
     if (!tried) {
@@ -132,7 +131,6 @@ static int read_property(xcb_window_t of, const char *name, uint32_t *out, int r
 static int larger(int a, int b) { return a > b ? a : b; }
 static int smaller(int a, int b) { return a < b ? a : b; }
 
-/* The work area is one box around every monitor, so it only says what the bars at the outer edges take. */
 int x11_monitors(Monitor *out) {
     uint32_t area[4];
     int n = 0;

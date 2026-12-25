@@ -1,4 +1,3 @@
-# scripts/package.sh fedora fills in the version and runs this inside Fedora.
 %global debug_package %{nil}
 Name: blood-widget
 Version: @VERSION@

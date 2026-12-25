@@ -126,6 +126,8 @@ fn song_time(seconds: f32) -> str {
     if whole >= 3600 { "${whole / 3600}:${two(whole / 60 % 60)}:${two(whole % 60)}" } else { "${whole / 60}:${two(whole % 60)}" }
 }
 
+fn time_told(t: Track) -> str { if t.seconds > 0.0 && t.progress >= 0.0 { song_time(t.progress * t.seconds) } else { "" } }
+
 fn skip(mut s: State, by: i32, now: f64) needs { Windows } {
     if s.player.track.state == NOTHING || now - s.player.skip_ms <= SKIP_GAP { return }
     Windows.order_player(if by > 0 { .Next } else { .Previous })

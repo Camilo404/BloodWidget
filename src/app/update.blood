@@ -17,13 +17,11 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
         }
         .Dropped => {
             land(mut s.dock, Windows.screen(true), s.board.tall)
-            Windows.set_level(level_of(s.dock.place))
-            let _ = save_place(s.dock.place)
+            keep_place(s.dock.place)
         }
         .ToggleOnTop => {
             s.dock.place.on_top = !s.dock.place.on_top
-            Windows.set_level(level_of(s.dock.place))
-            let _ = save_place(s.dock.place)
+            keep_place(s.dock.place)
         }
         .PlayPause => {
             s.now_ms = Windows.now_ms()
@@ -73,6 +71,11 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
             let _ = save_board(s.board)
         }
     }
+}
+
+fn keep_place(p: Place) needs { std.sys.Env, std.sys.Fs, Windows } {
+    Windows.set_level(level_of(p))
+    let _ = save_place(p)
 }
 
 fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {

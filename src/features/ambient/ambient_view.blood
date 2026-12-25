@@ -73,13 +73,7 @@ fn ambient_song(mut v: ui.View<Msg>, s: State, seen: f32) {
     let art = part_of(at, k, (hero.w - turned) * 0.5, SONG_TOP, turned, hero.h)
     let size = ui.Size { w: art.w, h: art.h }
     v.row("art", room(art, faded(mut v, seen * mix(0.4, 1.0, s.player.lively) * (if over { 0.35 } else { 1.0 })), .Start)) { mut v =>
-        if art_look(s) is .Some(_) && ui.ExternalSlot.new(PRINT_SLOT) is .Some(slot) {
-            v.image("drawn", size, ui.ImageId.external(slot))
-        } else if track.cover_w > 0 && ui.ExternalSlot.new(COVER_SLOT) is .Some(slot) {
-            v.image("picture", size, ui.ImageId.external(slot))
-        } else {
-            v.canvas_static("none", size) { mut c => paint_no_cover(color, k * hero.h / COVER_H, mut c) }
-        }
+        if !cover_image(mut v, s, size) { v.canvas_static("none", size) { mut c => paint_no_cover(color, k * hero.h / COVER_H, mut c) } }
     }
     if over {
         let z = k * hero.h / COVER_H
@@ -89,24 +83,15 @@ fn ambient_song(mut v: ui.View<Msg>, s: State, seen: f32) {
     }
     let left = hero.w + 14.0
     let wide = SCENE_W - left
-    let title = letters(mut v, if playing(s) { ink() } else { dim() }, strong(9.0 * k))
-    let small = ui.Font.sized(6.5 * k, ui.FACE_TABULAR_MONO)
-    let words = letters(mut v, dim(), small)
-    let figure = letters(mut v, gold(), small)
-    let bright = letters(mut v, ink(), small)
-    let mark = letters(mut v, color, small)
-    v.row("title", room(part_of(at, k, left, SONG_TOP - 1.0, wide, 13.0), faint, .Start)) { mut v => v.text_box("text", song_title(s), .Fixed(wide * k), .Hug, title) }
-    let time = if track.seconds > 0.0 && track.progress >= 0.0 { song_time(track.progress * track.seconds) } else { "" }
-    let end = if time.len() > 0 { v.measure_text(time, small) + 8.0 * k } else { 0.0 }
-    v.row("artist", room(part_of(at, k, left, SONG_TOP + 13.0, wide, 10.0), faint, .Start)) { mut v =>
-        if hint_text(s, over, aim, next, true) is .Some(text) {
-            v.text("mark", "▸ ", mark)
-            v.text("hint", text, bright)
-        } else {
-            v.text_box("text", song_artist(s), .Fixed(wide * k - end), .Hug, words)
-            if end > 0.0 { v.row("end", ui.Box { w: .Fixed(end), justify: .End }) { mut v => v.text("time", time, figure) } }
-        }
+    let lines = SongLines {
+        title: part_of(at, k, left, SONG_TOP - 1.0, wide, 13.0)
+        artist: part_of(at, k, left, SONG_TOP + 13.0, wide, 10.0)
+        large: strong(9.0 * k)
+        small: ui.Font.sized(6.5 * k, ui.FACE_TABULAR_MONO)
+        gap: 8.0 * k
+        timed: true
     }
+    song_words(mut v, s, lines, faint, hint_text(s, over, aim, next, true))
     let sound = ui.Size { w: wide, h: BARS_H + 4.0 }
     v.row("sound", room(part_of(at, k, left, SONG_TOP + hero.h - sound.h, sound.w, sound.h), faint, .Start)) { mut v =>
         v.canvas("ink", scaled(sound, k)) { mut c, _ =>

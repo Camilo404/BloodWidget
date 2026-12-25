@@ -2,16 +2,6 @@
 #include "gpu.h"
 #include "network.h"
 
-typedef struct {
-    float cpu;
-    float ram_used_gb, ram_total_gb;
-    float gpu;
-    float vram_used_gb, vram_total_gb;
-    float gpu_temp;
-    int no_gpu;
-    float net_down, net_up;
-} MetricsSample;
-
 typedef struct { unsigned int version, flags; struct { unsigned int present, percent; } engine[8]; } NvUse;
 typedef struct { unsigned int version, total_kb, usable_kb, system_kb, shared_kb, free_kb; } NvMem;
 typedef struct { unsigned int version, count; struct { int controller, lowest, highest, now, target; } sensor[3]; } NvHeat;
@@ -34,7 +24,6 @@ typedef int (*NvGetHeat)(void *, unsigned int, NvHeat *);
 #define NV_VERSION(type, n) (sizeof(type) | (n) << 16)
 #define RETRY_MS 30000
 
-static const float GB = 1024.0f * 1024.0f * 1024.0f;
 static const float KB_IN_GB = 1024.0f * 1024.0f;
 
 static ULONGLONG ticks(FILETIME t) { return ((ULONGLONG)t.dwHighDateTime << 32) | t.dwLowDateTime; }

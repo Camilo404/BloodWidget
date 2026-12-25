@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Puts the built widget and what goes with it under a folder: scripts/install-files.sh [--remove] FOLDER [FINAL_FOLDER]
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 remove=''
 if [[ ${1:-} == --remove ]]; then remove=1; shift; fi
-to=${1:?folder} final=${2:-$1}
+to=${1:?Usage: scripts/install-files.sh [--remove] FOLDER [FINAL_FOLDER]} final=${2:-$1}
 program=$to/bin/blood-widget
 entry=$to/share/applications/blood-widget.desktop
 icon=$to/share/icons/hicolor/128x128/apps/blood-widget.png

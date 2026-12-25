@@ -1,6 +1,6 @@
 #include "../shared/spectrum.h"
 #include "idle.h"
-#include <pthread.h>
+#include "worker.h"
 #include <pulse/pulseaudio.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -27,7 +27,6 @@ static void server_changed(pa_context *c, void *unused) {
     pa_threaded_mainloop_signal(loop, 0);
 }
 
-/* The callers of these hold the lock of the loop. */
 static void leave_speakers(void) {
     if (!speakers) return;
     pa_stream_set_read_callback(speakers, NULL, NULL);
@@ -142,11 +141,7 @@ void widget_sound(MediaSound *out) {
     if (!start_loop()) return;
     pthread_mutex_lock(&lock);
     asked_at = now_ms();
-    if (!started) {
-        pthread_t thread;
-        started = !pthread_create(&thread, NULL, follow_sound, NULL);
-        if (started) pthread_detach(thread);
-    }
+    if (!started) started = start_worker(follow_sound);
     *out = heard;
     pthread_cond_signal(&wake);
     pthread_mutex_unlock(&lock);

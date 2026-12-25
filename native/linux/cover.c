@@ -1,15 +1,13 @@
 #include "cover.h"
 #include "../shared/accent.h"
 #include "idle.h"
+#include "worker.h"
 #include <curl/curl.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define DARK_LEVEL 24
-#define LARGEST_SIDE 4096
 #define MOST_BYTES (16u * 1024 * 1024)
 #define CONNECT_S 4L
 #define WHOLE_S 10L
@@ -194,7 +192,6 @@ static void *follow_covers(void *unused) {
     return NULL;
 }
 
-/* A browser may write each cover over the last one, so the title counts too. */
 void cover_want(const char *address, const char *title) {
     static bool started;
     pthread_mutex_lock(&lock);
@@ -204,11 +201,7 @@ void cover_want(const char *address, const char *title) {
         wanted = address ? strdup(address) : NULL;
         snprintf(wanted_title, sizeof wanted_title, "%s", title);
         turn++;
-        if (!started) {
-            pthread_t thread;
-            started = !pthread_create(&thread, NULL, follow_covers, NULL);
-            if (started) pthread_detach(thread);
-        }
+        if (!started) started = start_worker(follow_covers);
         pthread_cond_signal(&wake);
     }
     pthread_mutex_unlock(&lock);

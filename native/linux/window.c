@@ -1,3 +1,4 @@
+#include "../shared/widget.h"
 #include "hypr.h"
 #include "idle.h"
 #include "panel.h"
@@ -19,13 +20,8 @@
 #define COVERED_MS 500.0
 #define CALM_MS 5000.0
 
-enum { LEVEL_DESKTOP, LEVEL_TOP, LEVEL_TASKBAR };
 enum { LAYER_BOTTOM = 1, LAYER_TOP = 2, LAYER_OVERLAY = 3 };
 enum { KEYS_NONE, KEYS_ALL };
-
-typedef struct { float x, y; int inside, down; } WidgetPointer;
-typedef struct { float left, top, right, bottom; int free_left, free_top, free_right, free_bottom; float bar_top, bar_bottom, gaps[8]; } WidgetScreen;
-typedef struct { float idle_ms, scale, x, y, w, h, hand_x, hand_y; int busy, leave; } WidgetRest;
 
 static Monitor monitors[MOST_MONITORS];
 static int monitor_count;
@@ -141,8 +137,7 @@ int widget_shape(float x, float y, float w, float h) {
 
 void widget_rest(WidgetRest *out) {
     memset(out, 0, sizeof *out);
-    BloodLinuxPanel own;
-    BloodLinuxPanel ambient;
+    BloodLinuxPanel own, ambient;
     double x, y;
     const Monitor *m = own_monitor(&own);
     if (!m) return;

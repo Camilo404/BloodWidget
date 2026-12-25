@@ -1,5 +1,4 @@
-﻿; scripts\build.ps1 -Installer compiles this file and gives it the version.
-#ifndef Version
+﻿#ifndef Version
   #error Run scripts\build.ps1 -Installer
 #endif
 #ifndef Name
@@ -167,7 +166,6 @@ begin
   end;
 end;
 
-{ An update opens the widget again, and so does one that failed after closing it. }
 procedure DeinitializeSetup;
 var
   Code: Integer;

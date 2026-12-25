@@ -1,4 +1,3 @@
-# scripts/package.sh arch fills in the version and runs this beside the project.
 pkgname=blood-widget
 pkgver=@VERSION@
 pkgrel=1

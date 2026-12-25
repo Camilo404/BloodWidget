@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Tests and builds the widget on Linux: scripts/build.sh [--skip-tests] [--install | --uninstall | --fetch]
-# --install puts it in ~/.local, and --fetch only downloads the tools. scripts/package.sh makes packages.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 root=$PWD
@@ -15,7 +13,7 @@ for option in "$@"; do
         rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/blood-widget.desktop"
         echo "Removed. The settings stay in ${XDG_CONFIG_HOME:-$HOME/.config}/BloodWidget."
         exit ;;
-    *) sed -n 2,3p "$0" >&2; exit 2 ;;
+    *) echo "Usage: scripts/build.sh [--skip-tests] [--install | --uninstall | --fetch]" >&2; exit 2 ;;
     esac
 done
 
@@ -52,7 +50,6 @@ if [[ ! -x $gpu/bin/clang ]]; then
     mkdir -p "$gpu/lib" "$gpu/bin"
     cp -r "$load/wgpu/include" "$gpu/"
     cp "$load/wgpu/lib/libwgpu_native.a" "$gpu/lib/"
-    # Blood trusts the headers beside its compiler, so this stands beside the ones of wgpu.
     cat > "$gpu/bin/clang" <<'WRAPPER'
 #!/bin/sh
 prefix=$(dirname "$(dirname "$(readlink -f "$0")")")
@@ -72,7 +69,6 @@ fi
 
 [[ $fetch ]] && exit
 
-# On Linux the packages of the interface are built from source, with the patch that lets a panel have a place.
 stamp=$(cat scripts/ui-linux.patch "$0" | sha256sum)
 if [[ $(cat "$work/stamp" 2>/dev/null) != "$stamp" ]]; then
     rm -rf "$work/pkg"
@@ -88,15 +84,14 @@ fi
 mkdir -p "$work/app"
 rm -rf "$work/app/src" "$work/app/native"
 cp -rp src native "$work/app/"
-# Each system keeps this header in another place, and Blood only takes the common ones.
 mkdir -p "$work/app/native/linux/system"
 cp -p "$(pkg-config --variable=libdir glib-2.0)/glib-2.0/include/glibconfig.h" "$work/app/native/linux/system/"
 sed -E 's/^( *deps:).*/\1 [Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.app", allow_ffi: true }]/' package.blood > "$work/app/package.blood"
 
 export PATH=$tools/$blood:$PATH BLOOD_CC=$gpu/bin/clang
 if [[ $tests ]]; then
-    # shellcheck disable=SC2046
-    clang -std=c23 -D_GNU_SOURCE -O1 -Wall -Wextra native/linux/tests.c native/linux/gpu.c $(pkg-config --cflags --libs gdk-pixbuf-2.0 libcurl) -lm -o "$load/tests"
+    read -ra libraries < <(pkg-config --cflags --libs gdk-pixbuf-2.0 libcurl)
+    clang -std=c23 -D_GNU_SOURCE -O1 -Wall -Wextra native/linux/tests.c native/linux/gpu.c "${libraries[@]}" -lm -o "$load/tests"
     "$load/tests"
     (cd "$work/app" && blood test src)
 fi

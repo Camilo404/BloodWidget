@@ -91,7 +91,7 @@ You need Clang 19 or later, `curl`, `git`, `patch`, `pkg-config`, `unzip` and th
 | `src/features/` | One folder for each part: `ambient`, `board`, `clock`, `dock`, `meters`, `music`, `pet`, `settings` and `sky` |
 | `src/platform/` | The `Windows` service, the only way from Blood to C |
 | `src/shared/` | Motion, words, colors and fonts |
-| `native/` | The C code: `windows/` and `linux/` have the same functions for each system, and `shared/` the sound and color math of both |
+| `native/` | The C code: `windows/` and `linux/` have the same functions for each system, and `shared/` what both use: the sound and color math and the data they hand to Blood |
 | `installer/`, `packaging/`, `scripts/` | The installer for Windows, the packages for Linux and the builds |
 
 `*_view.blood` files draw and the others mostly hold the rules. Tests sit beside them in `*_tests.blood`, and in `native/windows/tests.c` and `native/linux/tests.c` for the C code.

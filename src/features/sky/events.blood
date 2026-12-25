@@ -3,7 +3,6 @@ namespace testblood
 const LUNATION: f64 = 29.530588861
 const FIRST_NEW: f64 = 10962.59686
 const LUNAR_R: f64 = 0.2725
-const DAY_MS: f64 = 86400000.0
 
 @derive(Copy, Eq)
 pub struct Eclipse { peak: f64, gamma: f64, reach: f64, speed: f64, half: f64, total: f64 }

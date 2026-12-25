@@ -1,8 +1,9 @@
 #include "cover.h"
+#include "../shared/widget.h"
 #include "idle.h"
+#include "worker.h"
 #include <math.h>
 #include <poll.h>
-#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,18 +22,6 @@
 #define HURRIED_POLLS 8
 #define RETRY_S 5
 #define SEEK_PARTS 10000
-
-enum { TRACK_NONE, TRACK_PAUSED, TRACK_PLAYING };
-enum { ORDER_PLAY_PAUSE = 1, ORDER_NEXT, ORDER_PREVIOUS, ORDER_SEEK };
-
-typedef struct {
-    int state;
-    float progress;
-    unsigned int cover, cover_w, cover_h, accent, title_len, artist_len;
-    unsigned char title[160], artist[96];
-    float seconds;
-    unsigned int can_seek;
-} MediaTrack;
 
 typedef struct {
     int state;
@@ -83,7 +72,6 @@ static void read_words(sd_bus_message *m, const char *type, char *out, size_t ro
     } else sd_bus_message_skip(m, type);
 }
 
-/* Calls `take` for each entry of a dictionary, with the message inside its variant. */
 static void each_entry(sd_bus_message *m, void (*take)(sd_bus_message *, const char *, const char *, Song *), Song *song) {
     const char *key, *type;
     if (sd_bus_message_enter_container(m, 'a', "{sv}") < 0) return;
@@ -142,7 +130,6 @@ static int read_state(sd_bus *bus, const char *player) {
     return state;
 }
 
-/* What plays wins, and then what was followed before. */
 static bool choose_player(sd_bus *bus, char *player, size_t room) {
     char **names = NULL, best[256] = "";
     int most = -1;
@@ -277,10 +264,8 @@ static void ring(void) {
 void widget_music(MediaTrack *out) {
     static bool started;
     if (!started) {
-        pthread_t thread;
         if (bell < 0) bell = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
-        started = bell >= 0 && !pthread_create(&thread, NULL, follow_players, NULL);
-        if (started) pthread_detach(thread);
+        started = bell >= 0 && start_worker(follow_players);
     }
     CoverNote cover = cover_note();
     pthread_mutex_lock(&lock);
