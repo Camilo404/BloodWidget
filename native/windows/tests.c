@@ -287,6 +287,10 @@ static void the_lens_stays_on_its_screen(void) {
         }
     }
     CHECK(!outside && !covering);
+    for (int scale = 96; scale <= 288; scale += 24) {
+        RECT at = lens_at((POINT){ -900, 500 }, screen, scale);
+        CHECK((at.right - at.left) % CELLS == 0);
+    }
 }
 
 static void a_drag_goes_any_way(void) {

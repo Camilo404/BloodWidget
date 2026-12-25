@@ -50,7 +50,7 @@ static void color_name(DWORD color, wchar_t out[8]) { swprintf(out, 8, L"#%06X",
 static RECT dragged(POINT a, POINT b) { return (RECT){ min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y) }; }
 
 static RECT lens_at(POINT hand, RECT screen, int scale) {
-    int w = CELLS * CELL * scale / 96, h = w + LABEL_H * scale / 96, away = AWAY * scale / 96;
+    int w = CELLS * (CELL * scale / 96), h = w + LABEL_H * scale / 96, away = AWAY * scale / 96;
     int x = hand.x + away + w <= screen.right ? hand.x + away : hand.x - away - w;
     int y = hand.y + away + h <= screen.bottom ? hand.y + away : hand.y - away - h;
     return (RECT){ x, y, x + w, y + h };
