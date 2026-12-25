@@ -17,6 +17,8 @@ namespace testblood
     PlayPause
     Seek
     InstallRelease
+    Rest
+    Leave
     Volume { by: f32 }
     Skip { by: i32 }
     Wake
@@ -33,6 +35,7 @@ pub struct State {
     visual: u64 = BARS
     vitals: Vitals = Vitals {}
     player: Player = Player {}
+    ambient: Ambient = Ambient {}
     board: Board = Board {}
     dock: Dock = Dock {}
     attention: Attention = Attention {}
@@ -62,6 +65,8 @@ fn fresh(place: Place, board: Board) -> State {
 
 fn moving(s: State) -> bool {
     let a = s.attention
+    if ambient_moving(s) { return true }
+    if resting(s) { return decoding(s) || board_moving(s) || player_moving(s) || meteor_falls(s) }
     if s.hidden { return false }
     a.awake || a.touched || a.life > 0.0 || s.dock.dragging || sliding(s) || !at_rest(s.dock.lit, lit_target(s.dock))
         || decoding(s) || board_moving(s) || player_moving(s) || meteor_falls(s) || shaking(s.dock)

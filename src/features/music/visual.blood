@@ -36,7 +36,8 @@ pub struct ArtLook { cover: u32, w: u32, h: u32, glow: u32, pulse: f32, rings: [
 fn art_look(s: State) -> Option<ArtLook> {
     let t = s.player.track
     let m = s.player.motion
-    if m.shown != PRINTED || t.cover_w == 0 || s.hidden || !present(s, MUSIC) || open_part(s) <= 0.01 || s.board.list >= 1.0 { return .None }
+    if m.shown != PRINTED || t.cover_w == 0 || !present(s, MUSIC) { return .None }
+    if !resting(s) && (s.hidden || open_part(s) <= 0.01 || s.board.list >= 1.0) { return .None }
     .Some(ArtLook { cover: t.cover, w: t.cover_w, h: t.cover_h, glow: accent_rgb(s), pulse: m.pulse, rings: m.rings })
 }
 

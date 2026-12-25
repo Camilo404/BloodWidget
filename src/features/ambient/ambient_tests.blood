@@ -1,0 +1,153 @@
+namespace testblood
+
+fn idle_state() -> State {
+    let s = with_music()
+    s.ambient = Ambient { after: 5.0 }
+    s
+}
+
+fn look_again(mut s: State, now: f64, at: Pointer, idle: f32, leave: bool) {
+    s.now_ms = now
+    provide { PretendWindows(now, at, false, idle, leave) } { watch_rest(mut s) }
+}
+
+test "it rests after the chosen minutes, and only Esc ends it" {
+    let s = idle_state()
+    for (idle, leave, on) in [(299000.0f32, false, false), (300000.0, false, true), (20.0, false, true), (20.0, true, false), (40.0, false, false)] {
+        look_again(mut s, 1000.0, AWAY, idle, leave)
+        assert s.ambient.on == on
+    }
+    assert s.ambient.at == ui.Rect.new(0.0, 0.0, 2560.0, 1440.0)
+    s.ambient.after = 0.0
+    look_again(mut s, 1000.0, AWAY, 9000000.0, false)
+    assert !s.ambient.on
+}
+
+test "asked for, it starts at once, and the X ends it" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        let s = State {}
+        send(mut s, .Rest, 10000.0, AWAY)
+        assert s.ambient.on
+        look_again(mut s, 30000.0, ON_GAUGE, 0.0, false)
+        assert s.ambient.on
+        send(mut s, .Leave, 31000.0, ON_GAUGE)
+        assert !s.ambient.on
+    }
+}
+
+test "the pointer shows when it moves and hides when it stays" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        let s = State {}
+        send(mut s, .Rest, 10000.0, AWAY)
+        assert !hand_out(s)
+        look_again(mut s, 11000.0, ON_GAUGE, 0.0, false)
+        assert hand_out(s)
+        look_again(mut s, 11000.0 + STILL, ON_GAUGE, 0.0, false)
+        assert !hand_out(s)
+        send(mut s, .Volume { by: VOLUME_STEP }, 20000.0, ON_GAUGE)
+        s.now_ms = 20001.0
+        assert hand_out(s)
+    }
+}
+
+fn on_rest_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .Leave => s.ambient.on = false
+        .Choose { row } => choose(mut s, row)
+        .Seek => s.player.track.progress = 1.0
+        .PlayPause => s.player.track.state = 3 - s.player.track.state
+        .Skip { by } => s.player.skip_ms += by.to_f64()
+        .Volume { by } => s.player.volume += by
+        _ => {}
+    }
+    move cmds
+}
+
+test "at rest the song is handled as in the widget" {
+    let s = idle_state()
+    s.local = .Some(std.time.DateTime { date: std.time.date(2026, 12, 24)?, time: std.time.TimeOfDay { hour: 9, minute: 5, second: 2, nano: 0 } })
+    s.now_ms = 1000.0
+    s.player.heard_ms = 1000.0
+    s.player.track.progress = 0.5
+    s.player.track.seconds = 100.0
+    s.player.track.can_seek = 1
+    s.ambient = Ambient { on: true, part: 1.0, tools: 1.0, moved_ms: 1000.0, at: ui.Rect.new(0.0, 0.0, 1920.0, 1080.0) }
+    let w = ui.Scene.open<Msg>(256, 1920.0, 1080.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, ambient_view)
+    let (bar, drawing, x) = (hero_bar(s), hero_drawing(s), leave_spot(s))
+    let art = hero_spot(s)
+    let middle = art.x + art.w * 0.5
+    w.input_with(mut s, .Wheel { x: middle, y: art.y + 50.0, dy: 40.0 }, ambient_view, on_rest_only)
+    assert s.player.skip_ms == 1.0
+    for spot in [bar, drawing, x, art] {
+        let (px, py) = (spot.x + spot.w * 0.5, spot.y + spot.h * 0.5)
+        w.input_with(mut s, .Down { x: px, y: py }, ambient_view, on_rest_only)
+        w.input_with(mut s, .Up { x: px, y: py }, ambient_view, on_rest_only)
+    }
+    assert s.player.track.progress == 1.0 && s.visual == WAVE && !s.ambient.on && s.player.track.state == PAUSED
+}
+
+test "it comes in slowly, leaves fast and then stops" {
+    let s = idle_state()
+    s.ambient.on = true
+    assert resting(s) && ambient_moving(s) && moving(s)
+    for _ in 0..200 { glide_ambient(mut s, 0.008) }
+    assert s.ambient.part == 1.0 && !ambient_moving(s)
+    s.ambient.on = false
+    s.hidden = true
+    assert resting(s) && moving(s)
+    for _ in 0..40 { glide_ambient(mut s, 0.008) }
+    assert !resting(s) && !ambient_moving(s)
+}
+
+test "at rest the music is heard even if the widget is folded in a corner" {
+    let s = idle_state()
+    s.dock = dock_at(cornered())
+    assert !listening(s)
+    s.ambient.on = true
+    assert listening(s)
+}
+
+test "the scene fits every screen, on whole pixels" {
+    for (w, h, scale) in [(2560.0f32, 1440.0f32, 1.0f32), (1920.0, 1080.0, 1.0), (1536.0, 864.0, 1.25), (2560.0, 1440.0, 1.5), (1080.0, 1920.0, 1.0), (3440.0, 1440.0, 1.0)] {
+        let s = idle_state()
+        s.ambient.at = ui.Rect.new(0.0, 0.0, w, h)
+        s.ambient.scale = scale
+        for minute in 0..30 {
+            s.now_ms = minute.to_f64() * 60000.0
+            let at = scene(s)
+            assert at.x > 0.0 && at.y > 0.0 && at.x + at.w < w && at.y + at.h < h
+            let cell = unit(s.ambient) * scale
+            assert (cell - std.f32.floor(cell + 0.5)).abs() < 0.001
+        }
+    }
+}
+
+test "a wide cover leaves room for the song" {
+    let square = hero_size(Track { cover_w: 128, cover_h: 128 })
+    let wide = hero_size(Track { cover_w: 228, cover_h: 128 })
+    let none = hero_size(Track {})
+    assert square.w == HERO.h && square.h == HERO.h && none.w == HERO.h
+    assert (wide.w - HERO.w).abs() < 0.01 && wide.h < HERO.h
+}
+
+test "a drawing grows by whole blocks" {
+    let small: [u8; 64] = [0; 64]
+    for i in 0..16 { small[i * 4] = (i / 4 / 2 * 100 + i % 4 / 2 * 50).to_u8() }
+    let big: [u8; 144] = [0; 144]
+    magnify(small, 4, 4, 3, mut big)
+    assert big[0] == 0 && big[2 * 4] == 0 && big[3 * 4] == 50 && big[3 * 6 * 4] == 100 && big[35 * 4] == 150
+}
+
+test "the whole scene is drawn, with and without a song" {
+    for (music, day24) in [(true, false), (false, true)] {
+        let s = if music { idle_state() } else { State {} }
+        s.day24 = day24
+        s.local = .Some(std.time.DateTime { date: std.time.date(2026, 12, 24)?, time: std.time.TimeOfDay { hour: 21, minute: 5, second: 2, nano: 0 } })
+        s.ambient = Ambient { on: true, part: 1.0, at: ui.Rect.new(0.0, 0.0, 1920.0, 1080.0) }
+        let w = ui.Scene.open<Msg>(256, 1920.0, 1080.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}) { s, mut v => ambient_view(s, mut v) }
+    }
+}

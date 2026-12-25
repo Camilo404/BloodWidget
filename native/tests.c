@@ -158,9 +158,11 @@ static IStream *picture(int w, int h, int band) {
     return stream;
 }
 
+static LargeCover large;
+
 static BOOL decoded(int w, int h, int band, Cover *out) {
     IStream *stream = picture(w, h, band);
-    BOOL ok = cover_decode(stream, out);
+    BOOL ok = cover_decode(stream, out, &large);
     IStream_Release(stream);
     return ok;
 }
@@ -173,8 +175,9 @@ static BOOL is_red(const Cover *c, UINT x, UINT y) {
 static void covers_keep_their_useful_part(void) {
     static Cover c;
     CHECK(decoded(300, 300, 0, &c) && c.w == COVER_H && c.h == COVER_H && is_red(&c, 0, 0));
+    CHECK(large.w == LARGE_H && large.h == LARGE_H && large.pixels[0] > 200 && large.pixels[LARGE_H * LARGE_H * 4 - 1] == 255);
     CHECK(decoded(200, 600, 0, &c) && c.w == COVER_H && c.h == COVER_H);
-    CHECK(decoded(1000, 100, 0, &c) && c.w <= COVER_W && c.w >= COVER_W - 2 && c.h == COVER_H);
+    CHECK(decoded(1000, 100, 0, &c) && c.w <= COVER_W && c.w >= COVER_W - 2 && c.h == COVER_H && large.w <= LARGE_W);
     CHECK(decoded(480, 360, 45, &c) && c.w >= COVER_W - 2 && is_red(&c, c.w / 2, 0) && is_red(&c, c.w / 2, c.h - 1));
     CHECK(decoded(480, 360, 0, &c) && c.w < COVER_W - 2);
 }
@@ -185,7 +188,7 @@ static void broken_covers_are_refused(void) {
     CHECK(!decoded(LARGEST_SIDE + 4, 16, 0, &c));
     IStream *empty = NULL;
     CreateStreamOnHGlobal(NULL, TRUE, &empty);
-    CHECK(!cover_decode(empty, &c));
+    CHECK(!cover_decode(empty, &c, &large));
     IStream_Release(empty);
 }
 

@@ -58,11 +58,11 @@ fn player_moving(s: State) -> bool {
 }
 
 fn listening(s: State) -> bool {
-    playing(s) && s.board.shown[MUSIC] && !s.board.editing && !s.calm && !s.hidden && sound_seen(s)
+    playing(s) && s.board.shown[MUSIC] && !s.calm && (resting(s) || (!s.board.editing && !s.hidden && sound_seen(s)))
 }
 
 fn ringing(s: State) -> bool {
-    if s.calm || s.hidden || !sound_seen(s) { return false }
+    if s.calm || (!resting(s) && (s.hidden || !sound_seen(s))) { return false }
     for p in s.player.sound.peak { if p > 0.0 { return true } }
     present(s, MUSIC) && drawing_ends(s.player.motion)
 }

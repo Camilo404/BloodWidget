@@ -37,4 +37,10 @@ fn decode(text: str, t: f32, seed: i64) -> str {
     out
 }
 
+fn clock_shown(s: State) -> str {
+    if s.calm { clock_of(s) } else { decode(clock_of(s), ((s.now_ms - s.decode_ms) / DECODE).to_f32(), (s.now_ms / 45.0).to_i64()) }
+}
+
+fn half_of(dt: std.time.DateTime) -> str { if dt.time.hour.to_i64() < 12 { "AM" } else { "PM" } }
+
 fn minute_of(t: std.time.TimeOfDay) -> i64 { t.hour.to_i64() * 60 + t.minute.to_i64() }

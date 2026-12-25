@@ -36,14 +36,28 @@ static WICRect useful_part(IWICBitmapSource *from, UINT w, UINT h) {
     return (WICRect){ (INT)((w - wide) / 2), (INT)((h - tall) / 2), (INT)wide, (INT)tall };
 }
 
-BOOL cover_decode(IStream *stream, Cover *out) {
+static BOOL scale_to(IWICImagingFactory *wic, IWICBitmapSource *part, WICRect use, UINT widest, UINT h, UINT *w, unsigned char *pixels) {
+    IWICBitmapScaler *scaled = NULL;
+    IWICFormatConverter *last = NULL;
+    *w = (UINT)(use.Width * (INT)h / use.Height) & ~1u;
+    if (*w > widest) *w = widest;
+    BOOL ok = SUCCEEDED(IWICImagingFactory_CreateBitmapScaler(wic, &scaled))
+        && SUCCEEDED(IWICBitmapScaler_Initialize(scaled, part, *w, h, WICBitmapInterpolationModeFant))
+        && SUCCEEDED(IWICImagingFactory_CreateFormatConverter(wic, &last))
+        && SUCCEEDED(IWICFormatConverter_Initialize(last, (IWICBitmapSource *)scaled, &RGBA_FORMAT, WICBitmapDitherTypeNone, NULL, 0.0, WICBitmapPaletteTypeCustom))
+        && SUCCEEDED(IWICFormatConverter_CopyPixels(last, NULL, *w * 4, *w * h * 4, pixels));
+    if (last) IWICFormatConverter_Release(last);
+    if (scaled) IWICBitmapScaler_Release(scaled);
+    return ok;
+}
+
+BOOL cover_decode(IStream *stream, Cover *out, LargeCover *large) {
     IWICImagingFactory *wic = NULL;
     IWICBitmapDecoder *decoder = NULL;
     IWICBitmapFrameDecode *frame = NULL;
-    IWICFormatConverter *rgba = NULL, *last = NULL;
+    IWICFormatConverter *rgba = NULL;
     IWICBitmap *whole = NULL;
     IWICBitmapClipper *part = NULL;
-    IWICBitmapScaler *scaled = NULL;
     UINT w = 0, h = 0;
     BOOL ok = FALSE;
     if (FAILED(CoCreateInstance(&WIC_CLASS, NULL, CLSCTX_INPROC_SERVER, &WIC_ID, (void **)&wic))) return FALSE;
@@ -55,19 +69,13 @@ BOOL cover_decode(IStream *stream, Cover *out) {
         && SUCCEEDED(IWICImagingFactory_CreateBitmapFromSource(wic, (IWICBitmapSource *)rgba, WICBitmapCacheOnLoad, &whole))) {
         WICRect use = useful_part((IWICBitmapSource *)whole, w, h);
         out->h = COVER_H;
-        out->w = (UINT)(use.Width * COVER_H / use.Height) & ~1u;
-        if (out->w > COVER_W) out->w = COVER_W;
+        large->h = LARGE_H;
         ok = use.Width > 0 && use.Height > 0
             && SUCCEEDED(IWICImagingFactory_CreateBitmapClipper(wic, &part))
             && SUCCEEDED(IWICBitmapClipper_Initialize(part, (IWICBitmapSource *)whole, &use))
-            && SUCCEEDED(IWICImagingFactory_CreateBitmapScaler(wic, &scaled))
-            && SUCCEEDED(IWICBitmapScaler_Initialize(scaled, (IWICBitmapSource *)part, out->w, out->h, WICBitmapInterpolationModeFant))
-            && SUCCEEDED(IWICImagingFactory_CreateFormatConverter(wic, &last))
-            && SUCCEEDED(IWICFormatConverter_Initialize(last, (IWICBitmapSource *)scaled, &RGBA_FORMAT, WICBitmapDitherTypeNone, NULL, 0.0, WICBitmapPaletteTypeCustom))
-            && SUCCEEDED(IWICFormatConverter_CopyPixels(last, NULL, out->w * 4, out->w * out->h * 4, out->pixels));
+            && scale_to(wic, (IWICBitmapSource *)part, use, COVER_W, COVER_H, &out->w, out->pixels)
+            && scale_to(wic, (IWICBitmapSource *)part, use, LARGE_W, LARGE_H, &large->w, large->pixels);
     }
-    if (last) IWICFormatConverter_Release(last);
-    if (scaled) IWICBitmapScaler_Release(scaled);
     if (part) IWICBitmapClipper_Release(part);
     if (whole) IWICBitmap_Release(whole);
     if (rgba) IWICFormatConverter_Release(rgba);

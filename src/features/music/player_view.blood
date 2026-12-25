@@ -26,7 +26,7 @@ fn wheel_hint(s: State, wide: bool) -> str {
     if wide { say(s.english, "rueda: otra · ctrl: vol", "wheel: skip · ctrl: vol") } else { say(s.english, "rueda: otra", "wheel: skip") }
 }
 
-fn paint_bars(sound: Sound, shake: (f32, f32), color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_bars(sound: Sound, shake: (f32, f32), color: ui.Color, size: ui.Size, k: f32, mut c: ui.canvas.Ctx) {
     let base = size.h - 4.0
     let solid = pen(DOT, gray(168))
     let half = dotted(solid)
@@ -39,30 +39,30 @@ fn paint_bars(sound: Sound, shake: (f32, f32), color: ui.Color, size: ui.Size, m
         for col in 0..2 {
             let at = x + (col.to_f32() + 0.5) * DOT
             let from = base - (if col == 0 { 0.0 } else { DOT })
-            if rows > 0 { line(mut c, at, base, at, base - std.num.min(rows, 3).to_f32() * DOT, solid) }
-            if rows > 3 { line(mut c, at, from, at, base - rows.to_f32() * DOT, half) }
+            if rows > 0 { zoom(mut c, k, at, base, at, base - std.num.min(rows, 3).to_f32() * DOT, solid) }
+            if rows > 3 { zoom(mut c, k, at, from, at, base - rows.to_f32() * DOT, half) }
         }
         let peak = std.f32.floor(sound.peak[band] * BARS_H / DOT + 0.5) * DOT
         if peak > 0.0 {
-            line(mut c, x, base - peak - 1.0, x + 2.0 * DOT, base - peak - 1.0, pen(DOT, color))
+            zoom(mut c, k, x, base - peak - 1.0, x + 2.0 * DOT, base - peak - 1.0, pen(DOT, color))
         }
     }
 }
 
-fn paint_progress(progress: f32, aim: Option<f32>, color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_progress(progress: f32, aim: Option<f32>, color: ui.Color, size: ui.Size, k: f32, mut c: ui.canvas.Ctx) {
     let y = size.h - 1.0
-    line(mut c, 0.0, y, size.w, y, pen(2.0, gray(52)))
+    zoom(mut c, k, 0.0, y, size.w, y, pen(2.0, gray(52)))
     if progress >= 0.0 {
         let end = std.f32.max(ui.clamp01(progress) * size.w, 2.0)
-        line(mut c, 0.0, y, end, y, pen(2.0, color))
+        zoom(mut c, k, 0.0, y, end, y, pen(2.0, color))
     }
     if aim is .Some(part) {
         let x = std.f32.clamp(part * size.w, 1.0, size.w - 1.0)
-        line(mut c, x, size.h - 9.0, x, size.h, pen(2.0, ink()))
+        zoom(mut c, k, x, size.h - 9.0, x, size.h, pen(2.0, ink()))
     }
 }
 
-fn paint_sound(m: Motion, part: f32, sound: Sound, progress: f32, aim: Option<f32>, shake: (f32, f32), color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_sound(m: Motion, part: f32, sound: Sound, progress: f32, aim: Option<f32>, shake: (f32, f32), color: ui.Color, size: ui.Size, k: f32, mut c: ui.canvas.Ctx) {
     let (sound, m) = (sound, m)
     if part < 1.0 {
         for i in 0..32 {
@@ -78,13 +78,13 @@ fn paint_sound(m: Motion, part: f32, sound: Sound, progress: f32, aim: Option<f3
             m.mid[i] *= part
         }
     }
-    if m.shown == WAVE { paint_wave(m, shake, color, size, mut c) }
-    else if m.shown == SCOPE { paint_scope(sound, m.ghost, shake, color, size, mut c) }
-    else { paint_bars(sound, shake, color, size, mut c) }
-    paint_progress(progress, aim, color, size, mut c)
+    if m.shown == WAVE { paint_wave(m, shake, color, size, k, mut c) }
+    else if m.shown == SCOPE { paint_scope(sound, m.ghost, shake, color, size, k, mut c) }
+    else { paint_bars(sound, shake, color, size, k, mut c) }
+    paint_progress(progress, aim, color, size, k, mut c)
 }
 
-fn paint_no_cover(color: ui.Color, mut c: ui.canvas.Ctx) {
+fn paint_no_cover(color: ui.Color, k: f32, mut c: ui.canvas.Ctx) {
     let st = pen(DOT, gray(74))
     let side = (COVER_H / DOT).to_u64()
     for row in 0..side {
@@ -93,31 +93,31 @@ fn paint_no_cover(color: ui.Color, mut c: ui.canvas.Ctx) {
         for col in 0..4 {
             if dense > threshold(row, col) {
                 let dash = ui.canvas.StrokeStyle { dash_period: 4.0 * DOT, dash_duty: 0.25, caps: ui.CAP_DASH, ..st }
-                line(mut c, col.to_f32() * DOT, y, COVER_H, y, dash)
+                zoom(mut c, k, col.to_f32() * DOT, y, COVER_H, y, dash)
             }
         }
     }
     let stem = pen(3.0, color)
-    line(mut c, 26.5, 42.0, 26.5, 19.0, stem)
-    line(mut c, 42.5, 38.0, 42.5, 15.0, stem)
-    line(mut c, 25.0, 20.0, 44.0, 16.0, pen(5.0, color))
+    zoom(mut c, k, 26.5, 42.0, 26.5, 19.0, stem)
+    zoom(mut c, k, 42.5, 38.0, 42.5, 15.0, stem)
+    zoom(mut c, k, 25.0, 20.0, 44.0, 16.0, pen(5.0, color))
     for (x, y) in [(23.0f32, 43.0f32), (39.0, 39.0)] {
-        line(mut c, x - 1.0, y, x + 1.0, y, ui.canvas.StrokeStyle { width: 8.0, ink: color, caps: ui.CAP_ROUND })
+        zoom(mut c, k, x - 1.0, y, x + 1.0, y, ui.canvas.StrokeStyle { width: 8.0, ink: color, caps: ui.CAP_ROUND })
     }
 }
 
 fn no_cover_canvas(mut v: ui.View<Msg>, color: ui.Color) {
-    v.canvas_static("none", ui.Size { w: COVER_H, h: COVER_H }) { mut c => paint_no_cover(color, mut c) }
+    v.canvas_static("none", ui.Size { w: COVER_H, h: COVER_H }) { mut c => paint_no_cover(color, 1.0, mut c) }
 }
 
-fn paint_action(playing: bool, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_action(playing: bool, size: ui.Size, k: f32, mut c: ui.canvas.Ctx) {
     let (x, y) = (size.w * 0.5, size.h * 0.5)
     if playing {
         let bar = pen(4.0, ink())
-        line(mut c, x - 4.0, y - 7.0, x - 4.0, y + 7.0, bar)
-        line(mut c, x + 4.0, y - 7.0, x + 4.0, y + 7.0, bar)
+        zoom(mut c, k, x - 4.0, y - 7.0, x - 4.0, y + 7.0, bar)
+        zoom(mut c, k, x + 4.0, y - 7.0, x + 4.0, y + 7.0, bar)
     } else {
-        c.tri_solid(ui.canvas.Pt.new(x - 5.0, y - 8.0), ui.canvas.Pt.new(x + 8.0, y), ui.canvas.Pt.new(x - 5.0, y + 8.0), ink(), 0)
+        c.tri_solid(ui.canvas.Pt.new((x - 5.0) * k, (y - 8.0) * k), ui.canvas.Pt.new((x + 8.0) * k, y * k), ui.canvas.Pt.new((x - 5.0) * k, (y + 8.0) * k), ink(), 0)
     }
 }
 
@@ -148,10 +148,10 @@ fn cover_touch(mut v: ui.View<Msg>, spot: ui.Rect) -> bool {
     over
 }
 
-fn seek_touch(mut v: ui.View<Msg>, s: State, bar: ui.Rect) -> Option<f32> {
+fn seek_touch(mut v: ui.View<Msg>, hand: Option<(f32, f32)>, bar: ui.Rect) -> Option<f32> {
     let aim: Option<f32> = .None
     v.row("seek", room(bar, ui.StyleId.none(), .Start)) { mut v =>
-        if touch(mut v, bar) && s.attention.hand is .Some((x, _)) { aim = .Some(ui.clamp01((x - bar.x) / bar.w)) }
+        if touch(mut v, bar) && hand is .Some((x, _)) { aim = .Some(ui.clamp01((x - bar.x) / bar.w)) }
         v.on_click(.Seek)
     }
     aim
@@ -187,6 +187,14 @@ fn hint_text(s: State, over: bool, aim: Option<f32>, next: bool, wide: bool) -> 
     .None
 }
 
+fn song_title(s: State) -> str {
+    let t = s.player.track
+    let name = std.text.from_utf8_lossy(t.title[0..t.title_len.to_u64()])
+    if name.len() > 0 { name } else { say(s.english, "sin título", "untitled") }
+}
+
+fn song_artist(s: State) -> str { std.text.from_utf8_lossy(s.player.track.artist[0..s.player.track.artist_len.to_u64()]) }
+
 fn song_words(mut v: ui.View<Msg>, s: State, at: ui.Rect, faint: ui.StyleId, hint: Option<str>) {
     let track = s.player.track
     let title = letters(mut v, if playing(s) { ink() } else { dim() }, strong(13.0))
@@ -194,9 +202,8 @@ fn song_words(mut v: ui.View<Msg>, s: State, at: ui.Rect, faint: ui.StyleId, hin
     let figure = letters(mut v, gold(), mono())
     let bright = letters(mut v, ink(), mono())
     let mark = letters(mut v, accent(s), mono())
-    let name = std.text.from_utf8_lossy(track.title[0..track.title_len.to_u64()])
     v.row("title", room(ui.Rect.new(at.x, at.y - 2.0, at.w, 18.0), faint, .Start)) { mut v =>
-        v.text_box("text", if name.len() > 0 { name } else { say(s.english, "sin título", "untitled") }, .Fixed(at.w), .Hug, title)
+        v.text_box("text", song_title(s), .Fixed(at.w), .Hug, title)
     }
     v.row("artist", room(ui.Rect.new(at.x, at.y + 15.0, at.w, 16.0), faint, .Start)) { mut v =>
         if hint is .Some(text) {
@@ -205,7 +212,7 @@ fn song_words(mut v: ui.View<Msg>, s: State, at: ui.Rect, faint: ui.StyleId, hin
         } else {
             let time = if track.seconds > 0.0 && track.progress >= 0.0 && at.w > 130.0 { song_time(track.progress * track.seconds) } else { "" }
             let wide = if time.len() > 0 { v.measure_text(time, mono()) + 8.0 } else { 0.0 }
-            v.text_box("text", std.text.from_utf8_lossy(track.artist[0..track.artist_len.to_u64()]), .Fixed(at.w - wide), .Hug, words)
+            v.text_box("text", song_artist(s), .Fixed(at.w - wide), .Hug, words)
             if wide > 0.0 { v.row("end", ui.Box { w: .Fixed(wide), justify: .End }) { mut v => v.text("time", time, figure) } }
         }
     }
@@ -225,13 +232,13 @@ fn player_view(mut v: ui.View<Msg>, s: State) {
     let color = accent(s)
     let ready = shown > 0.7 && track.state != NOTHING
     let over = ready && cover_touch(mut v, spot)
-    let aim: Option<f32> = if shown > 0.7 && can_seek(track) { seek_touch(mut v, s, song_bar(s)) } else { .None }
+    let aim: Option<f32> = if shown > 0.7 && can_seek(track) { seek_touch(mut v, s.attention.hand, song_bar(s)) } else { .None }
     let next = ready && drawing_touch(mut v, drawing_spot(s))
     let (cover_part, sound_part) = sides(s.player.motion, s.visual)
     let bare = track.cover_w == 0
     let art_spot = if on_strip(s) && !bare { onto_strip(s, spot, to.art) } else { spot }
     cover_view(mut v, s, art_spot, cover_part, (if bare { shown } else { kept }) * (mix(0.4, 1.0, s.player.lively) * (if over { 0.35 } else { 1.0 })))
-    if over { v.row("action", room(spot, faint, .Start)) { mut v => v.canvas_static("ink", art) { mut c => paint_action(playing(s), art, mut c) } } }
+    if over { v.row("action", room(spot, faint, .Start)) { mut v => v.canvas_static("ink", art) { mut c => paint_action(playing(s), art, 1.0, mut c) } } }
 
     let left = spot.x + art.w + 12.0
     let size = ui.Size { w: at.x + at.w - PAD - left, h: BARS_H + 4.0 }
@@ -242,6 +249,6 @@ fn player_view(mut v: ui.View<Msg>, s: State) {
     if heard < 0.01 { return }
     let size = ui.Size { w: sound_spot.w, h: size.h }
     v.row("sound", room(sound_spot, faded(mut v, heard), .Start)) { mut v =>
-        v.canvas("ink", size) { mut c, _ => paint_sound(s.player.motion, sound_part, s.player.sound, track.progress, aim, shake_of(s.dock), color, size, mut c) }
+        v.canvas("ink", size) { mut c, _ => paint_sound(s.player.motion, sound_part, s.player.sound, track.progress, aim, shake_of(s.dock), color, size, 1.0, mut c) }
     }
 }

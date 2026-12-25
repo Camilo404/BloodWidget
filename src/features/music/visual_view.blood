@@ -5,7 +5,7 @@ const ART_BYTES: u64 = 116736
 
 fn sound_columns(size: ui.Size) -> u64 { std.num.min((size.w / DOT).to_u64(), 100) }
 
-fn paint_wave(m: Motion, shake: (f32, f32), color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_wave(m: Motion, shake: (f32, f32), color: ui.Color, size: ui.Size, k: f32, mut c: ui.canvas.Ctx) {
     let mid = BARS_H * 0.5
     let body = dotted(pen(DOT, gray(132)))
     let crest = ui.canvas.StrokeStyle { width: 1.8, ink: color, caps: ui.CAP_ROUND }
@@ -17,8 +17,8 @@ fn paint_wave(m: Motion, shake: (f32, f32), color: ui.Color, size: ui.Size, mut 
         let high = (mid - 1.5) * ramp(part, 0.0, 0.08) * (1.0 - 0.45 * part)
         let y = std.f32.clamp(mid - wave_at(m.low, part, m.waited) * high - swash(shake, part) * 0.4, 1.0, BARS_H - 1.0)
         let start = std.f32.floor(y / DOT) * DOT + (if col % 2 == 0 { 0.0 } else { DOT })
-        if start < BARS_H { line(mut c, x, start, x, BARS_H, body) }
-        if col > 0 { line(mut c, x - DOT, last, x, y, crest) }
+        if start < BARS_H { zoom(mut c, k, x, start, x, BARS_H, body) }
+        if col > 0 { zoom(mut c, k, x - DOT, last, x, y, crest) }
         last = y
     }
     let thin = ui.canvas.StrokeStyle { width: 1.0, ink: glow(0.85), caps: ui.CAP_ROUND }
@@ -28,34 +28,34 @@ fn paint_wave(m: Motion, shake: (f32, f32), color: ui.Color, size: ui.Size, mut 
         let part = (i.to_f32() + 0.5) / half.to_f32()
         let x = (i.to_f32() + 0.5) * 2.0 * DOT
         let y = mid - wave_at(m.mid, part, m.waited) * (mid - 2.0) * ramp(part, 0.0, 0.08) * (1.0 - 0.3 * part)
-        if i > 0 { line(mut c, x - 2.0 * DOT, before, x, y, thin) }
+        if i > 0 { zoom(mut c, k, x - 2.0 * DOT, before, x, y, thin) }
         before = y
     }
 }
 
-fn paint_trace(wave: [f32; 128], points: u64, shake: (f32, f32), st: ui.canvas.StrokeStyle, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_trace(wave: [f32; 128], points: u64, shake: (f32, f32), st: ui.canvas.StrokeStyle, size: ui.Size, k: f32, mut c: ui.canvas.Ctx) {
     let mid = BARS_H * 0.5
     let last: f32 = 0.0
     for i in 0..points {
         let part = i.to_f32() / (points - 1).to_f32()
         let at = std.f32.min(part * 127.0, 126.999)
-        let k = at.to_u64()
-        let y = std.f32.clamp(mid - mix(wave[k], wave[k + 1], at - k.to_f32()) * (mid - 1.0) - swash(shake, part) * 0.4, 1.0, BARS_H - 1.0)
+        let i0 = at.to_u64()
+        let y = std.f32.clamp(mid - mix(wave[i0], wave[i0 + 1], at - i0.to_f32()) * (mid - 1.0) - swash(shake, part) * 0.4, 1.0, BARS_H - 1.0)
         let x = 0.75 + part * (size.w - 1.5)
-        if i > 0 { line(mut c, 0.75 + (i - 1).to_f32() / (points - 1).to_f32() * (size.w - 1.5), last, x, y, st) }
+        if i > 0 { zoom(mut c, k, 0.75 + (i - 1).to_f32() / (points - 1).to_f32() * (size.w - 1.5), last, x, y, st) }
         last = y
     }
 }
 
-fn paint_scope(sound: Sound, ghost: [f32; 128], shake: (f32, f32), color: ui.Color, size: ui.Size, mut c: ui.canvas.Ctx) {
+fn paint_scope(sound: Sound, ghost: [f32; 128], shake: (f32, f32), color: ui.Color, size: ui.Size, k: f32, mut c: ui.canvas.Ctx) {
     let mid = BARS_H * 0.5
-    line(mut c, 0.0, mid, size.w, mid, ui.canvas.StrokeStyle { width: 1.0, ink: gray(70), dash_period: 6.0, dash_duty: 0.34, caps: ui.CAP_DASH })
+    zoom(mut c, k, 0.0, mid, size.w, mid, ui.canvas.StrokeStyle { width: 1.0, ink: gray(70), dash_period: 6.0, dash_duty: 0.34, caps: ui.CAP_DASH })
     for i in 0..5 {
         let x = std.f32.min(std.f32.floor(size.w * i.to_f32() / 4.0), size.w - 1.0) + 0.5
-        line(mut c, x, mid - 3.0, x, mid + 3.0, pen(1.0, gray(84)))
+        zoom(mut c, k, x, mid - 3.0, x, mid + 3.0, pen(1.0, gray(84)))
     }
-    paint_trace(ghost, 60, shake, ui.canvas.StrokeStyle { width: 3.5, ink: color.with_alpha(0.22), caps: ui.CAP_ROUND }, size, mut c)
-    paint_trace(sound.wave, 128, shake, ui.canvas.StrokeStyle { width: 1.5, ink: color, caps: ui.CAP_ROUND }, size, mut c)
+    paint_trace(ghost, 60, shake, ui.canvas.StrokeStyle { width: 3.5, ink: color.with_alpha(0.22), caps: ui.CAP_ROUND }, size, k, mut c)
+    paint_trace(sound.wave, 128, shake, ui.canvas.StrokeStyle { width: 1.5, ink: color, caps: ui.CAP_ROUND }, size, k, mut c)
 }
 
 fn ring_at(rings: [f32; 3], far: f32, from: f32, reach: f32, wide: f32) -> f32 {
@@ -88,6 +88,18 @@ fn paint_print(look: ArtLook, art: [u8], mut out: [u8]) {
             let ink = art_texel(art, w, art_index(0.5 + dx * bend, w), art_index(0.5 + dy * bend, h))
             let light = ui.clamp01((brightness(ink) - 0.5) * (1.15 + 0.3 * look.pulse) + 0.5)
             cell(mut out, w, h, x, y, if ring > grain(x + 3, y + 5) { glow } else { printed(light, x, y) })
+        }
+    }
+}
+
+fn magnify(from: [u8], w: u64, h: u64, n: u64, mut out: [u8]) {
+    let (cols, rows) = (w / TEXELS, h / TEXELS)
+    for y in 0..rows {
+        for x in 0..cols {
+            let color = art_texel(from, w, x * TEXELS, y * TEXELS)
+            for row in (y * n)..((y + 1) * n) {
+                for col in (x * n)..((x + 1) * n) { texel(mut out, (row * cols * n + col) * 4, color, 255) }
+            }
         }
     }
 }

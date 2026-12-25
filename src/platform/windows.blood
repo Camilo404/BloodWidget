@@ -64,6 +64,9 @@ pub struct Busy {
 @repr(C) @derive(Copy)
 pub struct Release { major: i32 = -1, minor: i32 = -1, patch: i32 = -1 }
 
+@repr(C) @derive(Copy)
+pub struct Rest { idle_ms: f32 = 0.0, scale: f32 = 1.0, x: f32 = 0.0, y: f32 = 0.0, w: f32 = 0.0, h: f32 = 0.0, hand_x: f32 = 0.0, hand_y: f32 = 0.0, busy: i32 = 0, leave: i32 = 0 }
+
 @derive(Copy, Eq) pub enum Level { Desktop, Top, Taskbar }
 
 @derive(Copy, Eq) pub enum Order { PlayPause, Next, Previous }
@@ -80,6 +83,9 @@ pub service Windows {
     fn calm() -> bool
     fn music() -> Track
     fn cover(mut out: [u8]) -> bool
+    fn large_cover(mut out: [u8]) -> u64
+    fn rest() -> Rest
+    fn attend(on: bool, hide: bool)
     fn order_player(what: Order)
     fn sound() -> Sound
     fn seek(part: f32)
@@ -121,6 +127,13 @@ layer Windows.Live: Windows needs { Native } {
         out
     }
     fn cover(mut out: [u8]) -> bool { Native.cover(mut out) != 0 }
+    fn large_cover(mut out: [u8]) -> u64 { Native.large_cover(mut out).to_u64() }
+    fn rest() -> Rest {
+        let out = Rest {}
+        Native.rest(mut out)
+        out
+    }
+    fn attend(on: bool, hide: bool) { Native.attend(if on { 1 } else { 0 }, if hide { 1 } else { 0 }) }
     fn order_player(what: Order) { Native.music_do(match what { .PlayPause => 1, .Next => 2, .Previous => 3 }) }
     fn seek(part: f32) { Native.seek(part) }
     fn volume(by: f32) -> f32 { Native.volume(by) }
@@ -158,6 +171,9 @@ extern service Native {
     fn calm() -> i32 = "widget_calm"
     fn music(mut out: Track) = "widget_music"
     fn cover(mut out: [u8]) -> i32 = "widget_cover"
+    fn large_cover(mut out: [u8]) -> i32 = "widget_large_cover"
+    fn rest(mut out: Rest) = "widget_rest"
+    fn attend(on: i32, hide: i32) = "widget_attend"
     fn music_do(what: i32) = "widget_music_do"
     fn sound(mut out: Sound) = "widget_sound"
     fn seek(part: f32) = "widget_seek"

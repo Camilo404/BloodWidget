@@ -4,9 +4,9 @@ const SLIDE_FRAME: i64 = 4
 const AWAKE_FRAME: i64 = 8
 const SOUND_FRAME: i64 = 16
 
-fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+fn shell(s: State, mut sh: ui.app.Shell<Pane, Msg>) {
     let (x, y) = origin(s.dock, s.board.tall)
-    sh.window_with(ui.app.MAIN, "BloodWidget", ui.app.WindowSpec {
+    sh.window_with(Pane.Widget, "BloodWidget", ui.app.WindowSpec {
         kind: .FloatingPanel {
             size: ui.app.Size.new(WIDTH, WINDOW_H)
             origin: .Some(ui.app.Point.new(x, y))
@@ -14,11 +14,20 @@ fn shell(s: State, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
             visible: !s.hidden
         }
     })
+    if resting(s) {
+        let at = s.ambient.at
+        sh.window_with(Pane.Ambient, "BloodWidget ambient", ui.app.WindowSpec {
+            kind: .FloatingPanel { size: ui.app.Size.new(at.w, at.h), origin: .Some(ui.app.Point.new(at.x, at.y)), close: .Close }
+        })
+        sh.on_close(.Leave)
+    }
     sh.every("tick", std.time.seconds(1), .Tick)
     if moving(s) {
         sh.every("frame", std.time.millis(if sliding(s) || s.dock.dragging { SLIDE_FRAME } else { AWAKE_FRAME }), .Frame)
     } else if listening(s) || ringing(s) {
-        sh.every("frame", std.time.millis(if open_part(s) > 0.01 { SOUND_FRAME } else { STRIP_FRAME }), .Frame)
+        sh.every("frame", std.time.millis(if resting(s) || open_part(s) > 0.01 { SOUND_FRAME } else { STRIP_FRAME }), .Frame)
+    } else if resting(s) {
+        sh.every("frame", std.time.millis(if hand_out(s) { SOUND_FRAME } else { REST_FRAME }), .Frame)
     } else if pet_busy(s) {
         sh.every("frame", std.time.millis(PET_FRAME), .Frame)
     }
@@ -33,7 +42,7 @@ pub fn main() -> u8 {
         settle_board(mut s)
         let boot = ui.Cmds.new<Msg>()
         update(mut s, .Tick, mut boot)
-        let r = ui.app.Runner.open<ui.app.Main, Msg>()
+        let r = ui.app.Runner.open<Pane, Msg>()
         defer r.close()
         r.font(FACE_DISPLAY, "Impact")
         r.font(FACE_STRONG, "Cascadia Mono", 2)
@@ -43,17 +52,23 @@ pub fn main() -> u8 {
         let art = std.bytes.Bytes.zeroed(ART_BYTES)
         let drawn = std.bytes.Bytes.zeroed(ART_BYTES)
         let shown: Option<ArtLook> = .None
+        let far = Far {}
+        let large = std.bytes.Bytes.zeroed(0)
         while r.next(
             mut s,
             shell,
-            { _w, s, mut v => draw(s, mut v) },
+            { pane, s, mut v => if pane == .Ambient { ambient_view(s, mut v) } else { draw(s, mut v) } },
             { mut s, move msg, mut cmds => update(mut s, move msg, mut cmds) },
         ) {
-            if r.has_open_error(ui.app.MAIN) { return 2 }
+            if r.has_open_error(Pane.Widget) { return 2 }
             let track = s.player.track
             if track.cover != sent && track.cover_w > 0 && send_cover(mut r, track, mut art) { sent = track.cover }
             if art_look(s) is .Some(look) && shown != .Some(look) && look.cover == sent && send_print(mut r, look, art, mut drawn) { shown = .Some(look) }
             if sky_seen(s) && sky_look(s) is .Some(look) && above != .Some(look) && send_sky(mut r, look, mut sky) { above = .Some(look) }
+            if r.is_open(Pane.Ambient) {
+                if large.len() == 0 { large = std.bytes.Bytes.zeroed(FAR_BYTES) }
+                send_far(mut r, s, Far { cover: sent, print: shown, sky: above }, drawn, sky, mut far, mut large)
+            } else { far = Far {} }
         }
         0
     }

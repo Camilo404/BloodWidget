@@ -50,11 +50,11 @@ test "the drawings fit in one canvas each" {
         c.begin()
         for visual in 0..VISUALS {
             c.begin()
-            paint_sound(Motion { shown: visual, low: [0.9; 64], mid: [-0.9; 64], ghost: [0.5; 128] }, 0.9, Sound { level: [1.0; 32], peak: [1.0; 32], wave: [0.7; 128] }, 0.5, .Some(0.5), (1.0, 1.0), red(), ui.Size { w, h: BARS_H + 4.0 }, mut c)
+            paint_sound(Motion { shown: visual, low: [0.9; 64], mid: [-0.9; 64], ghost: [0.5; 128] }, 0.9, Sound { level: [1.0; 32], peak: [1.0; 32], wave: [0.7; 128] }, 0.5, .Some(0.5), (1.0, 1.0), red(), ui.Size { w, h: BARS_H + 4.0 }, 1.0, mut c)
             assert c.len() < ui.canvas.CTX_STROKES
         }
     }
     c.begin()
-    paint_no_cover(red(), mut c)
+    paint_no_cover(red(), 1.0, mut c)
     assert c.len() < ui.canvas.CTX_STROKES
 }

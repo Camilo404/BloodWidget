@@ -8,9 +8,10 @@ const START: u64 = 4
 const TONGUE: u64 = 5
 const DRAWING: u64 = 6
 const PET: u64 = 7
-const UPDATES: u64 = 8
-const CHOICES: u64 = 9
-const CHOICE_KEYS: [str; 9] = ["hours", "load", "memory", "heat", "start", "language", "sound", "pet", "updates"]
+const REST: u64 = 8
+const UPDATES: u64 = 9
+const CHOICES: u64 = 10
+const CHOICE_KEYS: [str; 10] = ["hours", "load", "memory", "heat", "start", "language", "sound", "pet", "ambient", "updates"]
 const LEVELS: [f32; 4] = [80.0, 90.0, 95.0, 0.0]
 const HEATS: [f32; 4] = [75.0, 80.0, 85.0, 0.0]
 
@@ -29,6 +30,7 @@ fn choose(mut s: State, row: u64) {
     if row == UPDATES { s.updates = !s.updates }
     if row == DRAWING { s.visual = (s.visual + 1) % VISUALS }
     if row == PET { s.pet_on = !s.pet_on }
+    if row == REST { s.ambient.after = after(RESTS, s.ambient.after) }
     if row == TONGUE {
         s.english = !s.english
         s.tongue_chosen = true
@@ -58,6 +60,7 @@ fn choice_at(s: State, row: u64) -> (u64, u64) {
     if row == HOURS { return (if s.day24 { 1 } else { 0 }, 2) }
     if row == TONGUE { return (if s.english { 1 } else { 0 }, 2) }
     if row == DRAWING { return (s.visual, VISUALS) }
+    if row == REST { return (place_in(RESTS, s.ambient.after), 4) }
     (if row == LOAD { place_in(LEVELS, l.load) } else if row == MEMORY { place_in(LEVELS, l.memory) } else { place_in(HEATS, l.heat) }, 4)
 }
 
@@ -71,7 +74,8 @@ fn choice_text(s: State, row: u64) -> str {
     if row == PET { return yes_no(s, s.pet_on) }
     if row == DRAWING { return visual_name(s.english, s.visual) }
     if row == TONGUE { return say(s.english, "español", "English") }
-    let limit = if row == LOAD { l.load } else if row == MEMORY { l.memory } else { l.heat }
+    if row == REST && s.ambient.after > 0.0 { return "${s.ambient.after.to_i64()} min" }
+    let limit = if row == REST { 0.0 } else if row == LOAD { l.load } else if row == MEMORY { l.memory } else { l.heat }
     if limit == 0.0 { say(s.english, "nunca", "never") } else if row == HEAT { temp_text(limit) } else { percent_text(limit) }
 }
 
@@ -80,7 +84,7 @@ fn on_off(on: bool) -> str { if on { "on" } else { "off" } }
 fn prefs_text(s: State) -> str {
     let l = s.vitals.limits
     let tongue = if s.tongue_chosen { "language ${if s.english { "en" } else { "es" }}\n" } else { "" }
-    "hours ${if s.day24 { "24" } else { "12" }}\nload ${l.load.to_i64()}\nmemory ${l.memory.to_i64()}\nheat ${l.heat.to_i64()}\nupdates ${on_off(s.updates)}\nsound ${VISUAL_KEYS[s.visual]}\npet ${on_off(s.pet_on)}\nopen ${KEYS[s.board.lead]}\n${tongue}"
+    "hours ${if s.day24 { "24" } else { "12" }}\nload ${l.load.to_i64()}\nmemory ${l.memory.to_i64()}\nheat ${l.heat.to_i64()}\nupdates ${on_off(s.updates)}\nsound ${VISUAL_KEYS[s.visual]}\npet ${on_off(s.pet_on)}\nambient ${s.ambient.after.to_i64()}\nopen ${KEYS[s.board.lead]}\n${tongue}"
 }
 
 fn read_prefs(mut s: State, text: str) {
@@ -95,6 +99,7 @@ fn read_choice(mut s: State, key: str, value: str) {
     if key == CHOICE_KEYS[HOURS] { s.day24 = value == "24" }
     if key == CHOICE_KEYS[UPDATES] { s.updates = value == "on" }
     if key == CHOICE_KEYS[PET] { s.pet_on = value != "off" }
+    if key == CHOICE_KEYS[REST] { s.ambient.after = named(RESTS, value, s.ambient.after) }
     if key == "open" { for m in CPU..MODULES { if value == KEYS[m] { s.board.lead = m } } }
     if key == CHOICE_KEYS[LOAD] { s.vitals.limits.load = named(LEVELS, value, l.load) }
     if key == CHOICE_KEYS[MEMORY] { s.vitals.limits.memory = named(LEVELS, value, l.memory) }

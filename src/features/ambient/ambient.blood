@@ -1,0 +1,115 @@
+namespace testblood
+
+const RESTS: [f32; 4] = [2.0, 5.0, 10.0, 0.0]
+const REST_FRAME: i64 = 100
+const STILL: f64 = 2500.0
+const DAWN: f32 = 0.9
+const DUSK: f32 = 0.25
+const SCENE_W: f32 = 260.0
+const SCENE_H: f32 = 182.0
+const DAY_H: f32 = 14.0
+const SONG_TOP: f32 = 98.0
+const HERO: ui.Size = ui.Size { w: 120.0, h: 84.0 }
+
+@derive(Copy)
+pub struct Ambient {
+    after: f32 = 0.0
+    on: bool = false
+    moved_ms: f64 = -10000.0
+    hand: Option<(f32, f32)> = .None
+    tools: f32 = 0.0
+    part: f32 = 0.0
+    scale: f32 = 1.0
+    at: ui.Rect = ui.Rect.zero()
+}
+
+fn resting(s: State) -> bool { s.ambient.on || s.ambient.part > 0.0 }
+
+fn hand_out(s: State) -> bool { s.ambient.on && s.now_ms - s.ambient.moved_ms < STILL }
+
+fn ambient_moving(s: State) -> bool { s.ambient.part != level(s.ambient.on) || s.ambient.tools != level(hand_out(s)) }
+
+fn enter_rest(mut s: State, r: Rest) needs { Windows } {
+    s.ambient.on = r.w > 0.0
+    s.ambient.moved_ms = -STILL
+    s.ambient.hand = .Some((r.hand_x, r.hand_y))
+    see_rest(mut s, r)
+}
+
+fn ask_rest(mut s: State, now: f64) needs { Windows } {
+    s.now_ms = now
+    if !s.ambient.on { enter_rest(mut s, Windows.rest()) }
+}
+
+fn leave_rest(mut s: State) needs { Windows } {
+    s.ambient.on = false
+    Windows.attend(false, false)
+}
+
+fn see_rest(mut s: State, r: Rest) needs { Windows } {
+    if r.w > 0.0 {
+        s.ambient.at = ui.Rect.new(r.x, r.y, r.w, r.h)
+        s.ambient.scale = r.scale
+    }
+    if s.ambient.hand != .Some((r.hand_x, r.hand_y)) {
+        s.ambient.hand = .Some((r.hand_x, r.hand_y))
+        s.ambient.moved_ms = s.now_ms
+    }
+    Windows.attend(s.ambient.on, s.ambient.on && !hand_out(s))
+}
+
+fn watch_rest(mut s: State) needs { Windows } {
+    if s.ambient.after == 0.0 && !s.ambient.on { return }
+    let r = Windows.rest()
+    if s.ambient.on {
+        if r.leave != 0 { leave_rest(mut s) } else { see_rest(mut s, r) }
+    } else if r.busy == 0 && r.idle_ms >= s.ambient.after * 60000.0 { enter_rest(mut s, r) }
+}
+
+fn glide_ambient(mut s: State, dt: f32) {
+    let out = level(hand_out(s))
+    let a = s.ambient
+    s.ambient.part = if a.on { std.f32.min(a.part + dt / DAWN, 1.0) } else { std.f32.max(a.part - dt / DUSK, 0.0) }
+    s.ambient.tools = if out > a.tools { std.f32.min(a.tools + dt / DUSK, 1.0) } else { std.f32.max(a.tools - dt / DUSK, out) }
+}
+
+fn on_pixel(x: f32, scale: f32) -> f32 { std.f32.floor(x * scale) / scale }
+
+fn unit(a: Ambient) -> f32 {
+    let fit = std.f32.min(a.at.w * 0.7 / SCENE_W, a.at.h * 0.76 / SCENE_H)
+    std.f32.max(on_pixel(fit, a.scale), 1.0 / a.scale)
+}
+
+fn drift(now: f64) -> (f32, f32) { (std.f32.sin((now / 97000.0).to_f32()) * 12.0, std.f32.sin((now / 61000.0).to_f32()) * 8.0) }
+
+fn scene(s: State) -> ui.Rect {
+    let a = s.ambient
+    let k = unit(a)
+    let (w, h) = (SCENE_W * k, mix(DAY_H + SKY.h, SCENE_H, s.board.seen[MUSIC]) * k)
+    let (dx, dy) = drift(s.now_ms)
+    ui.Rect.new(on_pixel((a.at.w - w) * 0.5 + dx, a.scale), on_pixel((a.at.h - h) * 0.5 + dy, a.scale), w, h)
+}
+
+fn hero_size(t: Track) -> ui.Size {
+    let ratio = art_ratio(t)
+    let h = art_height(ratio, HERO.w, HERO.h)
+    ui.Size { w: if ratio > 0.0 { h * ratio } else { h }, h }
+}
+
+fn part_of(at: ui.Rect, k: f32, x: f32, y: f32, w: f32, h: f32) -> ui.Rect { ui.Rect.new(at.x + x * k, at.y + y * k, w * k, h * k) }
+
+fn hero_spot(s: State) -> ui.Rect {
+    let hero = hero_size(s.player.track)
+    part_of(scene(s), unit(s.ambient), 0.0, SONG_TOP, hero.w, hero.h)
+}
+
+fn hero_side(s: State, up: f32, h: f32) -> ui.Rect {
+    let hero = hero_size(s.player.track)
+    part_of(scene(s), unit(s.ambient), hero.w + 14.0, SONG_TOP + hero.h - up, SCENE_W - hero.w - 14.0, h)
+}
+
+fn hero_bar(s: State) -> ui.Rect { hero_side(s, 9.0, 14.0) }
+
+fn hero_drawing(s: State) -> ui.Rect { hero_side(s, 29.0, 20.0) }
+
+fn leave_spot(s: State) -> ui.Rect { part_of(scene(s), unit(s.ambient), SCENE_W - 12.0, -1.0, 12.0, 12.0) }

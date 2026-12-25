@@ -1,24 +1,55 @@
 namespace testblood
 
-fn send_cover(mut r: ui.app.Runner<ui.app.Main, Msg>, track: Track, mut art: std.bytes.Bytes) -> bool needs { Windows, ui.WindowHost } {
+const LARGE_W: u64 = 912
+const LARGE_H: u64 = 512
+const PRINT_CELL: u64 = 8
+const LARGEST_CELL: u64 = 8
+const FAR_BYTES: u64 = SKY_W * LARGEST_CELL * SKY_H * LARGEST_CELL * 4
+
+@derive(Copy, Eq) pub enum Pane { Widget, Ambient }
+
+@derive(Copy)
+struct Far { cover: u32 = 0, print: Option<ArtLook> = .None, sky: Option<Look> = .None, cell: u64 = 0 }
+
+fn send_cover(mut r: ui.app.Runner<Pane, Msg>, track: Track, mut art: std.bytes.Bytes) -> bool needs { Windows, ui.WindowHost } {
     if !Windows.cover(mut art.slice_mut(0, ART_BYTES)) { return false }
-    send_art(mut r, COVER_SLOT, art, track.cover_w.to_u64(), track.cover_h.to_u64())
+    send_art(mut r, .Widget, COVER_SLOT, art, track.cover_w.to_u64(), track.cover_h.to_u64())
 }
 
-fn send_art(mut r: ui.app.Runner<ui.app.Main, Msg>, n: u32, pixels: std.bytes.Bytes, w: u64, h: u64) -> bool needs { ui.WindowHost } {
+fn send_art(mut r: ui.app.Runner<Pane, Msg>, pane: Pane, n: u32, pixels: std.bytes.Bytes, w: u64, h: u64) -> bool needs { ui.WindowHost } {
     let .Some(slot) = ui.ExternalSlot.new(n) else { return false }
     let done = false
-    let _ = r.with_window(ui.app.MAIN) { mut sh => done = sh.upload_external(slot, pixels.view_of()[0..w * h * 4], w, h, .Rgba8) }
-    r.invalidate(ui.app.MAIN)
+    let _ = r.with_window(pane) { mut sh => done = sh.upload_external(slot, pixels.view_of()[0..w * h * 4], w, h, .Rgba8) }
+    r.invalidate(pane)
     done
 }
 
-fn send_print(mut r: ui.app.Runner<ui.app.Main, Msg>, look: ArtLook, art: std.bytes.Bytes, mut drawn: std.bytes.Bytes) -> bool needs { ui.WindowHost } {
+fn send_print(mut r: ui.app.Runner<Pane, Msg>, look: ArtLook, art: std.bytes.Bytes, mut drawn: std.bytes.Bytes) -> bool needs { ui.WindowHost } {
     paint_print(look, art.view_of(), mut drawn.slice_mut(0, ART_BYTES))
-    send_art(mut r, PRINT_SLOT, drawn, look.w.to_u64(), look.h.to_u64())
+    send_art(mut r, .Widget, PRINT_SLOT, drawn, look.w.to_u64(), look.h.to_u64())
 }
 
-fn send_sky(mut r: ui.app.Runner<ui.app.Main, Msg>, look: Look, mut pixels: std.bytes.Bytes) -> bool needs { ui.WindowHost } {
+fn send_sky(mut r: ui.app.Runner<Pane, Msg>, look: Look, mut pixels: std.bytes.Bytes) -> bool needs { ui.WindowHost } {
     paint_sky(look, mut pixels.slice_mut(0, SKY_BYTES))
-    send_art(mut r, SKY_SLOT, pixels, SKY_W * TEXELS, SKY_H * TEXELS)
+    send_art(mut r, .Widget, SKY_SLOT, pixels, SKY_W * TEXELS, SKY_H * TEXELS)
+}
+
+fn send_far(mut r: ui.app.Runner<Pane, Msg>, s: State, now: Far, drawn: std.bytes.Bytes, sky: std.bytes.Bytes, mut far: Far, mut large: std.bytes.Bytes) needs { Windows, ui.WindowHost } {
+    if far.cover != now.cover {
+        let w = Windows.large_cover(mut large.slice_mut(0, LARGE_W * LARGE_H * 4))
+        if w > 0 && send_art(mut r, .Ambient, COVER_SLOT, large, w, LARGE_H) { far.cover = now.cover }
+    }
+    if now.print is .Some(look) && far.print != now.print {
+        let (w, h) = (look.w.to_u64(), look.h.to_u64())
+        magnify(drawn.view_of(), w, h, PRINT_CELL, mut large.slice_mut(0, FAR_BYTES))
+        if send_art(mut r, .Ambient, PRINT_SLOT, large, w / TEXELS * PRINT_CELL, h / TEXELS * PRINT_CELL) { far.print = now.print }
+    }
+    let cell = std.num.min((unit(s.ambient) * s.ambient.scale + 0.5).to_u64(), LARGEST_CELL)
+    if now.sky is .Some(_) && (far.sky != now.sky || far.cell != cell) {
+        magnify(sky.view_of(), SKY_W * TEXELS, SKY_H * TEXELS, cell, mut large.slice_mut(0, FAR_BYTES))
+        if send_art(mut r, .Ambient, SKY_SLOT, large, SKY_W * cell, SKY_H * cell) {
+            far.sky = now.sky
+            far.cell = cell
+        }
+    }
 }

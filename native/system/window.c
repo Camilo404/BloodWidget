@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <dwmapi.h>
+#include <powrprof.h>
 #include <wchar.h>
 #include "taskbar.h"
 
@@ -17,12 +18,15 @@ static DWORD process_of(HWND w) {
     return pid;
 }
 
+static HWND own_titled(const wchar_t *title) {
+    HWND w = NULL;
+    while ((w = FindWindowExW(NULL, w, L"BloodUiWindowClass", title)) && process_of(w) != GetCurrentProcessId()) {}
+    return w;
+}
+
 static HWND own_window(void) {
     static HWND own;
-    DWORD self = GetCurrentProcessId();
-    if (own && process_of(own) == self) return own;
-    own = NULL;
-    while ((own = FindWindowExW(NULL, own, L"BloodUiWindowClass", NULL)) && process_of(own) != self) {}
+    if (!own || process_of(own) != GetCurrentProcessId()) own = own_titled(L"BloodWidget");
     return own;
 }
 
@@ -81,7 +85,7 @@ int widget_covered(void) {
         if (front == GetShellWindow() || is_desktop(front)) {
             if (cover && !is_above(cover, front)) cover = NULL;
         } else if (monitor_of(front) == mon) {
-            cover = front != own && is_full_screen(front) ? front : NULL;
+            cover = process_of(front) != GetCurrentProcessId() && is_full_screen(front) ? front : NULL;
         }
     }
     if (cover && (!IsWindowVisible(cover) || IsIconic(cover) || !is_full_screen(cover)
@@ -229,6 +233,61 @@ int widget_shape(float x, float y, float w, float h) {
     }
     memcpy(last, now, sizeof now);
     return 1;
+}
+
+typedef struct { float idle_ms, scale, x, y, w, h, hand_x, hand_y; int busy, leave; } WidgetRest;
+
+static BOOL display_in_use(void) {
+    ULONG state = 0;
+    return !CallNtPowerInformation(SystemExecutionState, NULL, 0, &state, sizeof state) && (state & ES_DISPLAY_REQUIRED);
+}
+
+static BOOL escaped(HWND own) {
+    if (!(GetAsyncKeyState(VK_ESCAPE) & 0x8001)) return FALSE;
+    HWND front = GetForegroundWindow();
+    return !front || process_of(front) == GetCurrentProcessId() || monitor_of(front) == monitor_of(own);
+}
+
+void widget_rest(WidgetRest *out) {
+    ZeroMemory(out, sizeof *out);
+    HWND own = own_window();
+    MONITORINFO mi = { .cbSize = sizeof mi };
+    POINT hand = { 0 };
+    LASTINPUTINFO last = { .cbSize = sizeof last };
+    if (!own || !GetMonitorInfoW(monitor_of(own), &mi) || !GetLastInputInfo(&last)) return;
+    float scale = scale_of(own);
+    out->scale = scale;
+    out->x = (float)mi.rcMonitor.left / scale;
+    out->y = (float)mi.rcMonitor.top / scale;
+    out->w = (float)(mi.rcMonitor.right - mi.rcMonitor.left) / scale;
+    out->h = (float)(mi.rcMonitor.bottom - mi.rcMonitor.top) / scale;
+    GetCursorPos(&hand);
+    out->hand_x = (float)(hand.x - mi.rcMonitor.left) / scale;
+    out->hand_y = (float)(hand.y - mi.rcMonitor.top) / scale;
+    out->leave = escaped(own);
+    out->idle_ms = (float)(DWORD)(GetTickCount() - last.dwTime);
+    out->busy = widget_covered() || display_in_use();
+}
+
+void widget_attend(int on, int hide) {
+    static int hidden, focused;
+    static HWND before;
+    if (hidden != hide) {
+        hidden = hide;
+        ShowCursor(!hide);
+    }
+    HWND front = GetForegroundWindow();
+    BOOL ours = front && process_of(front) == GetCurrentProcessId();
+    if (on && !focused) {
+        HWND ambient = own_titled(L"BloodWidget ambient");
+        if (!ambient) return;
+        if (!ours) before = front;
+        focused = front == ambient || SetForegroundWindow(ambient);
+    } else if (!on) {
+        if (ours && before && IsWindow(before)) SetForegroundWindow(before);
+        before = NULL;
+        focused = 0;
+    }
 }
 
 int widget_calm(void) {

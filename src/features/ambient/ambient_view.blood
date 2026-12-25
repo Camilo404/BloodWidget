@@ -1,0 +1,115 @@
+namespace testblood
+
+const LARGEST_LETTER: f32 = 300.0
+const HOUR_H: f32 = 52.0
+
+fn scaled(size: ui.Size, k: f32) -> ui.Size { ui.Size { w: size.w * k, h: size.h * k } }
+
+fn ambient_view(s: State, mut v: ui.View<Msg>) {
+    let seen = ramp(s.ambient.part, 0.0, 1.0)
+    let back = v.style(ui.Style { bg: .Some(ground()), opacity: seen })
+    v.stack("ambient", whole()) { mut v =>
+        v.rect("ground", ui.Box { w: .Fill, h: .Fill, style: back })
+        if s.local is .Some(dt) { v.stack("hour", whole()) { mut v => ambient_hour(mut v, s, dt, faded(mut v, seen)) } }
+        let heard = seen * s.board.seen[MUSIC]
+        if heard > 0.01 { v.stack("song", whole()) { mut v => ambient_song(mut v, s, heard) } }
+        let tools = seen * s.ambient.tools
+        if tools > 0.01 { v.stack("leave", whole()) { mut v => leave_view(mut v, s, faded(mut v, tools)) } }
+    }
+}
+
+fn leave_view(mut v: ui.View<Msg>, s: State, faint: ui.StyleId) {
+    let (spot, k) = (leave_spot(s), unit(s.ambient))
+    let bright = letters(mut v, ink(), ui.Font.sized(6.5 * k, ui.FACE_TABULAR_MONO))
+    let button = v.style(ui.Style { hover_bg: .Some(gray(44)) })
+    let size = ui.Size { w: spot.w, h: spot.h }
+    let words = 90.0 * k
+    v.row("bar", room(ui.Rect.new(spot.x - words, spot.y, spot.w + words, spot.h), faint, .End)) { mut v =>
+        if v.is_hovered(v.scope_id().child("close")) { v.text("word", say(s.english, "CERRAR · ESC ", "CLOSE · ESC "), bright) }
+        v.stack("close", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), style: button }) { mut v =>
+            v.canvas_static("ink", size) { mut c => paint_cross(size.w / BUTTON, mut c) }
+        }
+        v.on_click(.Leave)
+    }
+}
+
+fn ambient_hour(mut v: ui.View<Msg>, s: State, dt: std.time.DateTime, faint: ui.StyleId) {
+    let (at, k, color) = (scene(s), unit(s.ambient), accent(s))
+    let calm = letters(mut v, dim(), ui.Font.sized(7.0 * k, ui.FACE_TABULAR_MONO))
+    v.row("day", room(part_of(at, k, 0.0, 0.0, SCENE_W, 10.0), faint, .Start)) { mut v => v.text("text", date_text(dt.date, s.english), calm) }
+    let sky = part_of(at, k, 0.0, DAY_H, SKY.w, SKY.h)
+    if ui.ExternalSlot.new(SKY_SLOT) is .Some(slot) {
+        v.row("sky", room(sky, faint, .Start)) { mut v => v.image("picture", scaled(SKY, k), ui.ImageId.external(slot)) }
+    }
+    if meteor_falls(s) {
+        v.row("meteor", room(sky, faint, .Start)) { mut v => v.canvas("ink", scaled(SKY, k)) { mut c, _ => paint_meteor(s.meteor, s.now_ms, k, mut c) } }
+    }
+    let z = std.f32.min(k, LARGEST_LETTER / (48.0 * s.ambient.scale))
+    let hour = ui.Rect.new(sky.x, sky.y + (HOUR_Y + HOUR_H) * k - HOUR_H * z, 130.0 * z, HOUR_H * z)
+    let font = ui.Font.sized(48.0 * z, FACE_DISPLAY)
+    let face = letters(mut v, color, font)
+    v.row("clock", room(hour, faint, .Start)) { mut v => v.text("time", clock_shown(s), face) }
+    v.row("worn", room(part_of(hour, z, 0.0, 7.0, PRINT.w, PRINT.h), faint, .Start)) { mut v =>
+        v.canvas_static("ink", scaled(PRINT, z)) { mut c => paint_worn(PRINT, 1.0, z, mut c) }
+    }
+    if s.day24 { return }
+    let after = v.measure_text(clock_of(s), font) / z + 8.0
+    v.row("half", room(part_of(hour, z, after, 27.0, 30.0, 18.0), faint, .Start)) { mut v => stamp(mut v, "half", half_of(dt), color, z) }
+}
+
+fn ambient_song(mut v: ui.View<Msg>, s: State, seen: f32) {
+    let (at, k, color, track) = (scene(s), unit(s.ambient), accent(s), s.player.track)
+    let faint = faded(mut v, seen)
+    let hero = hero_size(track)
+    let (cover_part, sound_part) = sides(s.player.motion, s.visual)
+    let hand: Option<(f32, f32)> = if hand_out(s) { s.ambient.hand } else { .None }
+    let ready = seen > 0.7 && track.state != NOTHING
+    let spot = hero_spot(s)
+    let over = ready && cover_touch(mut v, spot) && hand is .Some(_)
+    let aim: Option<f32> = if ready && can_seek(track) { seek_touch(mut v, hand, hero_bar(s)) } else { .None }
+    let next = ready && drawing_touch(mut v, hero_drawing(s)) && hand is .Some(_)
+    let turned = std.f32.max(hero.w * cover_part, 0.1)
+    let art = part_of(at, k, (hero.w - turned) * 0.5, SONG_TOP, turned, hero.h)
+    let size = ui.Size { w: art.w, h: art.h }
+    v.row("art", room(art, faded(mut v, seen * mix(0.4, 1.0, s.player.lively) * (if over { 0.35 } else { 1.0 })), .Start)) { mut v =>
+        if art_look(s) is .Some(_) && ui.ExternalSlot.new(PRINT_SLOT) is .Some(slot) {
+            v.image("drawn", size, ui.ImageId.external(slot))
+        } else if track.cover_w > 0 && ui.ExternalSlot.new(COVER_SLOT) is .Some(slot) {
+            v.image("picture", size, ui.ImageId.external(slot))
+        } else {
+            v.canvas_static("none", size) { mut c => paint_no_cover(color, k * hero.h / COVER_H, mut c) }
+        }
+    }
+    if over {
+        let z = k * hero.h / COVER_H
+        v.row("action", room(spot, faint, .Start)) { mut v =>
+            v.canvas_static("ink", scaled(hero, k)) { mut c => paint_action(playing(s), scaled(hero, k / z), z, mut c) }
+        }
+    }
+    let left = hero.w + 14.0
+    let wide = SCENE_W - left
+    let title = letters(mut v, if playing(s) { ink() } else { dim() }, strong(9.0 * k))
+    let small = ui.Font.sized(6.5 * k, ui.FACE_TABULAR_MONO)
+    let words = letters(mut v, dim(), small)
+    let figure = letters(mut v, gold(), small)
+    let bright = letters(mut v, ink(), small)
+    let mark = letters(mut v, color, small)
+    v.row("title", room(part_of(at, k, left, SONG_TOP - 1.0, wide, 13.0), faint, .Start)) { mut v => v.text_box("text", song_title(s), .Fixed(wide * k), .Hug, title) }
+    let time = if track.seconds > 0.0 && track.progress >= 0.0 { song_time(track.progress * track.seconds) } else { "" }
+    let end = if time.len() > 0 { v.measure_text(time, small) + 8.0 * k } else { 0.0 }
+    v.row("artist", room(part_of(at, k, left, SONG_TOP + 13.0, wide, 10.0), faint, .Start)) { mut v =>
+        if hint_text(s, over, aim, next, true) is .Some(text) {
+            v.text("mark", "▸ ", mark)
+            v.text("hint", text, bright)
+        } else {
+            v.text_box("text", song_artist(s), .Fixed(wide * k - end), .Hug, words)
+            if end > 0.0 { v.row("end", ui.Box { w: .Fixed(end), justify: .End }) { mut v => v.text("time", time, figure) } }
+        }
+    }
+    let sound = ui.Size { w: wide, h: BARS_H + 4.0 }
+    v.row("sound", room(part_of(at, k, left, SONG_TOP + hero.h - sound.h, sound.w, sound.h), faint, .Start)) { mut v =>
+        v.canvas("ink", scaled(sound, k)) { mut c, _ =>
+            paint_sound(s.player.motion, sound_part, s.player.sound, track.progress, aim, (0.0, 0.0), color, sound, k, mut c)
+        }
+    }
+}

@@ -1,6 +1,6 @@
 namespace testblood
 
-layer PretendWindows(now: f64, at: Pointer, hidden: bool): Windows {
+layer PretendWindows(now: f64, at: Pointer, hidden: bool, idle: f32, leave: bool): Windows {
     fn usage() -> Sample { Sample { cpu: 50.0 } }
     fn first_instance() -> bool { true }
     fn covered() -> bool { hidden }
@@ -12,6 +12,9 @@ layer PretendWindows(now: f64, at: Pointer, hidden: bool): Windows {
     fn calm() -> bool { false }
     fn music() -> Track { Track {} }
     fn cover(mut _out: [u8]) -> bool { false }
+    fn large_cover(mut _out: [u8]) -> u64 { 0 }
+    fn rest() -> Rest { Rest { idle_ms: idle, w: 2560.0, h: 1440.0, hand_x: at.x, hand_y: at.y, leave: if leave { 1 } else { 0 } } }
+    fn attend(_on: bool, _hide: bool) {}
     fn order_player(_what: Order) {}
     fn sound() -> Sound { Sound {} }
     fn seek(_part: f32) {}
@@ -32,7 +35,7 @@ fn cornered() -> Place { Place { x: 2260.0, y: 0.0, dock_x: 1, dock_y: -1 } }
 
 fn send(mut s: State, move msg: Msg, now: f64, at: Pointer) needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
     let cmds = ui.Cmds.new<Msg>()
-    provide { PretendWindows(now, at, false) } { update(mut s, move msg, mut cmds) }
+    provide { PretendWindows(now, at, false, 0.0, false) } { update(mut s, move msg, mut cmds) }
 }
 
 test "the pointer opens the gauge only if it stays" {
@@ -69,7 +72,7 @@ test "left alone it falls asleep, and only a docked one closes its list" {
 }
 
 test "a full-screen app hides it, unless it is on the desktop" {
-    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs, PretendWindows(1000.0, AWAY, true) } {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs, PretendWindows(1000.0, AWAY, true, 0.0, false) } {
         for on_top in [true, false] {
             let s = fresh(Place { x: 900.0, y: 300.0, on_top }, Board {})
             s.attention.awake = true

@@ -134,7 +134,7 @@ fn paint_sky(look: Look, mut out: [u8]) {
     paint_land(mut out)
 }
 
-fn paint_meteor(m: Meteor, now: f64, mut c: ui.canvas.Ctx) {
+fn paint_meteor(m: Meteor, now: f64, k: f32, mut c: ui.canvas.Ctx) {
     let t = ((now - m.born_ms) / METEOR_MS).to_f32()
     if t < 0.0 || t >= 1.0 { return }
     let fade = 1.0 - ramp(t, 0.55, 1.0)
@@ -142,6 +142,6 @@ fn paint_meteor(m: Meteor, now: f64, mut c: ui.canvas.Ctx) {
         let back = t - i.to_f32() * 0.016
         if back < 0.0 { return }
         let (x, y) = (std.f32.floor(m.x + m.dx * back), std.f32.floor(m.y + m.dy * back) + 0.5)
-        line(mut c, x, y, x + (if i < 2 { 2.0 } else { 1.0 }), y, pen(1.0, glow(fade * (1.0 - i.to_f32() / 18.0))))
+        zoom(mut c, k, x, y, x + (if i < 2 { 2.0 } else { 1.0 }), y, pen(1.0, glow(fade * (1.0 - i.to_f32() / 18.0))))
     }
 }

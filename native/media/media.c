@@ -64,6 +64,7 @@ static SRWLOCK lock = SRWLOCK_INIT;
 static MediaTrack shared;
 static Progress shared_progress;
 static unsigned char shared_cover[COVER_W * COVER_H * 4];
+static LargeCover shared_large;
 static HANDLE wake;
 static volatile LONG wanted, news, seek_to;
 static ULONGLONG changed_at;
@@ -150,18 +151,18 @@ static Manager *open_manager(void) {
     return manager;
 }
 
-static BOOL read_cover(Properties *p, Cover *out) {
+static BOOL read_cover(Properties *p, Cover *out, LargeCover *large) {
     StreamReference *ref = NULL;
     StreamOp *op = NULL;
     PictureStream *picture = NULL;
     IStream *stream = NULL;
     BOOL ok = FALSE;
-    out->w = out->h = 0;
+    out->w = out->h = large->w = 0;
     if (!stream_over || FAILED(p->lpVtbl->get_Thumbnail(p, &ref)) || !ref) return FALSE;
     if (SUCCEEDED(ref->lpVtbl->OpenReadAsync(ref, &op)) && op) {
         if (finish(op) && SUCCEEDED(op->lpVtbl->GetResults(op, &picture)) && picture) {
             if (SUCCEEDED(stream_over((IUnknown *)picture, &STREAM_ID, (void **)&stream))) {
-                ok = cover_decode(stream, out);
+                ok = cover_decode(stream, out, large);
                 IStream_Release(stream);
             }
             picture->lpVtbl->Release(picture);
@@ -169,7 +170,7 @@ static BOOL read_cover(Properties *p, Cover *out) {
         op->lpVtbl->Release(op);
     }
     ref->lpVtbl->Release(ref);
-    if (!ok) out->w = out->h = 0;
+    if (!ok) out->w = out->h = large->w = 0;
     return ok;
 }
 
@@ -181,6 +182,7 @@ static void share(const MediaTrack *now) {
 
 static void follow_cover(Properties *p, MediaTrack *now, BOOL told) {
     static Cover fresh, shown;
+    static LargeCover large;
     static unsigned int number, accent;
     static MediaTrack last;
     static ULONGLONG looked_at;
@@ -198,13 +200,14 @@ static void follow_cover(Properties *p, MediaTrack *now, BOOL told) {
     }
     if (at - changed_at < EAGER_MS || (!told && at - looked_at >= PATROL_MS)) {
         looked_at = at;
-        BOOL found = read_cover(p, &fresh);
+        BOOL found = read_cover(p, &fresh, &large);
         if ((found || at - changed_at >= PATIENCE_MS)
             && (fresh.w != shown.w || memcmp(fresh.pixels, shown.pixels, fresh.w * fresh.h * 4))) {
             shown = fresh;
             accent = cover_accent(&shown);
             AcquireSRWLockExclusive(&lock);
             memcpy(shared_cover, shown.pixels, sizeof shared_cover);
+            shared_large = large;
             ReleaseSRWLockExclusive(&lock);
             number++;
         }
@@ -422,6 +425,15 @@ int widget_cover(unsigned char *out, size_t room) {
     memcpy(out, shared_cover, sizeof shared_cover);
     ReleaseSRWLockShared(&lock);
     return 1;
+}
+
+int widget_large_cover(unsigned char *out, size_t room) {
+    if (room < sizeof shared_large.pixels) return 0;
+    AcquireSRWLockShared(&lock);
+    int w = (int)shared_large.w;
+    if (w) memcpy(out, shared_large.pixels, (size_t)w * LARGE_H * 4);
+    ReleaseSRWLockShared(&lock);
+    return w;
 }
 
 void widget_seek(float part) {

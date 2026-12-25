@@ -2,6 +2,7 @@ namespace testblood
 
 fn on_buttons_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     if msg is .InstallRelease { s.updates = true }
+    if msg is .Rest { s.ambient.on = true }
     if msg is .ToggleOnTop { s.dock.place.on_top = !s.dock.place.on_top }
     move cmds
 }
@@ -22,8 +23,8 @@ test "a new version adds one button and leaves the others in place" {
         let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
         let sh = ui.FakeShell {}
         let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-        w.input_with(mut s, .Down { x: 214.0, y: 22.0 }, draw, on_buttons_only)
-        w.input_with(mut s, .Up { x: 214.0, y: 22.0 }, draw, on_buttons_only)
+        w.input_with(mut s, .Down { x: 194.0, y: 22.0 }, draw, on_buttons_only)
+        w.input_with(mut s, .Up { x: 194.0, y: 22.0 }, draw, on_buttons_only)
         assert s.updates == (major == 9)
         w.input_with(mut s, .Down { x: 254.0, y: 22.0 }, draw, on_buttons_only)
         w.input_with(mut s, .Up { x: 254.0, y: 22.0 }, draw, on_buttons_only)
@@ -40,4 +41,14 @@ test "the level button says what it does while the pointer is on it" {
     w.input_with(mut s, .Move { x: 254.0, y: 22.0 }, draw, on_buttons_only)
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
     assert !w.eph.hover.is_none() && w.slab.v.decl.len() == quiet + 1
+}
+
+test "the sleep button asks for the ambient mode" {
+    let s = State { local: .None }
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Down { x: 214.0, y: 22.0 }, draw, on_buttons_only)
+    w.input_with(mut s, .Up { x: 214.0, y: 22.0 }, draw, on_buttons_only)
+    assert s.ambient.on && !s.board.editing
 }

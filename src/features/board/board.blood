@@ -19,10 +19,10 @@ const SHUT_H: f32 = 28.0
 const ROWS_Y: f32 = 96.0
 const ROW_H: f32 = 32.0
 const PARTS_H: f32 = ROWS_Y + 6.0 * ROW_H + 14.0
-const GROUP_Y: [f32; 3] = [74.0, 204.0, 309.0]
-const CHOICE_Y: [f32; 9] = [96.0, 226.0, 251.0, 276.0, 331.0, 171.0, 121.0, 146.0, 356.0]
+const GROUP_Y: [f32; 3] = [74.0, 229.0, 334.0]
+const CHOICE_Y: [f32; 10] = [96.0, 251.0, 276.0, 301.0, 356.0, 171.0, 121.0, 146.0, 196.0, 381.0]
 const CHOICE_H: f32 = 25.0
-const OPTIONS_H: f32 = 395.0
+const OPTIONS_H: f32 = 420.0
 
 @derive(Copy)
 pub struct Board {
