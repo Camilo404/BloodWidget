@@ -49,3 +49,28 @@ test "the speakers can be listened to" {
         for level in Windows.sound().level { assert level >= 0.0 && level <= 1.0 }
     }
 }
+
+test "a song that plays without a sound says so after a while, and only while it plays" {
+    let s = with_music()
+    s.now_ms = 9000.0
+    s.player.loud_ms = 9000.0 - SILENT_AFTER + 1.0
+    assert !silent(s)
+    s.now_ms += 1.0
+    assert silent(s)
+    s.player.track.state = PAUSED
+    assert !silent(s)
+}
+
+test "the wait starts again when it begins to listen, and a faint sound is enough" {
+    provide { Native, Windows.Live } {
+        let s = with_music()
+        s.now_ms = 90000.0
+        s.player.track.state = PAUSED
+        hear(mut s, s.now_ms)
+        assert s.player.loud_ms == 90000.0
+    }
+    let faint = Sound {}
+    assert !sounds(faint)
+    faint.wave[100] = -0.05
+    assert sounds(faint)
+}

@@ -37,3 +37,10 @@ test "only a song that can be moved has a bar to click" {
         assert s.player.track.progress == (if can == 1 { 1.0f32 } else { 0.5 })
     }
 }
+
+test "the notice of no sound fits beside every cover" {
+    for english in [false, true] {
+        assert letters_in(silent_text(english, true)).to_f32() * 7.5 <= 184.0
+        assert letters_in(silent_text(english, false)).to_f32() * 7.5 <= 134.0
+    }
+}

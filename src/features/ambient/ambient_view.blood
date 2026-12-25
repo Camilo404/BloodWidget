@@ -93,9 +93,12 @@ fn ambient_song(mut v: ui.View<Msg>, s: State, seen: f32) {
     }
     song_words(mut v, s, lines, faint, hint_text(s, over, aim, next, true))
     let sound = ui.Size { w: wide, h: BARS_H + 4.0 }
+    let quiet = silent(s)
+    if quiet { silent_note(mut v, s, part_of(at, k, left, SONG_TOP + hero.h - sound.h + 2.0, wide, 18.0), faint, lines.small) }
     v.row("sound", room(part_of(at, k, left, SONG_TOP + hero.h - sound.h, sound.w, sound.h), faint, .Start)) { mut v =>
         v.canvas("ink", scaled(sound, k)) { mut c, _ =>
-            paint_sound(s.theme, s.player.motion, sound_part, s.player.sound, track.progress, aim, (0.0, 0.0), color, sound, k, mut c)
+            if quiet { paint_progress(s.theme, track.progress, aim, color, sound, k, mut c) }
+            else { paint_sound(s.theme, s.player.motion, sound_part, s.player.sound, track.progress, aim, (0.0, 0.0), color, sound, k, mut c) }
         }
     }
 }

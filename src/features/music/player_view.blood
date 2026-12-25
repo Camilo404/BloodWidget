@@ -84,6 +84,16 @@ fn paint_sound(t: u64, m: Motion, part: f32, sound: Sound, progress: f32, aim: O
     paint_progress(t, progress, aim, color, size, k, mut c)
 }
 
+fn silent_text(english: bool, wide: bool) -> str {
+    if wide { say(english, "sin sonido en este PC", "no sound on this PC") } else { say(english, "sin sonido aquí", "no sound here") }
+}
+
+fn silent_note(mut v: ui.View<Msg>, s: State, spot: ui.Rect, faint: ui.StyleId, font: ui.Font) {
+    let words = letters(mut v, dim(s.theme), font)
+    let wide = v.measure_text(silent_text(s.english, true), font) <= spot.w
+    v.row("silent", room(spot, faint, .Start)) { mut v => v.text("text", silent_text(s.english, wide), words) }
+}
+
 fn paint_no_cover(t: u64, color: ui.Color, k: f32, mut c: ui.canvas.Ctx) {
     let st = pen(DOT, gray(t, 74))
     let side = (COVER_H / DOT).to_u64()
@@ -260,7 +270,12 @@ fn player_view(mut v: ui.View<Msg>, s: State) {
     let heard = if to.sound.w > 0.0 { kept } else { shown }
     if heard < 0.01 { return }
     let size = ui.Size { w: sound_spot.w, h: size.h }
+    let quiet = silent(s) && shown > 0.01
+    if quiet { silent_note(mut v, s, ui.Rect.new(open.x, open.y + 2.0, open.w, 18.0), faint, mono()) }
     v.row("sound", room(sound_spot, faded(mut v, heard), .Start)) { mut v =>
-        v.canvas("ink", size) { mut c, _ => paint_sound(s.theme, s.player.motion, sound_part, s.player.sound, track.progress, aim, shake_of(s.dock), color, size, 1.0, mut c) }
+        v.canvas("ink", size) { mut c, _ =>
+            if quiet { paint_progress(s.theme, track.progress, aim, color, size, 1.0, mut c) }
+            else { paint_sound(s.theme, s.player.motion, sound_part, s.player.sound, track.progress, aim, shake_of(s.dock), color, size, 1.0, mut c) }
+        }
     }
 }

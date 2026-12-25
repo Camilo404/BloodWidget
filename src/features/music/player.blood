@@ -11,11 +11,14 @@ const PAUSED: i32 = 1
 const PLAYING: i32 = 2
 const ASK_GAP: f64 = 200.0
 const ORDER_DELAY: f64 = 600.0
+const SILENT_AFTER: f64 = 5000.0
+const FAINTEST: f32 = 0.01
 
 pub struct Player {
     track: Track = Track {}
     sound: Sound = Sound {}
     heard_ms: f64 = -1000000.0
+    loud_ms: f64 = 0.0
     asked_ms: f64 = 0.0
     skip_ms: f64 = 0.0
     lively: f32 = 0.0
@@ -61,6 +64,14 @@ fn listening(s: State) -> bool {
     playing(s) && s.board.shown[MUSIC] && !s.calm && (resting(s) || (!s.board.editing && !s.hidden && sound_seen(s)))
 }
 
+fn sounds(sound: Sound) -> bool {
+    for l in sound.level { if l > FAINTEST { return true } }
+    for w in sound.wave { if w.abs() > FAINTEST { return true } }
+    false
+}
+
+fn silent(s: State) -> bool { listening(s) && s.now_ms - s.player.loud_ms >= SILENT_AFTER }
+
 fn ringing(s: State) -> bool {
     if s.calm || (!resting(s) && (s.hidden || !sound_seen(s))) { return false }
     for p in s.player.sound.peak { if p > 0.0 { return true } }
@@ -71,6 +82,7 @@ fn hear_sound(mut s: State, dt: f32) needs { Windows } {
     let last = s.player.sound
     if listening(s) {
         let now = Windows.sound()
+        if sounds(now) { s.player.loud_ms = s.now_ms }
         soften(mut now, last, dt)
         s.player.sound = now
     } else { hush(mut s.player.sound, dt) }
@@ -91,6 +103,7 @@ fn hush(mut sound: Sound, dt: f32) {
 }
 
 fn hear(mut s: State, now: f64) needs { Windows } {
+    if !listening(s) { s.player.loud_ms = now }
     if now < s.player.asked_ms + ASK_GAP { return }
     s.player.asked_ms = now
     s.player.track = Windows.music()
