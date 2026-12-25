@@ -22,7 +22,7 @@ fn parse_place(text: str) -> Option<Place> {
 
 fn board_text(b: Board) -> str {
     let out = ""
-    for m in b.order { out = "${out}${if out.len() > 0 { " " } else { "" }}${if b.shown[m] { "" } else { "-" }}${KEYS[m]}" }
+    for m in b.order { out = "${out}${if out.len() > 0 { " " } else { "" }}${if b.shown[m] { "" } else { "-" }}${EACH[m].key}" }
     "${out}\n"
 }
 
@@ -32,8 +32,8 @@ fn parse_board(text: str) -> Board {
     let n: u64 = 0
     for word in text.trim().split(" ") {
         for m in 0..MODULES {
-            let shown = word == KEYS[m]
-            if !named[m] && (shown || word == "-${KEYS[m]}") {
+            let shown = word == EACH[m].key
+            if !named[m] && (shown || word == "-${EACH[m].key}") {
                 named[m] = true
                 b.order[n] = m
                 b.shown[m] = shown

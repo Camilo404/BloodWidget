@@ -11,8 +11,8 @@ fn clock_view(mut v: ui.View<Msg>, s: State) {
     let q = shut(s)
     let g = gauge(s)
     let side = layout(s.dock) == .Side
-    let top = s.board.y[CLOCK]
-    let here = s.board.seen[CLOCK] * (1.0 - s.board.list)
+    let top = s.board.spot[CLOCK].y
+    let here = s.board.spot[CLOCK].seen * (1.0 - s.board.list)
     if s.local is .Some(_) && open_part(s) * here > 0.01 && ui.ExternalSlot.new(SKY_SLOT) is .Some(slot) {
         v.row("sky", room(sky_spot(s), faded(mut v, open_part(s) * here), .Start)) { mut v => v.image("picture", SKY, ui.ImageId.external(slot)) }
         if meteor_falls(s) {
@@ -46,7 +46,7 @@ fn clock_view(mut v: ui.View<Msg>, s: State) {
 
 fn beside_clock(mut v: ui.View<Msg>, s: State, dt: std.time.DateTime, faint: ui.StyleId) {
     let at = card(s)
-    let top = at.y + s.board.y[CLOCK]
+    let top = at.y + s.board.spot[CLOCK].y
     let color = accent(s)
     v.row("worn", room(ui.Rect.new(at.x + PAD, top + HOUR_Y + 7.0, PRINT.w, PRINT.h), faint, .Start)) { mut v => v.memo("worn", (), worn_canvas) }
     if s.day24 { return }

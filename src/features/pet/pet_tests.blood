@@ -100,11 +100,11 @@ test "stroked it sits still and the graph shows no lens, and asleep it stays asl
         let s = at_hour(hour)
         live(mut s, 1.0)
         let x = s.pet.x
-        s.attention.hand = .Some((PAD + x, s.board.y[CPU] + 24.0 + s.pet.y - 8.0))
+        s.attention.hand = .Some((PAD + x, s.board.spot[CPU].y + 24.0 + s.pet.y - 8.0))
         assert on_pet(s) && lens(s) is .None
         live(mut s, 3.0)
         assert s.pet.x == x && s.pet.mood == (if hour == std.time.Hour(12) { Mood.Petted } else { .Sleep })
-        s.attention.hand = .Some((PAD + 200.0, s.board.y[CPU] + 60.0))
+        s.attention.hand = .Some((PAD + 200.0, s.board.spot[CPU].y + 60.0))
         assert !on_pet(s) && lens(s) is .Some(_)
     }
 }
@@ -137,7 +137,7 @@ test "every pose fits in its canvases, whatever is around it" {
             s.vitals.now.gpu_temp = 90.0
             s.now_ms = 3000.0 + step.to_f64() * 310.0
             s.pet = Pet { mood, step, x: 60.0 + step.to_f32(), y: 20.0, left: step % 3 == 0 }
-            if step % 2 == 0 { s.attention.hand = .Some((PAD + s.pet.x, s.board.y[CPU] + 36.0)) }
+            if step % 2 == 0 { s.attention.hand = .Some((PAD + s.pet.x, s.board.spot[CPU].y + 36.0)) }
             let f = pet_fur(s, CPU)
             for limit in 0..2 {
                 c.begin()

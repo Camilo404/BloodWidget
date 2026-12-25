@@ -74,6 +74,7 @@ pub struct Rest { idle_ms: f32 = 0.0, scale: f32 = 1.0, x: f32 = 0.0, y: f32 = 0
 pub service Windows {
     fn usage() -> Sample
     fn first_instance() -> bool
+    fn called() -> bool
     fn covered() -> bool
     fn set_level(level: Level)
     fn now_ms() -> f64
@@ -106,6 +107,7 @@ layer Windows.Live: Windows needs { Native } {
         out
     }
     fn first_instance() -> bool { Native.first_instance() != 0 }
+    fn called() -> bool { Native.called() != 0 }
     fn covered() -> bool { Native.covered() != 0 }
     fn set_level(level: Level) { Native.set_level(match level { .Desktop => 0, .Top => 1, .Taskbar => 2 }) }
     fn now_ms() -> f64 { Native.now_ms() }
@@ -162,6 +164,7 @@ layer Windows.Live: Windows needs { Native } {
 extern service Native {
     fn read(mut out: Sample) = "metrics_read"
     fn first_instance() -> i32 = "widget_first_instance"
+    fn called() -> i32 = "widget_called"
     fn covered() -> i32 = "widget_covered"
     fn set_level(level: i32) = "widget_set_level"
     fn now_ms() -> f64 = "widget_now_ms"

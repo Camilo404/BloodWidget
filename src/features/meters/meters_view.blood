@@ -1,18 +1,19 @@
 namespace testblood
 
 const HEAD_H: f32 = 20.0
+const LATE: f32 = 0.27 / (MODULES - CPU - 1).to_f32()
 
 fn lens(s: State) -> Option<f32> {
     let .Some((x, y)) = s.attention.hand else { return .None }
     if on_pet(s) || s.board.list > 0.0 || x < PAD || x > PAD + GRAPH_W { return .None }
     let .Some(m) = lead_of(s.board) else { return .None }
-    if s.board.open[m] > 0.95 && y >= s.board.y[m] + HEAD_H && y < s.board.y[m] + TALL[m] { .Some(x - PAD) } else { .None }
+    if s.board.spot[m].open > 0.95 && y >= s.board.spot[m].y + HEAD_H && y < s.board.spot[m].y + EACH[m].tall { .Some(x - PAD) } else { .None }
 }
 
 fn on_head(s: State, m: u64) -> bool {
     let .Some((x, y)) = s.attention.hand else { return false }
-    let top = s.board.y[m]
-    s.board.list == 0.0 && present(s, m) && x >= PAD && x <= PAD + GRAPH_W && y >= top - 4.0 && y < top + (if s.board.open[m] < 0.5 { SHUT_H + 4.0 } else { HEAD_H })
+    let top = s.board.spot[m].y
+    s.board.list == 0.0 && present(s, m) && x >= PAD && x <= PAD + GRAPH_W && y >= top - 4.0 && y < top + (if s.board.spot[m].open < 0.5 { SHUT_H + 4.0 } else { HEAD_H })
 }
 
 fn slide_of(s: State) -> f32 {
@@ -74,7 +75,7 @@ struct Meter {
 }
 
 fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
-    let shown = s.board.seen[m] * (1.0 - s.board.list)
+    let shown = s.board.spot[m].seen * (1.0 - s.board.list)
     if shown < 0.01 { return }
     let i = rank(s.board, m)
     let k = Meter {
@@ -82,9 +83,9 @@ fn meter(mut v: ui.View<Msg>, s: State, m: u64) {
         i
         to: slot(s, i)
         layout: layout(s.dock)
-        top: s.board.y[m]
+        top: s.board.spot[m].y
         shown
-        open: s.board.open[m]
+        open: s.board.spot[m].open
         q: shut(s)
         history: history(s.vitals, m)
         live: reading(s.vitals, m)
@@ -193,7 +194,7 @@ fn track_canvas(mut v: ui.View<Msg>, look: (f32, f32, f32)) {
 }
 
 fn drawn_part(q: f32, i: u64) -> f32 {
-    let late = i.to_f32() * 0.09
+    let late = i.to_f32() * LATE
     ramp(1.0 - q, 0.2 + late, 0.7 + late)
 }
 

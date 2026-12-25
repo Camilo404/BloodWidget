@@ -1,43 +1,26 @@
 namespace testblood
 
-const MODULES: u64 = 6
-const CLOCK: u64 = 0
-const MUSIC: u64 = 1
-const CPU: u64 = 2
-const RAM: u64 = 3
-const GPU: u64 = 4
-const NET: u64 = 5
-const KEYS: [str; 6] = ["clock", "music", "cpu", "ram", "gpu", "net"]
-const TALL: [f32; 6] = [66.0, 64.0, 64.0, 64.0, 64.0, 64.0]
-const WIDTH: f32 = 300.0
-const WINDOW_H: f32 = 426.0
-const PAD: f32 = 20.0
-const TOP: f32 = 42.0
-const GAP: f32 = 18.0
-const METER_GAP: f32 = 14.0
-const SHUT_H: f32 = 28.0
-const ROWS_Y: f32 = 96.0
-const ROW_H: f32 = 32.0
-const PARTS_H: f32 = ROWS_Y + 6.0 * ROW_H + 14.0
+const PARTS_H: f32 = ROWS_Y + MODULES.to_f32() * ROW_H + 14.0
 const GROUP_Y: [f32; 3] = [74.0, 229.0, 334.0]
 const CHOICE_Y: [f32; 10] = [96.0, 251.0, 276.0, 301.0, 356.0, 171.0, 121.0, 146.0, 196.0, 381.0]
 const CHOICE_H: f32 = 25.0
 const OPTIONS_H: f32 = 420.0
+const LIST_TOP: f32 = 68.0
+const LIST_END: f32 = 8.0
 
 @derive(Copy)
 pub struct Board {
-    order: [u64; 6] = [0, 1, 2, 3, 4, 5]
+    order: [u64; 6] = in_order()
     shown: [bool; 6] = [true; 6]
-    y: [f32; 6] = [42.0, 126.0, 126.0, 204.0, 246.0, 288.0]
-    seen: [f32; 6] = [1.0, 0.0, 1.0, 1.0, 1.0, 1.0]
+    spot: [Spot; 6] = first_spots()
     lead: u64 = CPU
-    open: [f32; 6] = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
-    tall: f32 = 336.0
+    tall: f32 = first_tall()
     editing: bool = false
     list: f32 = 0.0
     options: bool = false
     tab: f32 = 0.0
-    row: [f32; 6] = [96.0, 128.0, 160.0, 192.0, 224.0, 256.0]
+    scroll: f32 = 0.0
+    scroll_to: f32 = 0.0
     held: Option<u64> = .None
     held_from: f32 = 0.0
     carried: bool = false
@@ -50,61 +33,58 @@ fn present(s: State, m: u64) -> bool { chosen(s.board, m) && (m != MUSIC || has_
 
 fn lead_of(b: Board) -> Option<u64> {
     if chosen(b, b.lead) { return .Some(b.lead) }
-    for m in b.order { if m >= CPU && chosen(b, m) { return .Some(m) } }
+    for m in b.order { if is_meter(m) && chosen(b, m) { return .Some(m) } }
     .None
 }
 
-struct Plan { y: [f32; 6], seen: [f32; 6], open: [f32; 6], row: [f32; 6], tall: f32, list: f32, tab: f32 }
+struct Plan { spot: [Spot; 6], tall: f32, list: f32, tab: f32 }
+
+fn list_tall(b: Board) -> f32 { if b.options { OPTIONS_H } else { PARTS_H } }
+
+fn most_scroll(b: Board) -> f32 { std.f32.max(list_tall(b) - LIST_H, 0.0) }
+
+fn scroll_list(mut b: Board, by: f32) { b.scroll_to = std.f32.clamp(b.scroll_to + by, 0.0, most_scroll(b)) }
 
 fn plan(s: State) -> Plan {
     let b = s.board
-    let p = Plan { y: [0.0; 6], seen: [0.0; 6], open: [0.0; 6], row: [0.0; 6], tall: if b.options { OPTIONS_H } else { PARTS_H }, list: level(b.editing), tab: level(b.options) }
-    let lead = lead_of(b)
-    let end: f32 = 0.0
-    let last = CLOCK
-    for i in 0..MODULES {
-        let m = b.order[i]
-        p.y[m] = if end == 0.0 { TOP } else { end + (if last >= CPU && m >= CPU { METER_GAP } else { GAP }) }
-        p.open[m] = level(lead == .Some(m))
-        p.row[m] = ROWS_Y + i.to_f32() * ROW_H
-        let here = present(s, m)
-        p.seen[m] = level(here)
-        if here {
-            end = p.y[m] + (if m < CPU || lead == .Some(m) { TALL[m] } else { SHUT_H })
-            last = m
-        }
-    }
-    if !b.editing { p.tall = if end == 0.0 { TOP + TALL[CLOCK] + PAD } else { end + PAD } }
-    p
+    let here = [false; 6]
+    for m in 0..MODULES { here[m] = present(s, m) }
+    let (spot, tall) = lay(b.order, here, lead_of(b))
+    Plan { spot, tall: if b.editing { std.f32.min(list_tall(b), LIST_H) } else { tall }, list: level(b.editing), tab: level(b.options) }
 }
 
 fn glide_board(mut s: State, dt: f32) {
     let to = plan(s)
     for m in 0..MODULES {
-        s.board.y[m] = if s.board.seen[m] == 0.0 { to.y[m] } else { approach(s.board.y[m], to.y[m], 16.0, 0.25, dt) }
-        s.board.seen[m] = approach(s.board.seen[m], to.seen[m], if to.seen[m] > 0.0 { 12.0 } else { 24.0 }, 0.01, dt)
-        s.board.open[m] = if s.board.seen[m] == 0.0 { to.open[m] } else { approach(s.board.open[m], to.open[m], 16.0, 0.005, dt) }
-        if s.board.held != .Some(m) { s.board.row[m] = approach(s.board.row[m], to.row[m], 20.0, 0.25, dt) }
+        let goal = to.spot[m]
+        let now = s.board.spot[m]
+        let hidden = now.seen == 0.0
+        s.board.spot[m] = Spot {
+            y: if hidden { goal.y } else { approach(now.y, goal.y, 16.0, 0.25, dt) }
+            seen: approach(now.seen, goal.seen, if goal.seen > 0.0 { 12.0 } else { 24.0 }, 0.01, dt)
+            open: if hidden { goal.open } else { approach(now.open, goal.open, 16.0, 0.005, dt) }
+            row: if s.board.held == .Some(m) { now.row } else { approach(now.row, goal.row, 20.0, 0.25, dt) }
+        }
     }
     s.board.tall = approach(s.board.tall, to.tall, 16.0, 0.25, dt)
     s.board.list = approach(s.board.list, to.list, 16.0, 0.01, dt)
     s.board.tab = approach(s.board.tab, to.tab, 16.0, 0.01, dt)
+    scroll_list(mut s.board, 0.0)
+    s.board.scroll = approach(s.board.scroll, s.board.scroll_to, 20.0, 0.25, dt)
 }
 
 fn settle_board(mut s: State) { glide_board(mut s, 1000.0) }
 
 fn board_moving(s: State) -> bool {
     let to = plan(s)
-    if s.board.held is .Some(_) || s.board.tall != to.tall || s.board.list != to.list || s.board.tab != to.tab { return true }
-    for m in 0..MODULES {
-        if s.board.seen[m] != to.seen[m] || s.board.y[m] != to.y[m] || s.board.open[m] != to.open[m] || s.board.row[m] != to.row[m] { return true }
-    }
-    false
+    let b = s.board
+    if b.held is .Some(_) || b.tall != to.tall || b.list != to.list || b.tab != to.tab || b.scroll != b.scroll_to { return true }
+    b.spot != to.spot
 }
 
 fn lift_row(mut b: Board, m: u64) {
     b.held = .Some(m)
-    b.held_from = b.row[m]
+    b.held_from = b.spot[m].row
     b.carried = false
 }
 
@@ -112,8 +92,8 @@ fn move_row(mut b: Board, by: f32) {
     let .Some(m) = b.held else { return }
     if by.abs() >= 3.0 { b.carried = true }
     if !b.carried { return }
-    b.row[m] = std.f32.clamp(b.held_from + by, ROWS_Y, ROWS_Y + 5.0 * ROW_H)
-    let to = ((b.row[m] - ROWS_Y) / ROW_H + 0.5).to_u64()
+    b.spot[m].row = std.f32.clamp(b.held_from + by, ROWS_Y, ROWS_Y + (MODULES - 1).to_f32() * ROW_H)
+    let to = ((b.spot[m].row - ROWS_Y) / ROW_H + 0.5).to_u64()
     let at: u64 = 0
     for i in 0..MODULES { if b.order[i] == m { at = i } }
     while at < to {
@@ -142,7 +122,7 @@ fn rank(b: Board, m: u64) -> u64 {
     let n: u64 = 0
     for other in b.order {
         if other == m { return n }
-        if other >= CPU && chosen(b, other) { n += 1 }
+        if is_meter(other) && chosen(b, other) { n += 1 }
     }
     n
 }

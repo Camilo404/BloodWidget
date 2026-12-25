@@ -43,7 +43,7 @@ test "folding looks the same at any frame rate" {
 }
 
 test "the gauge fits whatever modules show" {
-    for bits in 0u64..64 {
+    for bits in 0u64..(1 << MODULES) {
         for (dock_x, dock_y) in [(1i32, 0i32), (0, -1), (1, -1), (-1, 1), (0, ON_BAR)] {
             let s = folded(Place { dock_x, dock_y })
             for m in 0..MODULES { s.board.shown[m] = bits >> m & 1 == 1 }

@@ -109,3 +109,9 @@ test "a reading says its figure apart from the words" {
     push(mut h, 20.0)
     assert peak(h) == 60.0
 }
+
+test "a card that does not tell its whole memory shows only what is in use" {
+    let v = Vitals { now: Sample { gpu: 40.0, vram_used_gb: 1.24, gpu_temp: 51.0 } }
+    let told = note(v, GPU, true)
+    assert told.figure == "1.2" && told.after == " GB  51°C"
+}

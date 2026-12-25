@@ -37,7 +37,8 @@ Then open BloodWidget from the app launcher. It needs a graphics driver with Vul
 - **Meters:** CPU, RAM, GPU and network use, with the busiest program. One shows its last minute as a graph and the others are bars; click a bar to open its graph instead. They turn red when use or GPU heat stays high; you choose the limits.
 - **Cat:** it walks along the open graph, dances to the music and sleeps at night. It can be sent away.
 - **Ambient mode:** after 2, 5 or 10 minutes without touching the PC, the clock, the sky and the cover fill the screen where the widget is, and the music is handled there as in the widget. The pointer hides when it stays still; Esc or the X brings everything back. The moon in the top bar starts it at once. It waits while a full-screen app is open there or a program keeps the display on, such as a video. It is off until you turn it on in the settings.
-- **Settings:** one page to choose and reorder the parts, and another for the clock format, the ambient mode, the alarms, the language (English or Spanish), starting with the PC, and notices of new versions.
+- **Settings:** one page to choose and reorder the parts, and another for the clock format, the ambient mode, the alarms, the language (English or Spanish), starting with the PC, and notices of new versions. Scroll, or drag the bar at the right, to see them all.
+- **Finding it:** open it again and the widget that is already running unfolds and comes to the front for a few seconds.
 - **Out of the way:** keep it on top or on the desktop. On top, it hides behind full-screen apps. It follows the setting of the system for animations.
 
 | On the music | What it does |
@@ -48,7 +49,7 @@ Then open BloodWidget from the app launcher. It needs a graphics driver with Vul
 | Click the bar under the sound | Jump to that moment, if the player allows it |
 | Click the drawing of the sound | Change the drawing |
 
-GPU readings come from the NVIDIA driver, or from the Windows performance counters for other cards, where the temperature may be missing. On Linux they come from the NVIDIA driver or from the kernel for AMD cards; Intel cards are not read. In a laptop with two cards, the widget lets the NVIDIA one sleep and shows the other meanwhile.
+GPU readings come from the NVIDIA driver, or from the Windows performance counters for other cards, where the temperature may be missing. On Linux they come from the NVIDIA driver or from the kernel for AMD and Intel cards. For Intel, the use and the memory are what your own programs say they take, so what other users run is not counted; it needs Linux 5.19 or later, and the temperature is missing in most of them. In a laptop with two cards, the widget lets the NVIDIA one sleep and shows the other meanwhile.
 
 ## Privacy
 

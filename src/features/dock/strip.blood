@@ -36,7 +36,7 @@ fn side_strip(s: State) -> Strip {
     Strip {
         art: ui.Rect.new(g.x + (g.w - wide) * 0.5, top + (SIDE_ART - tall) * 0.5, wide, tall)
         sound: ui.Rect.new(g.x + 6.0, top + down, SIDE_ART, STRIP_ART)
-        first: top + s.board.seen[MUSIC] * SIDE_SONG
+        first: top + s.board.spot[MUSIC].seen * SIDE_SONG
         pitch: SIDE_METER
         middle: g.x + g.w * 0.5
     }
@@ -53,7 +53,7 @@ fn flat_least(s: State) -> f32 {
 fn flat_strip(s: State) -> Strip {
     let g = gauge(s)
     let n = meters(s.board)
-    let seen = s.board.seen[MUSIC]
+    let seen = s.board.spot[MUSIC].seen
     let gaps = std.f32.max(n.to_f32() - 1.0, 0.0)
     let last = g.w - flat_end(n)
     let below = folded_clock(s) && !on_taskbar(s)

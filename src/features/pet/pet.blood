@@ -58,7 +58,7 @@ fn pet_hand(s: State) -> Option<(f32, f32)> {
     let .Some((x, y)) = s.attention.hand else { return .None }
     let .Some(m) = pet_home(s) else { return .None }
     if !pet_seen(s) || s.board.list > 0.0 { return .None }
-    .Some((x - card(s).x - PAD - s.pet.x, y - s.board.y[m] - 24.0 - s.pet.y))
+    .Some((x - card(s).x - PAD - s.pet.x, y - s.board.spot[m].y - 24.0 - s.pet.y))
 }
 
 fn on_pet(s: State) -> bool {

@@ -1,5 +1,8 @@
 namespace testblood
 
+const CALL_STAY: f64 = 3000.0
+const HOP: f32 = 600.0
+
 fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, Windows } {
     if s.ambient.on && !(msg is .Tick) && !(msg is .Frame) && !(msg is .Wake) { s.ambient.moved_ms = Windows.now_ms() }
     match move msg {
@@ -17,11 +20,12 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
         }
         .Dropped => {
             land(mut s.dock, Windows.screen(true), s.board.tall)
-            keep_place(s.dock.place)
+            keep_place(s)
         }
         .ToggleOnTop => {
             s.dock.place.on_top = !s.dock.place.on_top
-            keep_place(s.dock.place)
+            s.raised = false
+            keep_place(s)
         }
         .PlayPause => {
             s.now_ms = Windows.now_ms()
@@ -43,9 +47,14 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
         .Arrange => {
             s.board.editing = !s.board.editing
             s.board.held = .None
+            s.board.scroll_to = 0.0
             s.autostart = Windows.autostart()
         }
-        .Tab { options } => s.board.options = options
+        .Tab { options } => {
+            s.board.options = options
+            s.board.scroll_to = 0.0
+        }
+        .Scroll { by } => scroll_list(mut s.board, by)
         .OpenMeter { m } => {
             s.board.lead = m
             let _ = save_prefs(s)
@@ -73,9 +82,20 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
     }
 }
 
-fn keep_place(p: Place) needs { std.sys.Env, std.sys.Fs, Windows } {
-    Windows.set_level(level_of(p))
-    let _ = save_place(p)
+fn keep_place(s: State) needs { std.sys.Env, std.sys.Fs, Windows } {
+    Windows.set_level(level_now(s))
+    let _ = save_place(s.dock.place)
+}
+
+fn level_now(s: State) -> Level { if s.raised && level_of(s.dock.place) == .Desktop { .Top } else { level_of(s.dock.place) } }
+
+fn answer_call(mut s: State) needs { Windows } {
+    if s.ambient.on { leave_rest(mut s) }
+    if !s.dock.dragging && !sliding(s) { s.dock.slip_y = ui.motion.Pose { x: 0.0, v: if s.dock.place.dock_y < 0 { HOP } else { 0.0 - HOP } } }
+    s.raised = true
+    s.attention.awake = true
+    s.attention.touched = false
+    s.attention.seen_ms = s.now_ms + CALL_STAY
 }
 
 fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
@@ -90,13 +110,15 @@ fn on_tick(mut s: State) needs { std.sys.Clock, Windows } {
     s.calm = Windows.calm()
     look_for_release(mut s)
     hear(mut s, s.now_ms)
-    s.hidden = level_of(s.dock.place) != .Desktop && Windows.covered()
+    if Windows.called() { answer_call(mut s) }
+    if !s.attention.awake { s.raised = false }
+    s.hidden = !s.raised && level_of(s.dock.place) != .Desktop && Windows.covered()
     if s.hidden { ignore(mut s.attention) }
     watch_rest(mut s)
     watch_meteors(mut s)
     tend_pet(mut s)
     if Windows.pointer().down == 0 && !s.dock.dragging && !sliding(s) { keep_on_screen(mut s.dock, Windows.screen(on_bar(s.dock.place)), s.board.tall) }
-    Windows.set_level(level_of(s.dock.place))
+    Windows.set_level(level_now(s))
     fit_shape(mut s, true)
 }
 

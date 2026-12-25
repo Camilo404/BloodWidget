@@ -157,5 +157,6 @@ fn note(v: Vitals, m: u64, english: bool) -> Note {
         return if n.net_up < 0.0 { Note { before: say(english, "sin conexión", "offline") } } else { Note { before: say(english, "subida ", "upload "), figure: rate_text(n.net_up) } }
     }
     if n.gpu < 0.0 { return Note { before: say(english, "no disponible", "not available") } }
+    if n.vram_total_gb <= 0.0 { return Note { figure: tenths_text(n.vram_used_gb), after: " GB  ${temp_text(n.gpu_temp)}" } }
     gb_note(n.vram_used_gb, n.vram_total_gb, "  ${temp_text(n.gpu_temp)}")
 }

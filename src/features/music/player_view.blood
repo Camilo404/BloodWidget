@@ -13,7 +13,7 @@ fn cover_size(s: State) -> ui.Size {
 fn song_bar(s: State) -> ui.Rect {
     let at = card(s)
     let left = at.x + PAD + cover_size(s).w + 12.0
-    ui.Rect.new(left, at.y + s.board.y[MUSIC] + COVER_H - 9.0, at.x + at.w - PAD - left, 14.0)
+    ui.Rect.new(left, at.y + s.board.spot[MUSIC].y + COVER_H - 9.0, at.x + at.w - PAD - left, 14.0)
 }
 
 fn drawing_spot(s: State) -> ui.Rect {
@@ -221,7 +221,7 @@ fn song_words(mut v: ui.View<Msg>, s: State, at: SongLines, faint: ui.StyleId, h
 }
 
 fn player_view(mut v: ui.View<Msg>, s: State) {
-    let whole = s.board.seen[MUSIC] * (1.0 - s.board.list)
+    let whole = s.board.spot[MUSIC].seen * (1.0 - s.board.list)
     let shown = whole * open_part(s)
     let kept = if on_strip(s) { whole } else { shown }
     if kept < 0.01 { return }
@@ -229,7 +229,7 @@ fn player_view(mut v: ui.View<Msg>, s: State) {
     let track = s.player.track
     let at = card(s)
     let art = cover_size(s)
-    let spot = ui.Rect.new(at.x + PAD, at.y + s.board.y[MUSIC], art.w, art.h)
+    let spot = ui.Rect.new(at.x + PAD, at.y + s.board.spot[MUSIC].y, art.w, art.h)
     let faint = faded(mut v, shown)
     let color = accent(s)
     let ready = shown > 0.7 && track.state != NOTHING

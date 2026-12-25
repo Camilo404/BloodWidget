@@ -57,13 +57,46 @@ fn list_view(mut v: ui.View<Msg>, s: State) {
     let shown = s.board.list * open_part(s)
     if shown < 0.01 { return }
     tabs_view(mut v, s, faded(mut v, shown))
+    let page = ui.Rect.new(0.0, LIST_TOP, WIDTH, std.f32.max(s.board.tall - LIST_TOP - LIST_END, 1.0))
+    v.row("list", room(page, ui.StyleId.none(), .Start)) { mut v =>
+        let cut = v.style(ui.Style { clip_children: true })
+        v.row("page", ui.Box { w: .Fixed(page.w), h: .Fixed(page.h), align: .End, style: cut }) { mut v =>
+            v.stack("sheet", ui.Box { w: .Fixed(page.w), h: .Fixed(page.h + s.board.scroll) }) { mut v => sheet_view(mut v, s, shown) }
+        }
+        v.on_input { move e =>
+            match e.kind {
+                .Wheel { dy, .. } => if s.board.editing { .Send(.Scroll { by: dy }) } else { .Take }
+                _ => .Pass
+            }
+        }
+    }
+    let most = most_scroll(s.board)
+    if most > 0.0 && s.board.editing { scroll_bar(mut v, page, s.board.scroll / most, page.h / (page.h + most), shown) }
+}
+
+fn scroll_bar(mut v: ui.View<Msg>, page: ui.Rect, at: f32, part: f32, shown: f32) {
+    let spot = ui.Rect.new(WIDTH - 10.0, page.y + 6.0, 8.0, page.h - 8.0)
+    let long = spot.h * part
+    let top = (spot.h - long) * at
+    v.row("bar", room(spot, faded(mut v, shown), .Start)) { mut v =>
+        v.stack("touch", ui.Box { w: .Fixed(spot.w), h: .Fixed(spot.h) }) { mut v =>
+            v.canvas("ink", ui.Size { w: spot.w, h: spot.h }) { mut c, _ =>
+                line(mut c, 4.0, 0.0, 4.0, spot.h, pen(1.0, gray(44)))
+                line(mut c, 4.0, top, 4.0, top + long, pen(DOT, gray(150)))
+            }
+            v.on_drag { ev => if ev.kind is .Move { .Some(.Scroll { by: ev.dy / part }) } else { .None } }
+        }
+    }
+}
+
+fn sheet_view(mut v: ui.View<Msg>, s: State, shown: f32) {
     let parts = shown * (1.0 - ramp(s.board.tab, 0.0, 0.5))
     let options = shown * ramp(s.board.tab, 0.5, 1.0)
     let calm = letters(mut v, dim(), mono())
     let mark = letters(mut v, accent(s), mono())
     let bright = letters(mut v, ink(), mono())
     if parts > 0.01 {
-        v.row("how", room(ui.Rect.new(PAD, 74.0, 260.0, 18.0), faded(mut v, parts), .Start)) { mut v =>
+        v.row("how", room(on_sheet(PAD, 74.0, 260.0, 18.0), faded(mut v, parts), .Start)) { mut v =>
             v.text("what", say(s.english, "arrastra: orden. ", "drag: order. "), calm)
             v.text("mark", "▸ ", mark)
             v.text("text", say(s.english, "clic: ver u ocultar", "click: show or hide"), bright)
@@ -74,15 +107,17 @@ fn list_view(mut v: ui.View<Msg>, s: State) {
     if options > 0.01 {
         let faint = faded(mut v, options)
         for i in 0..3 {
-            v.row(GROUP_KEYS[i], room(ui.Rect.new(PAD, GROUP_Y[i], 260.0, 18.0), faint, .Start)) { mut v => v.text("text", group_name(s.english, i), calm) }
+            v.row(GROUP_KEYS[i], room(on_sheet(PAD, GROUP_Y[i], 260.0, 18.0), faint, .Start)) { mut v => v.text("text", group_name(s.english, i), calm) }
         }
-        v.row("change", room(ui.Rect.new(PAD, GROUP_Y[0], 260.0, 18.0), faint, .End)) { mut v =>
+        v.row("change", room(on_sheet(PAD, GROUP_Y[0], 260.0, 18.0), faint, .End)) { mut v =>
             v.text("mark", "▸ ", mark)
             v.text("text", say(s.english, "clic cambia", "click changes"), bright)
         }
         for row in 0..CHOICES { choice_row(mut v, s, row, options) }
     }
 }
+
+fn on_sheet(x: f32, y: f32, w: f32, h: f32) -> ui.Rect { ui.Rect.new(x, y - LIST_TOP, w, h) }
 
 fn choice_row(mut v: ui.View<Msg>, s: State, row: u64, shown: f32) {
     let style = v.style(ui.Style { bg: .Some(ground()), hover_bg: .Some(gray(22)), opacity: shown })
@@ -92,7 +127,7 @@ fn choice_row(mut v: ui.View<Msg>, s: State, row: u64, shown: f32) {
     let color = accent(s)
     let told: f32 = if switch_of(s, row) is .Some(_) { 140.0 } else { 70.0 }
     let inside = ui.Box { w: .Fixed(WIDTH - 20.0), h: .Fixed(CHOICE_H), pad: ui.Insets.xy(10.0, 0.0), align: .Center, style }
-    v.row(CHOICE_KEYS[row], room(ui.Rect.new(10.0, CHOICE_Y[row], WIDTH - 20.0, CHOICE_H), ui.StyleId.none(), .Start)) { mut v =>
+    v.row(CHOICE_KEYS[row], room(on_sheet(10.0, CHOICE_Y[row], WIDTH - 20.0, CHOICE_H), ui.StyleId.none(), .Start)) { mut v =>
         v.row("row", inside) { mut v =>
             v.text_box("name", choice_name(s.english, row), .Fixed(78.0), .Hug, name)
             v.text_box("hint", choice_hint(s.english, row), .Fixed(told), .Hug, words)
@@ -121,9 +156,9 @@ fn list_row(mut v: ui.View<Msg>, s: State, m: u64, shown: f32) {
     let number = letters(mut v, gold(), mono())
     let name = letters(mut v, if on { ink() } else { dim() }, strong(13.0))
     let words = letters(mut v, dim(), mono())
-    let place = ((s.board.row[m] - ROWS_Y) / ROW_H + 1.5).to_i64()
+    let place = ((s.board.spot[m].row - ROWS_Y) / ROW_H + 1.5).to_i64()
     let inside = ui.Box { w: .Fixed(WIDTH - 20.0), h: .Fixed(ROW_H), pad: ui.Insets.xy(10.0, 0.0), align: .Center, style: row }
-    v.row(KEYS[m], room(ui.Rect.new(10.0, s.board.row[m], WIDTH - 20.0, ROW_H), ui.StyleId.none(), .Start)) { mut v =>
+    v.row(EACH[m].key, room(on_sheet(10.0, s.board.spot[m].row, WIDTH - 20.0, ROW_H), ui.StyleId.none(), .Start)) { mut v =>
         v.row("row", inside) { mut v =>
             v.canvas_static("grip", ui.Size { w: 16.0, h: 10.0 }) { mut c => paint_grip(held, mut c) }
             v.text_box("number", two(place), .Fixed(26.0), .Hug, number)

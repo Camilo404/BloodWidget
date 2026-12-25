@@ -51,7 +51,7 @@ test "without a song the gauge is only as wide as its numbers, and it grows with
             assert gauge(s).w == WIDTH
             let last: f32 = 0.0
             for step in 0..21 {
-                s.board.seen[MUSIC] = step.to_f32() / 20.0
+                s.board.spot[MUSIC].seen = step.to_f32() / 20.0
                 let g = gauge(s)
                 let k = strip(s)
                 assert g.w >= last && g.w <= WIDTH && k.art.w >= 0.0 && k.sound.w >= 0.0
@@ -91,7 +91,7 @@ test "the cover never leaves the card while it folds" {
         for _ in 0..200 {
             animate(mut s, 0.008)
             let at = card(s)
-            let art = onto_strip(s, ui.Rect.new(at.x + PAD, at.y + s.board.y[MUSIC], COVER_H, COVER_H), strip(s).art)
+            let art = onto_strip(s, ui.Rect.new(at.x + PAD, at.y + s.board.spot[MUSIC].y, COVER_H, COVER_H), strip(s).art)
             assert art.x >= at.x && art.y >= at.y && art.bottom() <= at.bottom()
         }
         assert shut(s) == 1.0

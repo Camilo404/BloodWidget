@@ -2,8 +2,10 @@
 #include "meters.c"
 #include "cover.c"
 #include "hypr.c"
+#include "clients.c"
 #include "meters.h"
 #include <stdio.h>
+#include <sys/stat.h>
 
 static int checks, failures;
 
@@ -16,7 +18,8 @@ static void check(int ok, const char *what, const char *where, int line) {
     printf("failed %s (native/linux/tests.c:%d): %s\n", where, line, what);
 }
 
-double now_ms(void) { return 0.0; }
+static double clock_ms;
+double now_ms(void) { return clock_ms; }
 
 static bool near_to(float a, float b, float slack) { return fabsf(a - b) <= slack; }
 
@@ -119,6 +122,87 @@ static void broken_covers_are_refused(void) {
     free(a.bytes);
 }
 
+#define INTEL_CARD "0000:00:02.0"
+
+static const char I915[] =
+    "pos:\t0\nflags:\t02100002\ndrm-driver:\ti915\ndrm-client-id:\t7\ndrm-pdev:\t0000:00:02.0\n"
+    "drm-total-system0:\t96 MiB\ndrm-shared-system0:\t32 MiB\ndrm-active-system0:\t0\ndrm-resident-system0:\t64 MiB\n"
+    "drm-engine-render:\t%llu ns\ndrm-engine-copy:\t0 ns\ndrm-engine-video:\t%llu ns\ndrm-engine-capacity-video:\t2\n";
+static const char XE[] =
+    "drm-driver:\txe\ndrm-client-id:\t9\ndrm-pdev:\t0000:03:00.0\ndrm-resident-vram0:\t2048 KiB\n"
+    "drm-cycles-rcs:\t%llu\ndrm-total-cycles-rcs:\t%llu\ndrm-cycles-ccs:\t0\ndrm-total-cycles-ccs:\t100\ndrm-engine-capacity-ccs:\t4\n";
+
+static void programs_tell_what_they_use_of_the_card(void) {
+    char text[1024];
+    Client c;
+    snprintf(text, sizeof text, I915, 5000ull, 70ull);
+    CHECK(client_in(text, INTEL_CARD, &c) && c.id == 7 && c.engine_count == 3 && c.bytes == 48ull << 20);
+    CHECK(!strcmp(c.engines[0].name, "render") && c.engines[0].busy == 5000 && c.engines[2].busy == 70 && c.engines[2].count == 2);
+    CHECK(!client_in(text, "0000:03:00.0", &c));
+    snprintf(text, sizeof text, XE, 25ull, 100ull);
+    CHECK(client_in(text, "0000:03:00.0", &c) && c.id == 9 && c.engines[0].busy == 25 && c.engines[0].all == 100 && c.bytes == 2ull << 20);
+    static const char *const damaged[] = { "", "\n\n", "drm-", "drm-pdev:", "drm-pdev:\t0000:00:02.0", "drm-client-id:\t1\n", "drm-engine-:\t1 ns\ndrm-engine-a-name-that-is-too-long:\t1" };
+    for (size_t i = 0; i < sizeof damaged / sizeof *damaged; i++) CHECK(!client_in(damaged[i], INTEL_CARD, &c));
+}
+
+static void write_client(const char *proc, int id, int file, const char *target, const char *text) {
+    char path[256];
+    snprintf(path, sizeof path, "%s/%d", proc, id);
+    mkdir(path, 0700);
+    snprintf(path, sizeof path, "%s/%d/fd", proc, id);
+    mkdir(path, 0700);
+    snprintf(path, sizeof path, "%s/%d/fdinfo", proc, id);
+    mkdir(path, 0700);
+    snprintf(path, sizeof path, "%s/%d/fd/%d", proc, id, file);
+    unlink(path);
+    CHECK(symlink(target, path) == 0);
+    snprintf(path, sizeof path, "%s/%d/fdinfo/%d", proc, id, file);
+    FILE *f = fopen(path, "w");
+    CHECK(f != NULL);
+    if (!f) return;
+    fputs(text, f);
+    fclose(f);
+}
+
+static void the_card_is_as_busy_as_its_busiest_engine(void) {
+    char proc[] = "/tmp/widget-tests-XXXXXX", text[1024], other[1024], clean[64];
+    CHECK(mkdtemp(proc) != NULL);
+    Clients last = { 0 }, now = { 0 };
+    clock_ms = 1000.0;
+    snprintf(text, sizeof text, I915, 1000000000ull, 0ull);
+    write_client(proc, 10, 3, "/dev/dri/renderD128", text);
+    write_client(proc, 10, 4, "/dev/dri/renderD128", text);
+    write_client(proc, 11, 3, "/dev/dri/card0", text);
+    write_client(proc, 12, 3, "/tmp/file", "drm-pdev:\t0000:00:02.0\ndrm-client-id:\t99\n");
+    snprintf(other, sizeof other, XE, 0ull, 100ull);
+    write_client(proc, 13, 3, "/dev/dri/renderD129", other);
+    CHECK(clients_of(proc, INTEL_CARD, &last) && last.count == 1);
+    clock_ms = 2000.0;
+    snprintf(text, sizeof text, I915, 1300000000ull, 1000000000ull);
+    for (int id = 10; id < 12; id++) write_client(proc, id, 3, "/dev/dri/renderD128", text);
+    write_client(proc, 10, 4, "/dev/dri/renderD128", text);
+    CHECK(clients_of(proc, INTEL_CARD, &now) && now.count == 1);
+    CHECK(near_to(use_between(&last, &now), 50.0f, 0.01f));
+    Clients spare = last;
+    last = now;
+    now = spare;
+    clock_ms = 3000.0;
+    snprintf(text, sizeof text, I915, 1200000000ull, 1000000000ull);
+    for (int id = 10; id < 12; id++) write_client(proc, id, 3, "/dev/dri/renderD128", text);
+    write_client(proc, 10, 4, "/dev/dri/renderD128", text);
+    CHECK(clients_of(proc, INTEL_CARD, &now) && use_between(&last, &now) == 0.0f && now.items[0].engines[0].busy == 1300000000ull);
+    CHECK(clients_of(proc, "0000:03:00.0", &last) && last.count == 1);
+    snprintf(other, sizeof other, XE, 30ull, 200ull);
+    write_client(proc, 13, 3, "/dev/dri/renderD129", other);
+    CHECK(clients_of(proc, "0000:03:00.0", &now) && near_to(use_between(&last, &now), 30.0f, 0.01f));
+    CHECK(!clients_of("/nowhere", INTEL_CARD, &now));
+    free(last.items);
+    free(now.items);
+    clock_ms = 0.0;
+    snprintf(clean, sizeof clean, "rm -r %s", proc);
+    CHECK(system(clean) == 0);
+}
+
 int main(void) {
     a_tone_lights_its_own_band();
     monitors_are_measured_without_their_scale();
@@ -127,6 +211,8 @@ int main(void) {
     use_is_what_changed_between_two_readings();
     covers_keep_their_useful_part();
     broken_covers_are_refused();
+    programs_tell_what_they_use_of_the_card();
+    the_card_is_as_busy_as_its_busiest_engine();
     printf("%d native checks, %d failed\n", checks, failures);
     return failures != 0;
 }

@@ -123,10 +123,10 @@ fn pet_hop(p: Pet, now: f64) -> f32 {
 fn pet_view(mut v: ui.View<Msg>, s: State) {
     if !pet_seen(s) { return }
     let .Some(m) = pet_home(s) else { return }
-    let seen = open_part(s) * s.board.seen[m] * ramp(s.board.open[m], 0.6, 1.0) * (1.0 - s.board.list)
+    let seen = open_part(s) * s.board.spot[m].seen * ramp(s.board.spot[m].open, 0.6, 1.0) * (1.0 - s.board.list)
     if seen < 0.01 { return }
     let size = ui.Size { w: GRAPH_W, h: GRAPH_H + PET_ROOM }
-    let at = ui.Rect.new(card(s).x + PAD, s.board.y[m] + 24.0 - PET_ROOM, size.w, size.h)
+    let at = ui.Rect.new(card(s).x + PAD, s.board.spot[m].y + 24.0 - PET_ROOM, size.w, size.h)
     let color = accent(s)
     let f = pet_fur(s, m)
     let x = std.f32.floor(s.pet.x)

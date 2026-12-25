@@ -4,6 +4,7 @@ fn on_list_only(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds
     match move msg {
         .Arrange => s.board.editing = !s.board.editing
         .Tab { options } => s.board.options = options
+        .Scroll { by } => scroll_list(mut s.board, by)
         .OpenMeter { m } => s.board.lead = m
         .ToggleModule { m } => s.board.shown[m] = !s.board.shown[m]
         .LiftRow { m } => lift_row(mut s.board, m)
@@ -70,7 +71,7 @@ test "the tabs change what the settings show" {
         w.input_with(mut s, .Up { x, y: 52.0 }, draw, on_list_only)
         assert s.board.options == options
         settle_board(mut s)
-        assert s.board.tall == (if options { OPTIONS_H } else { PARTS_H })
+        assert s.board.tall == std.f32.min(list_tall(s.board), LIST_H)
     }
 }
 
@@ -89,15 +90,65 @@ test "a click on a closed meter opens it, and a drag from it moves the widget" {
     let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
     let sh = ui.FakeShell {}
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    let y = s.board.y[RAM] + 12.0
+    let y = s.board.spot[RAM].y + 12.0
     w.input_with(mut s, .Down { x: 100.0, y }, draw, on_list_only)
     w.input_with(mut s, .Up { x: 100.0, y }, draw, on_list_only)
     assert s.board.lead == RAM && s.dock.place.x == START_X
     settle_board(mut s)
     let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
-    let y = s.board.y[NET] + 12.0
+    let y = s.board.spot[NET].y + 12.0
     w.input_with(mut s, .Down { x: 100.0, y }, draw, on_list_only)
     w.input_with(mut s, .Move { x: 130.0, y: y + 10.0 }, draw, on_list_only)
     w.input_with(mut s, .Up { x: 130.0, y: y + 10.0 }, draw, on_list_only)
     assert s.board.lead == RAM && s.dock.place.x > START_X
+}
+
+test "the wheel moves the options under the tabs, and what is out of sight cannot be clicked" {
+    let s = State {}
+    s.board.editing = true
+    s.board.options = true
+    settle_board(mut s)
+    let most = most_scroll(s.board)
+    assert most > 0.0 && s.board.tall == LIST_H
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Wheel { x: 100.0, y: 200.0, dy: 24.0 }, draw, on_list_only)
+    assert s.board.scroll_to == 24.0 && board_moving(s)
+    w.input_with(mut s, .Wheel { x: 100.0, y: 200.0, dy: 900.0 }, draw, on_list_only)
+    settle_board(mut s)
+    assert s.board.scroll == most && !board_moving(s)
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let day24 = s.day24
+    let gone = CHOICE_Y[HOURS] + 0.5 * CHOICE_H - most
+    assert gone < LIST_TOP
+    w.input_with(mut s, .Down { x: 100.0, y: gone }, draw, on_list_only)
+    w.input_with(mut s, .Up { x: 100.0, y: gone }, draw, on_list_only)
+    assert s.day24 == day24
+    let y = CHOICE_Y[UPDATES] + 0.5 * CHOICE_H - most
+    w.input_with(mut s, .Down { x: 100.0, y }, draw, on_list_only)
+    w.input_with(mut s, .Up { x: 100.0, y }, draw, on_list_only)
+    assert s.updates && s.dock.place.x == START_X
+    w.input_with(mut s, .Wheel { x: 100.0, y: 200.0, dy: -900.0 }, draw, on_list_only)
+    assert s.board.scroll_to == 0.0
+}
+
+test "the bar of the scroll can be dragged, and a list that fits has none" {
+    let s = State {}
+    s.board.editing = true
+    s.board.options = true
+    settle_board(mut s)
+    let w = ui.Scene.open<Msg>(256, WIDTH, WINDOW_H)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    w.input_with(mut s, .Down { x: WIDTH - 6.0, y: 100.0 }, draw, on_list_only)
+    w.input_with(mut s, .Move { x: WIDTH - 6.0, y: 130.0 }, draw, on_list_only)
+    w.input_with(mut s, .Up { x: WIDTH - 6.0, y: 130.0 }, draw, on_list_only)
+    assert s.board.scroll_to > 30.0 && s.dock.place.x == START_X
+    s.board.options = false
+    settle_board(mut s)
+    assert most_scroll(s.board) == 0.0 && s.board.scroll == 0.0 && s.board.tall == PARTS_H
+    scroll_list(mut s.board, 50.0)
+    assert s.board.scroll_to == 0.0
 }

@@ -30,10 +30,17 @@ static HWND own_window(void) {
 
 static HMONITOR monitor_of(HWND w) { return MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST); }
 
+static HANDLE call;
+
 int widget_first_instance(void) {
     HANDLE m = CreateMutexW(NULL, FALSE, L"Local\\BloodWidget.SingleInstance");
-    return !(m && GetLastError() == ERROR_ALREADY_EXISTS);
+    BOOL first = !(m && GetLastError() == ERROR_ALREADY_EXISTS);
+    call = CreateEventW(NULL, FALSE, FALSE, L"Local\\BloodWidget.Show");
+    if (!first && call) SetEvent(call);
+    return first;
 }
+
+int widget_called(void) { return call && WaitForSingleObject(call, 0) == WAIT_OBJECT_0; }
 
 static float scale_of(HWND w) { return (float)GetDpiForWindow(w) / 96.0f; }
 

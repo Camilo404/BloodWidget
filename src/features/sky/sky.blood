@@ -20,7 +20,7 @@ fn sky_look(s: State) -> Option<Look> {
     .Some(Look { minute, beat, age: s.moon.age, glow: accent_rgb(s), shade: shade_at(s.moon, s.utc) })
 }
 
-fn sky_seen(s: State) -> bool { resting(s) || !s.hidden && open_part(s) > 0.01 && s.board.seen[CLOCK] * (1.0 - s.board.list) > 0.01 }
+fn sky_seen(s: State) -> bool { resting(s) || !s.hidden && open_part(s) > 0.01 && s.board.spot[CLOCK].seen * (1.0 - s.board.list) > 0.01 }
 
 @derive(Copy)
 struct Heavens { sunny: bool, x: f32, y: f32, day: f32, dusk: f32 }

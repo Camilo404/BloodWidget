@@ -85,7 +85,7 @@ fn drift(now: f64) -> (f32, f32) { (std.f32.sin((now / 97000.0).to_f32()) * 12.0
 fn scene(s: State) -> ui.Rect {
     let a = s.ambient
     let k = unit(a)
-    let (w, h) = (SCENE_W * k, mix(DAY_H + SKY.h, SCENE_H, s.board.seen[MUSIC]) * k)
+    let (w, h) = (SCENE_W * k, mix(DAY_H + SKY.h, SCENE_H, s.board.spot[MUSIC].seen) * k)
     let (dx, dy) = drift(s.now_ms)
     ui.Rect.new(on_pixel((a.at.w - w) * 0.5 + dx, a.scale), on_pixel((a.at.h - h) * 0.5 + dy, a.scale), w, h)
 }

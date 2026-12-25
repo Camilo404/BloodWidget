@@ -3,6 +3,7 @@ namespace testblood
 layer PretendWindows(now: f64, at: Pointer, hidden: bool, idle: f32, leave: bool): Windows {
     fn usage() -> Sample { Sample { cpu: 50.0 } }
     fn first_instance() -> bool { true }
+    fn called() -> bool { now == CALLED }
     fn covered() -> bool { hidden }
     fn set_level(_level: Level) {}
     fn now_ms() -> f64 { now }
@@ -28,6 +29,7 @@ layer PretendWindows(now: f64, at: Pointer, hidden: bool, idle: f32, leave: bool
     fn set_autostart(_on: bool) -> bool { true }
 }
 
+const CALLED: f64 = 70000.0
 const AWAY: Pointer = Pointer {}
 const ON_GAUGE: Pointer = Pointer { x: 220.0, y: 50.0, inside: 1 }
 
@@ -170,5 +172,33 @@ test "hiding a module is remembered" {
         let s = fresh(Place {}, Board {})
         send(mut s, .ToggleModule { m: RAM }, 1000.0, AWAY)
         assert !s.board.shown[RAM] && !load_board().shown[RAM]
+    }
+}
+
+test "opening it again shows the one that is running, and then it goes back" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
+        for place in [cornered(), Place { x: 900.0, y: 300.0, on_top: false }] {
+            let s = fresh(place, Board {})
+            send(mut s, .Tick, CALLED - 1000.0, AWAY)
+            assert !s.raised && !s.attention.awake && level_now(s) == level_of(place)
+            send(mut s, .Tick, CALLED, AWAY)
+            assert s.raised && s.attention.awake && level_now(s) == .Top && s.dock.slip_y.v != 0.0 && moving(s)
+            send(mut s, .Frame, CALLED + CALL_STAY, AWAY)
+            send(mut s, .Tick, CALLED + CALL_STAY, AWAY)
+            assert s.raised && s.attention.awake && fold_target(s) == 0.0
+            send(mut s, .Frame, CALLED + CALL_STAY + LINGER + 1.0, AWAY)
+            send(mut s, .Tick, CALLED + CALL_STAY + LINGER + 2.0, AWAY)
+            assert !s.raised && !s.attention.awake && level_now(s) == level_of(place)
+        }
+    }
+}
+
+test "a call goes over a full-screen app and ends the ambient mode" {
+    provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs, PretendWindows(CALLED, AWAY, true, 0.0, false) } {
+        let s = fresh(Place { x: 900.0, y: 300.0 }, Board {})
+        s.ambient.on = true
+        let cmds = ui.Cmds.new<Msg>()
+        update(mut s, .Tick, mut cmds)
+        assert !s.hidden && s.raised && !s.ambient.on
     }
 }

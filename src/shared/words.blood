@@ -1,9 +1,5 @@
 namespace testblood
 
-const TITLES: [str; 6] = ["RELOJ", "MÚSICA", "CPU", "RAM", "GPU", "RED"]
-const TITLES_EN: [str; 6] = ["CLOCK", "MUSIC", "CPU", "RAM", "GPU", "NET"]
-const HINTS: [str; 6] = ["hora y luna", "cuando suena algo", "uso y pico", "memoria en uso", "uso y calor", "bajada y subida"]
-const HINTS_EN: [str; 6] = ["time and moon", "while it plays", "use and peak", "memory in use", "use and heat", "down and up"]
 const CHOICE_NAMES: [str; 10] = ["HORA", "CPU/GPU", "RAM", "CALOR", "INICIO", "IDIOMA", "SONIDO", "GATO", "AMBIENTE", "AVISO"]
 const CHOICE_NAMES_EN: [str; 10] = ["TIME", "CPU/GPU", "RAM", "HEAT", "START", "LANGUAGE", "SOUND", "CAT", "AMBIENT", "UPDATES"]
 const CHOICE_HINTS: [str; 10] = ["formato", "uso desde", "uso desde", "GPU desde", "con el PC", "textos", "dibujo", "en la gráfica", "sin uso", "versión nueva"]
@@ -27,9 +23,9 @@ const SHOWER_NAMES_EN: [str; 8] = ["quadrantids", "lyrids", "eta aquariids", "pe
 
 fn say(english: bool, spanish_words: str, english_words: str) -> str { if english { english_words.clone() } else { spanish_words.clone() } }
 
-fn title_of(english: bool, m: u64) -> str { say(english, TITLES[m], TITLES_EN[m]) }
+fn title_of(english: bool, m: u64) -> str { say(english, EACH[m].title, EACH[m].title_en) }
 
-fn hint_of(english: bool, m: u64) -> str { say(english, HINTS[m], HINTS_EN[m]) }
+fn hint_of(english: bool, m: u64) -> str { say(english, EACH[m].hint, EACH[m].hint_en) }
 
 fn choice_name(english: bool, row: u64) -> str { say(english, CHOICE_NAMES[row], CHOICE_NAMES_EN[row]) }
 

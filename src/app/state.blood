@@ -8,6 +8,7 @@ namespace testblood
     ToggleOnTop
     Arrange
     Tab { options: bool }
+    Scroll { by: f32 }
     OpenMeter { m: u64 }
     ToggleModule { m: u64 }
     LiftRow { m: u64 }
@@ -42,6 +43,7 @@ pub struct State {
     busy: Busy = Busy {}
     busy_ms: f64 = 0.0
     hidden: bool = false
+    raised: bool = false
     calm: bool = false
     day24: bool = false
     english: bool = false

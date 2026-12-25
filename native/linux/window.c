@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define WIDGET "BloodWidget"
@@ -23,6 +24,8 @@
 enum { LAYER_BOTTOM = 1, LAYER_TOP = 2, LAYER_OVERLAY = 3 };
 enum { KEYS_NONE, KEYS_ALL };
 
+static int lock_file = -1;
+static struct timespec last_call;
 static Monitor monitors[MOST_MONITORS];
 static int monitor_count;
 static bool resting;
@@ -67,13 +70,29 @@ static const Monitor *own_monitor(BloodLinuxPanel *own) {
     return monitor_at(own->x + MIDDLE_X, own->y + MIDDLE_Y);
 }
 
+int widget_called(void);
+
 int widget_first_instance(void) {
     char path[512];
     const char *runtime = getenv("XDG_RUNTIME_DIR");
     snprintf(path, sizeof path, "%s/blood-widget.lock", runtime ? runtime : "/tmp");
-    int file = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    lock_file = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (on_hyprland()) blood_linux_panel_cursor_source(hypr_cursor);
-    return file < 0 || flock(file, LOCK_EX | LOCK_NB) == 0;
+    if (lock_file < 0) return 1;
+    if (flock(lock_file, LOCK_EX | LOCK_NB)) {
+        futimens(lock_file, NULL);
+        return 0;
+    }
+    widget_called();
+    return 1;
+}
+
+int widget_called(void) {
+    struct stat now;
+    if (lock_file < 0 || fstat(lock_file, &now)) return 0;
+    bool called = last_call.tv_sec && (now.st_mtim.tv_sec != last_call.tv_sec || now.st_mtim.tv_nsec != last_call.tv_nsec);
+    last_call = now.st_mtim;
+    return called;
 }
 
 int widget_covered(void) {

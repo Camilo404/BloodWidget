@@ -2,7 +2,7 @@ namespace testblood
 
 fn sky_spot(s: State) -> ui.Rect {
     let at = card(s)
-    ui.Rect.new(at.x + PAD, at.y + s.board.y[CLOCK], SKY.w, SKY.h)
+    ui.Rect.new(at.x + PAD, at.y + s.board.spot[CLOCK].y, SKY.w, SKY.h)
 }
 
 fn moon_note(s: State, dt: std.time.DateTime) -> str {

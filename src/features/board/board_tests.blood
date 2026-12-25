@@ -19,33 +19,33 @@ test "the tallest order of all the modules fills the window exactly" {
     assert s.board.tall == 418.0
     s.board.order = [CPU, CLOCK, RAM, MUSIC, GPU, NET]
     settle_board(mut s)
-    assert s.board.tall == WINDOW_H && PARTS_H < WINDOW_H && OPTIONS_H < WINDOW_H
+    assert s.board.tall == WINDOW_H && WINDOW_H == 426.0 && LIST_H == 336.0 && LIST_H <= WINDOW_H
 }
 
 test "modules make room for the music and close the gap after it" {
     let s = with_music()
-    assert s.board.y[MUSIC] == 126.0 && s.board.y[CPU] == 208.0 && s.board.seen[MUSIC] == 1.0
+    assert s.board.spot[MUSIC].y == 126.0 && s.board.spot[CPU].y == 208.0 && s.board.spot[MUSIC].seen == 1.0
     s.player.track.state = 0
     assert board_moving(s)
     for _ in 0..200 { glide_board(mut s, 0.008) }
-    assert !board_moving(s) && s.board.y[CPU] == 126.0 && s.board.tall == 336.0 && s.board.seen[MUSIC] == 0.0
+    assert !board_moving(s) && s.board.spot[CPU].y == 126.0 && s.board.tall == 336.0 && s.board.spot[MUSIC].seen == 0.0
 }
 
 test "a hidden module leaves no hole, and hiding all still leaves a card" {
     let s = State {}
     s.board.shown[CLOCK] = false
     settle_board(mut s)
-    assert s.board.y[CPU] == TOP && s.board.tall == 336.0 - TALL[CLOCK] - GAP
+    assert s.board.spot[CPU].y == TOP && s.board.tall == 336.0 - EACH[CLOCK].tall - GAP
     s.board.shown = [false; 6]
     settle_board(mut s)
-    assert s.board.tall == TOP + TALL[CLOCK] + PAD && gauge_clock(s.board)
+    assert s.board.tall == TOP + EACH[CLOCK].tall + PAD && gauge_clock(s.board)
 }
 
 test "without a GPU its meter leaves no hole and stays chosen for later" {
     let s = State {}
     s.board.no_gpu = true
     settle_board(mut s)
-    assert s.board.tall == 336.0 - SHUT_H - METER_GAP && s.board.seen[GPU] == 0.0
+    assert s.board.tall == 336.0 - SHUT_H - METER_GAP && s.board.spot[GPU].seen == 0.0
     assert meters(s.board) == 3 && s.board.shown[GPU] && parse_board(board_text(s.board)).shown[GPU]
     s.board.order = [4, 0, 1, 2, 3, 5]
     assert rank(s.board, CPU) == 0 && rank(s.board, RAM) == 1
@@ -60,7 +60,7 @@ test "a dragged row passes the others and stays inside the list" {
     move_row(mut b, -2.0 * ROW_H)
     assert b.order == [0, 1, 4, 2, 3, 5]
     move_row(mut b, -900.0)
-    assert b.order == [4, 0, 1, 2, 3, 5] && b.row[GPU] == ROWS_Y
+    assert b.order == [4, 0, 1, 2, 3, 5] && b.spot[GPU].row == ROWS_Y
     move_row(mut b, 900.0)
     assert b.order == [0, 1, 2, 3, 5, 4]
     b.held = .None
@@ -73,10 +73,19 @@ test "one meter is open at a time, and another takes over when it hides" {
     s.board.lead = GPU
     assert board_moving(s)
     for _ in 0..200 { glide_board(mut s, 0.008) }
-    assert !board_moving(s) && s.board.open == [0.0, 0.0, 0.0, 0.0, 1.0, 0.0] && s.board.tall == 336.0
+    assert !board_moving(s) && s.board.spot[GPU].open == 1.0 && s.board.spot[CPU].open == 0.0 && s.board.tall == 336.0
     s.board.no_gpu = true
     settle_board(mut s)
-    assert lead_of(s.board) == .Some(CPU) && s.board.open[CPU] == 1.0 && s.board.lead == GPU
+    assert lead_of(s.board) == .Some(CPU) && s.board.spot[CPU].open == 1.0 && s.board.lead == GPU
     s.board.shown = [true, true, false, false, false, false]
     assert lead_of(s.board) is .None
+}
+
+test "every module has its place in the board, a name of its own and a line in the settings" {
+    let b = Board {}
+    assert b.order.len == MODULES && b.shown.len == MODULES && b.spot.len == MODULES
+    for m in 0..MODULES {
+        assert b.order[m] == m && EACH[m].key.len() > 0 && EACH[m].tall >= SHUT_H && b.spot[m].row == ROWS_Y + m.to_f32() * ROW_H
+        for other in 0..m { assert EACH[m].key != EACH[other].key }
+    }
 }
