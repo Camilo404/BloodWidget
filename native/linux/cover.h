@@ -2,7 +2,7 @@
 #define WIDGET_LINUX_COVER_H
 #include <stdbool.h>
 #include <stddef.h>
-#include "../media/picture.h"
+#include "../shared/picture.h"
 
 typedef struct { unsigned int number, w, h, accent; } CoverNote;
 

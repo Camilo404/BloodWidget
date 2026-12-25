@@ -13,7 +13,7 @@ static void check(int ok, const char *what, const char *where, int line) {
     checks++;
     if (ok) return;
     failures++;
-    printf("failed %s (native/tests.c:%d): %s\n", where, line, what);
+    printf("failed %s (native/windows/tests.c:%d): %s\n", where, line, what);
 }
 
 static BOOL near_to(float a, float b, float slack) { return fabsf(a - b) <= slack; }

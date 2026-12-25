@@ -1,7 +1,7 @@
 #define COBJMACROS
 #include "cover.h"
 #include <wincodec.h>
-#include "accent.h"
+#include "../../shared/accent.h"
 
 #define DARK_LEVEL 24
 #define LARGEST_SIDE 4096

@@ -1,4 +1,4 @@
-#include "../media/spectrum.h"
+#include "../shared/spectrum.h"
 #include "meters.c"
 #include "cover.c"
 #include "hypr.c"
