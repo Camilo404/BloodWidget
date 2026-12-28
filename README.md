@@ -67,7 +67,7 @@ GPU readings come from the NVIDIA driver, or from the Windows performance counte
 
 ### Windows
 
-You need 64-bit Windows, Blood 0.0.21 and Clang 16 or later on `PATH`, the Visual Studio Build Tools with the C++ desktop workload, and a Windows 10 or 11 SDK. The installer also needs Inno Setup 6.
+You need 64-bit Windows, Blood 0.0.25 and Clang 16 or later on `PATH`, the Visual Studio Build Tools with the C++ desktop workload, and a Windows 10 or 11 SDK. The installer also needs Inno Setup 6.
 
 ```powershell
 blood pkg fetch                  # the first time

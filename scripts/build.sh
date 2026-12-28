@@ -17,7 +17,7 @@ for option in "$@"; do
     esac
 done
 
-blood=0.0.21 commit=37743b769c9addf5c6ed0357caede6d6e8979992 wgpu=29.0.1.1
+blood=0.0.25 commit=427981f4d5a53da52eaa1f70b75170bd23c2de46 wgpu=29.0.1.1
 tools=${BLOOD_TOOLS:-${XDG_DATA_HOME:-$HOME/.local/share}/blood}
 work=${XDG_CACHE_HOME:-$HOME/.cache}/blood-widget
 needed=(curl git unzip)
@@ -61,7 +61,7 @@ source=$tools/source-$blood
 if [[ $(git -c safe.directory='*' -C "$source" rev-parse HEAD 2>/dev/null) != "$commit" ]]; then
     echo "Downloading the packages of Blood"
     git -c advice.detachedHead=false clone -q --depth 1 --branch "v$blood" --filter=blob:none --sparse https://github.com/anomalyco/blood.git "$load/source"
-    git -C "$load/source" sparse-checkout set pkg/abi pkg/ui pkg/verify
+    git -C "$load/source" sparse-checkout set pkg/abi pkg/color pkg/gpu pkg/motion pkg/ui pkg/verify
     [[ $(git -C "$load/source" rev-parse HEAD) == "$commit" ]] || { echo "The tag v$blood is not the expected commit." >&2; exit 1; }
     rm -rf "$source"
     mv "$load/source" "$source"
@@ -76,7 +76,7 @@ if [[ $(cat "$work/stamp" 2>/dev/null) != "$stamp" ]]; then
     patch -s -d "$work" -p1 < scripts/ui-linux.patch
     cat > "$work/workspace.blood" <<'MEMBERS'
 Workspace {
-    members: ["app", "pkg/abi", "pkg/ui", "pkg/ui/app", "pkg/ui/authority", "pkg/ui/doc", "pkg/ui/handoff", "pkg/ui/render_plan", "pkg/ui/tokens", "pkg/verify"]
+    members: ["app", "pkg/abi", "pkg/color", "pkg/gpu", "pkg/motion", "pkg/ui", "pkg/ui/app", "pkg/ui/authority", "pkg/ui/doc", "pkg/ui/handoff", "pkg/ui/render_plan", "pkg/ui/tokens", "pkg/verify"]
 }
 MEMBERS
     echo "$stamp" > "$work/stamp"
@@ -86,7 +86,7 @@ rm -rf "$work/app/src" "$work/app/native"
 cp -rp src native "$work/app/"
 mkdir -p "$work/app/native/linux/system"
 cp -p "$(pkg-config --variable=libdir glib-2.0)/glib-2.0/include/glibconfig.h" "$work/app/native/linux/system/"
-sed -E 's/^( *deps:).*/\1 [Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.app", allow_ffi: true }]/' package.blood > "$work/app/package.blood"
+sed -E 's/^( *deps:).*/\1 [Dep { name: "motion" }, Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.app", allow_ffi: true }]/' package.blood > "$work/app/package.blood"
 
 export PATH=$tools/$blood:$PATH BLOOD_CC=$gpu/bin/clang
 if [[ $tests ]]; then

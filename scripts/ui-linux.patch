@@ -30,7 +30,7 @@
 +void blood_linux_panel_hide_cursor(const char *title, bool hide);
 --- a/pkg/ui/linux/shell_linux.c
 +++ b/pkg/ui/linux/shell_linux.c
-@@ -1881,7 +1881,7 @@
+@@ -1884,7 +1884,7 @@
      return 0uLL;
  #endif
  #if UI_LINUX_HAS_WGPU
@@ -39,7 +39,7 @@
      // Before open, only an X11-only session guarantees positioning. Window.open
      // also probes the selected backend in case Wayland falls back to X11.
      const char *wl = getenv("WAYLAND_DISPLAY");
-@@ -2255,10 +2255,28 @@
+@@ -2269,10 +2269,28 @@
      uint64_t host, uint64_t slot, const uint8_t *pixels, uint64_t pixels_len,
      uint64_t w, uint64_t h, uint64_t row_bytes, uint64_t order
  ) {
@@ -71,7 +71,7 @@
  // This backend has no external texture leases.
  uint64_t blood_ui_gpu_fence(uint64_t host, uint64_t token) { (void)host; (void)token; return 0u; }
  uint64_t blood_ui_evict_icon(uint64_t host, const uint8_t *key, uint64_t key_len) {
-@@ -2275,13 +2293,16 @@
+@@ -2289,13 +2307,16 @@
  
  uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
      BORROW_SHELL(s, host);
@@ -101,7 +101,7 @@
  #include "ui_linux.h"
  #include "../ui_ime.h"
  #include "../ui_inbox.h"
-@@ -203,6 +204,9 @@
+@@ -204,6 +205,9 @@
      xcb_window_t      xwin;
      xcb_window_t      xroot;
      bool              x11_positioned;
@@ -111,7 +111,7 @@
      uint16_t          xscr_w, xscr_h;
      xcb_atom_t        wm_protocols, wm_delete, net_state, net_full, net_above, net_workarea;
      uint32_t          x11_last_rel_time;
-@@ -322,6 +326,12 @@
+@@ -326,6 +330,12 @@
  UI_LINUX_INTERNAL uint64_t wayland_set_visible(LinuxShell *s);
  UI_LINUX_INTERNAL uint64_t wayland_toggle_fullscreen(LinuxShell *s);
  UI_LINUX_INTERNAL void     wayland_set_title(LinuxShell *s);
@@ -124,17 +124,6 @@
  UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
  UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMetrics *out);
  #if UI_LINUX_HAS_TEXT_INPUT
---- a/pkg/ui/linux/text_linux.c
-+++ b/pkg/ui/linux/text_linux.c
-@@ -37,7 +37,7 @@
- _Static_assert(SHAPE_CACHE_MAX_GLYPHS <= SHAPE_CAP, "SHAPE_CACHE_MAX_GLYPHS must fit SHAPE_CAP");
- #define MAX_LINES    64u
- #define PATH_CAP     1024u
--#define GLYPH_MAX_PX 256u
-+#define GLYPH_MAX_PX 384u
- // The fallback face takes the slot after the last registrable one.
- #define FALLBACK_SLOT UI_FACE_SLOTS
- 
 --- a/pkg/ui/linux/wayland_linux.c
 +++ b/pkg/ui/linux/wayland_linux.c
 @@ -38,6 +38,8 @@
@@ -153,26 +142,26 @@
 +static bool panel_cursor(LinuxShell *s);
 +static void panel_place(LinuxShell *s);
 +
- #define WL_CLIP_MAX              (4u * 1024u * 1024u)
- #define WL_CLIP_TIMEOUT_NS       100000000uLL
- #define WL_CLIP_HARD_TIMEOUT_NS  500000000uLL
-@@ -564,6 +569,7 @@
+ #define WL_CLIP_MAX                   (4u * 1024u * 1024u)
+ #define WL_CLIP_TIMEOUT_NS            100000000uLL
+ #define WL_CLIP_HARD_TIMEOUT_NS       500000000uLL
+@@ -686,6 +691,7 @@
      double us = (double)ui_scale_of(s);
      s->ptr_x = wl_fixed_to_double(x) / us;
      s->ptr_y = wl_fixed_to_double(y) / us;
-+    if (s->ptr_down) (void)panel_cursor(s);
++    if (s->ptr_buttons & (1u << UI_BUTTON_LEFT)) (void)panel_cursor(s);
      push_point(s, EV_MOVE, xkb_mods(s->xkb_st), s->ptr_x, s->ptr_y);
  }
- // A press and a release carry the point they happened at, so the host can tell a click from a drag.
-@@ -572,6 +578,7 @@
-     LinuxShell *s = d;
-     if (state == WL_POINTER_BUTTON_STATE_PRESSED) wl_clip_set_serial(s, ser);
-     if (button == 0x110u) {
-+        if (s->ptr_down) (void)panel_cursor(s);
-         s->ptr_down = state == WL_POINTER_BUTTON_STATE_PRESSED;
-         push_point(s, s->ptr_down ? EV_DOWN : EV_UP, xkb_mods(s->xkb_st), s->ptr_x, s->ptr_y);
+ static inline bool wayland_button_code(uint32_t button, uint32_t *out) {
+@@ -705,6 +711,7 @@
+     if (wayland_button_code(button, &btn)) {
+         bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
+         uint8_t bit = (uint8_t)(1u << btn);
++        if (s->ptr_buttons & (1u << UI_BUTTON_LEFT)) (void)panel_cursor(s);
+         if (pressed) s->ptr_buttons |= bit; else s->ptr_buttons &= (uint8_t)~bit;
+         push_point(s, pressed ? EV_DOWN : EV_UP, xkb_mods(s->xkb_st) | (btn << UI_BUTTON_SHIFT), s->ptr_x, s->ptr_y);
      }
-@@ -697,6 +704,7 @@
+@@ -831,6 +838,7 @@
              s->active_out = i;
              s->has_active_out = true;
              follow_output_scale(s);
@@ -180,7 +169,7 @@
              break;
          }
      }
-@@ -853,8 +861,10 @@
+@@ -987,8 +995,10 @@
  static void layer_closed(void *data, struct zwlr_layer_surface_v1 *surface) {
      (void)surface;
      LinuxShell *s = data;
@@ -193,7 +182,7 @@
  }
  static const struct zwlr_layer_surface_v1_listener layer_l = {
      .configure = layer_configure, .closed = layer_closed
-@@ -1012,7 +1022,10 @@
+@@ -1148,7 +1158,10 @@
      return true;
  }
  
@@ -204,7 +193,7 @@
      wl_clip_release(s);
  #if UI_LINUX_HAS_TEXT_INPUT
      if (s->ti) { zwp_text_input_v3_destroy(s->ti); s->ti = NULL; }
-@@ -1073,6 +1086,9 @@
+@@ -1209,6 +1222,9 @@
      if (wl_registry_add_listener(s->wl_reg, &reg_l, reg) < 0) { free(reg); goto fail; }
      if (wl_display_roundtrip(s->wl_dpy) < 0 || wl_display_roundtrip(s->wl_dpy) < 0) goto fail;
      if (!s->wl_comp || (!reg->manager && !s->xdg_base)) goto fail;
@@ -214,7 +203,7 @@
      int32_t sc = 1;
      if (s->wl_comp_ver >= 3u) {
          for (uint32_t i = 0; i < s->out_n; i++) if (s->out_scale[i] > sc) sc = s->out_scale[i];
-@@ -1129,6 +1145,7 @@
+@@ -1265,6 +1281,7 @@
      s->gpu = ui_gpu_create(&sd, gw, gh, es);
      if (!s->gpu) goto fail;
      s->kind = UI_SURFACE_WAYLAND;
@@ -222,8 +211,8 @@
      // The size above assumed the largest limit; a smaller one can break its fit to buffer_scale.
      // Re-check without eagerly configuring the swapchain when (gw, gh, es) did not change.
      if (ui_gpu_max_dim(s->gpu) < UI_MAX_IMAGE_DIM) {
-@@ -1292,6 +1309,180 @@
-     return 1;
+@@ -1440,6 +1457,180 @@
+     }
  }
  
 +// ---- Placed panels: an origin for layer surfaces, and what the program's own C code may ask of them.
@@ -341,7 +330,7 @@
 +    bool known = panel_output(s, &at);
 +    *out = (BloodLinuxPanel){
 +        .x = reg->x, .y = reg->y, .hand_x = s->ptr_x, .hand_y = s->ptr_y,
-+        .inside = s->ptr_inside, .down = s->ptr_down, .focused = s->focused, .on_output = known && !reg->closed,
++        .inside = s->ptr_inside, .down = (s->ptr_buttons & (1u << UI_BUTTON_LEFT)) != 0u, .focused = s->focused, .on_output = known && !reg->closed,
 +        .output_x = known ? s->out_x[at] : 0, .output_y = known ? s->out_y[at] : 0,
 +    };
 +    return true;
@@ -425,15 +414,15 @@
      if (!s->x11_positioned) {
          s->x11_positioned = true;
          x11_apply_min_size(s);
-@@ -1079,6 +1085,7 @@
-     if (!s->no_key) ev_mask |= XCB_EVENT_MASK_KEY_PRESS | XCB_EVENT_MASK_KEY_RELEASE | XCB_EVENT_MASK_FOCUS_CHANGE;
+@@ -1194,6 +1200,7 @@
      if (!s->ignores_mouse) {
-         ev_mask |= XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION;
-+        if (s->is_panel) ev_mask |= XCB_EVENT_MASK_ENTER_WINDOW | XCB_EVENT_MASK_LEAVE_WINDOW;
+         ev_mask |= XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE
+                  | XCB_EVENT_MASK_POINTER_MOTION | XCB_EVENT_MASK_LEAVE_WINDOW;
++        if (s->is_panel) ev_mask |= XCB_EVENT_MASK_ENTER_WINDOW;
      }
      bool override_redirect = s->no_key || s->is_overlay;
      xcb_visualid_t argb = s->is_panel ? x11_argb_visual(scr) : XCB_NONE;
-@@ -1120,19 +1127,26 @@
+@@ -1235,19 +1242,26 @@
                  xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, s->xwin, wm_type, XCB_ATOM_ATOM, 32, 1, &kind_atom);
              }
          }
@@ -462,8 +451,8 @@
      return s->gpu != NULL;
  }
  
-@@ -1156,6 +1170,13 @@
-          | ((mods & XCB_MOD_MASK_4) ? MOD_SUPER : 0u);
+@@ -1280,6 +1294,13 @@
+     }
  }
  
 +// A panel that is dragged gets positions in a window that has not moved yet: count from where it goes.
@@ -476,7 +465,7 @@
  UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
      X11ClipState *cs = x11_clip_find(s);
      xcb_generic_event_t *ev;
-@@ -1212,15 +1233,24 @@
+@@ -1339,10 +1360,17 @@
          } else if (type == XCB_MOTION_NOTIFY) {
              if (!s->ignores_mouse) {
                  const xcb_motion_notify_event_t *mn = (const xcb_motion_notify_event_t *)ev;
@@ -485,37 +474,40 @@
 +                float at[2] = { mn->event_x / effective_scale(s), mn->event_y / effective_scale(s) };
 +                if (mn->state & XCB_BUTTON_MASK_1) x11_dragged(s, mn->root_x, mn->root_y, at);
 +                push_point(s, EV_MOVE, x11_pointer_mods(s, mn->state), at[0], at[1]);
-+            }
-+        } else if (type == XCB_ENTER_NOTIFY || type == XCB_LEAVE_NOTIFY) {
-+            // Xwayland keeps the last position over windows that are not of X11: only this tells.
-+            const xcb_enter_notify_event_t *en = (const xcb_enter_notify_event_t *)ev;
-+            if (en->mode != XCB_NOTIFY_MODE_GRAB && en->detail != XCB_NOTIFY_DETAIL_INFERIOR) {
-+                s->ptr_inside = type == XCB_ENTER_NOTIFY;
-+                if (!s->ptr_inside && !s->ignores_mouse) push_point(s, EV_MOVE, x11_pointer_mods(s, en->state), -1.0f, -1.0f);
              }
-         } else if (type == XCB_BUTTON_PRESS || type == XCB_BUTTON_RELEASE) {
++        } else if (type == XCB_ENTER_NOTIFY) {
++            const xcb_enter_notify_event_t *en = (const xcb_enter_notify_event_t *)ev;
++            if (en->mode != XCB_NOTIFY_MODE_GRAB && en->detail != XCB_NOTIFY_DETAIL_INFERIOR) s->ptr_inside = true;
+         } else if (type == XCB_LEAVE_NOTIFY) {
++            // Xwayland keeps the last position over windows that are not of X11: only this tells.
++            const xcb_leave_notify_event_t *le = (const xcb_leave_notify_event_t *)ev;
++            if (le->mode != XCB_NOTIFY_MODE_GRAB && le->detail != XCB_NOTIFY_DETAIL_INFERIOR) s->ptr_inside = false;
              if (!s->ignores_mouse) {
+                 const xcb_leave_notify_event_t *ln = (const xcb_leave_notify_event_t *)ev;
+                 // Keep drags on button 1 intact; X11 sends UNGRAB if release lands outside.
+@@ -1360,8 +1388,10 @@
                  const xcb_button_press_event_t *bp = (const xcb_button_press_event_t *)ev;
-                 if (bp->detail == 1) {
--                    push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state),
--                               bp->event_x / effective_scale(s), bp->event_y / effective_scale(s));
+                 uint32_t btn = 0u;
+                 if (x11_button_code(bp->detail, &btn)) {
 +                    float at[2] = { bp->event_x / effective_scale(s), bp->event_y / effective_scale(s) };
-+                    if (type == XCB_BUTTON_RELEASE) x11_dragged(s, bp->root_x, bp->root_y, at);
-+                    push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state), at[0], at[1]);
++                    if (bp->detail == 1 && type == XCB_BUTTON_RELEASE) x11_dragged(s, bp->root_x, bp->root_y, at);
+                     push_point(s, type == XCB_BUTTON_PRESS ? EV_DOWN : EV_UP, x11_pointer_mods(s, bp->state) | (btn << UI_BUTTON_SHIFT),
+-                        bp->event_x / effective_scale(s), bp->event_y / effective_scale(s));
++                        at[0], at[1]);
                  } else if (type == XCB_BUTTON_PRESS && (bp->detail == 4 || bp->detail == 5)) {
-                     ui_linux_push(s, (HostEvent){ .kind = EV_SCROLL, .mods = x11_pointer_mods(s, bp->state),
-                                                  .b = (bp->detail == 4 ? 24 : -24) * 16, .t_ns = mono_ns() });
-@@ -1490,7 +1520,9 @@
+                     // EV_SCROLL carries no point; emit EV_MOVE first with the same timestamp so
+                     // the wheel hits the event's logical position with no tick in between.
+@@ -1639,7 +1669,9 @@
      s->x11_xkb_names_len = 0u;
      if (s->xkb_st) { xkb_state_unref(s->xkb_st); s->xkb_st = NULL; }
      if (s->xkb_map) { xkb_keymap_unref(s->xkb_map); s->xkb_map = NULL; }
 +    panel_list(s, false);
      if (s->xcb) {
 +        if (s->x11_blank) xcb_free_cursor(s->xcb, s->x11_blank);
-         if (s->xwin) { xcb_destroy_window(s->xcb, s->xwin); s->xwin = 0; }
-         if (s->x11_argb_colormap) xcb_free_colormap(s->xcb, s->x11_argb_colormap);
-         xcb_disconnect(s->xcb);
-@@ -1662,3 +1694,86 @@
+         for (uint32_t i = 0u; i <= UI_CURSOR_RESIZE_NS; i++) {
+             if (s->x11_cursors[i] != XCB_CURSOR_NONE) xcb_free_cursor(s->xcb, s->x11_cursors[i]);
+         }
+@@ -1887,3 +1919,86 @@
  #else
  typedef int ui_linux_x11_stub_t;
  #endif
@@ -598,13 +590,13 @@
 +        xcb_free_gc(s->xcb, gc);
 +        xcb_free_pixmap(s->xcb, dot);
 +    }
-+    uint32_t cursor = hide ? s->x11_blank : XCB_NONE;
++    uint32_t cursor = hide ? s->x11_blank : s->x11_cursors[s->cur_kind];
 +    xcb_change_window_attributes(s->xcb, s->xwin, XCB_CW_CURSOR, &cursor);
 +    xcb_flush(s->xcb);
 +}
 --- a/pkg/ui/package.blood
 +++ b/pkg/ui/package.blood
-@@ -43,7 +43,6 @@
+@@ -45,7 +45,6 @@
                  "optional=freetype",
                  "optional=dbus-1",
              ]

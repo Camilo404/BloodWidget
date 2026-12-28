@@ -28,10 +28,10 @@ pub struct Dock {
     pinch: Pinch = Pinch {}
     side_x: i32 = 0
     side_y: i32 = 0
-    fold_x: ui.motion.Pose = still(0.0)
-    fold_y: ui.motion.Pose = still(0.0)
-    slip_x: ui.motion.Pose = still(0.0)
-    slip_y: ui.motion.Pose = still(0.0)
+    fold_x: motion.Pose = still(0.0)
+    fold_y: motion.Pose = still(0.0)
+    slip_x: motion.Pose = still(0.0)
+    slip_y: motion.Pose = still(0.0)
     dragging: bool = false
     drag_x: f32 = 0.0
     drag_y: f32 = 0.0
@@ -40,11 +40,11 @@ pub struct Dock {
     aimed: bool = false
     near_x: i32 = 0
     near_y: i32 = 0
-    lit: ui.motion.Pose = still(0.0)
+    lit: motion.Pose = still(0.0)
     fly_x: Flight = Flight {}
     fly_y: Flight = Flight {}
-    shake_x: ui.motion.Pose = still(0.0)
-    shake_y: ui.motion.Pose = still(0.0)
+    shake_x: motion.Pose = still(0.0)
+    shake_y: motion.Pose = still(0.0)
 }
 
 fn dock_at(place: Place) -> Dock {
@@ -164,8 +164,8 @@ fn land(mut d: Dock, on: Screen, tall: f32) {
         d.side_x = d.place.dock_x
         d.side_y = d.place.dock_y
     }
-    d.slip_x = ui.motion.Pose { x: from.x - d.place.x, v: if thrown { d.speed_x } else { 0.0 } }
-    d.slip_y = ui.motion.Pose { x: from.y - d.place.y, v: if thrown { d.speed_y } else { 0.0 } }
+    d.slip_x = motion.Pose { x: from.x - d.place.x, v: if thrown { d.speed_x } else { 0.0 } }
+    d.slip_y = motion.Pose { x: from.y - d.place.y, v: if thrown { d.speed_y } else { 0.0 } }
     if thrown && known(on) {
         d.fly_x = flight(d.slip_x, d.place.dock_x, on.left - d.place.x, on.right - WIDTH - d.place.x)
         d.fly_y = flight(d.slip_y, d.place.dock_y, on.top - d.place.y, on.bottom - tall - d.place.y)
@@ -179,7 +179,7 @@ fn land(mut d: Dock, on: Screen, tall: f32) {
 
 fn lit_target(d: Dock) -> f32 { level(d.dragging && d.aimed) }
 
-fn glide_slip(mut slip: ui.motion.Pose, mut f: Flight, mut shake: ui.motion.Pose, side: i32, dt: f32) -> f32 {
+fn glide_slip(mut slip: motion.Pose, mut f: Flight, mut shake: motion.Pose, side: i32, dt: f32) -> f32 {
     if !f.on {
         slip = spring(slip, 0.0, 0.42, if side != 0 { 0.15 } else { 0.0 }, dt, 0.3)
         return 0.0

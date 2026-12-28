@@ -19,8 +19,6 @@ if (Test-Path $sdk) {
     $headers = $newest.FullName
     $ucrt, $um = "$kits\Lib\$($newest.Name)\ucrt\x64", "$kits\Lib\$($newest.Name)\um\x64"
 }
-$rc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\rc.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
-if (-not $rc) { throw 'No resource compiler (rc.exe) found. It comes with the Windows SDK.' }
 $version = [regex]::Match((Get-Content package.blood -Raw), 'version: "(\d+\.\d+\.\d+)"').Groups[1].Value
 $env:VCToolsInstallDir = "$msvc\"
 $env:INCLUDE = "$msvc\include;$headers\ucrt;$headers\shared;$headers\um;$headers\winrt"
@@ -46,11 +44,8 @@ try {
     New-Item -ItemType Directory $runtime | Out-Null
     Copy-Item "$msvc\lib\x64\libcmt.lib" "$runtime\msvcrt.lib"
     Copy-Item "$msvc\lib\x64\libvcruntime.lib" "$runtime\vcruntime.lib"
-    [IO.File]::WriteAllText("$runtime\version.h", "#define VERSION_NUMBERS $($version.Replace('.', ',')),0`n#define VERSION_TEXT `"$version`"`n")
-    & $rc.FullName /nologo /i $runtime /fo "$runtime\widget.res" installer\widget.rc
-    if ($LASTEXITCODE) { exit $LASTEXITCODE }
     $env:LIB = "$runtime;$libs"
-    $env:LINK = "/nodefaultlib:libcmt.lib /nodefaultlib:libvcruntime.lib /nodefaultlib:libucrt.lib /force:multipleres `"$runtime\widget.res`""
+    $env:LINK = '/nodefaultlib:libcmt.lib /nodefaultlib:libvcruntime.lib /nodefaultlib:libucrt.lib'
     blood build testblood.main -o widget.exe
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 } finally {

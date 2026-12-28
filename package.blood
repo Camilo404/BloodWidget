@@ -2,7 +2,8 @@ Package {
     name: "testblood"
     version: "0.14.1"
     entry: "testblood.main"
-    deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.app", source: .Blood, allow_ffi: true }]
+    windows: Windows { icon: "installer/widget.ico", product: "BloodWidget", description: "BloodWidget", company: "Camilo404", copyright: "MIT License" }
+    deps: [Dep { name: "motion", source: .Blood }, Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.app", source: .Blood, allow_ffi: true }]
     ffi: Ffi {
         symbols: ["metrics_*", "widget_*"]
         windows: Link { c_sources: ["native/windows/metrics/metrics.c", "native/windows/metrics/gpu.c", "native/windows/metrics/network.c", "native/windows/metrics/battery.c", "native/windows/system/window.c", "native/windows/system/taskbar.c", "native/windows/media/media.c", "native/windows/media/cover.c", "native/windows/media/audio.c", "native/windows/system/autostart.c", "native/windows/metrics/process.c", "native/windows/media/volume.c", "native/windows/system/release.c", "native/windows/tools/picker.c", "native/windows/tools/reader.c"], libs: ["winhttp", "shell32", "powrprof", "gdi32"] }

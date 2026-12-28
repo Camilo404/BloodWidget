@@ -19,12 +19,12 @@ fn approach(x: f32, goal: f32, rate: f32, near: f32, dt: f32) -> f32 {
 
 fn ease(dt: f32, time: f32) -> f32 { 1.0 - std.f32.exp(0.0 - dt / time) }
 
-fn still(x: f32) -> ui.motion.Pose { ui.motion.Pose { x, v: 0.0 } }
+fn still(x: f32) -> motion.Pose { motion.Pose { x, v: 0.0 } }
 
-fn at_rest(p: ui.motion.Pose, goal: f32) -> bool { p.x == goal && p.v == 0.0 }
+fn at_rest(p: motion.Pose, goal: f32) -> bool { p.x == goal && p.v == 0.0 }
 
-fn spring(p: ui.motion.Pose, goal: f32, duration: f32, bounce: f32, dt: f32, near: f32) -> ui.motion.Pose {
-    let next = ui.motion.sample(ui.motion.Spring { duration, bounce }, p.x, p.v, goal, dt)
+fn spring(p: motion.Pose, goal: f32, duration: f32, bounce: f32, dt: f32, near: f32) -> motion.Pose {
+    let next = motion.sample(motion.Spring { duration, bounce }, p.x, p.v, goal, dt)
     if (next.x - goal).abs() < near && next.v.abs() < near * 20.0 { still(goal) } else { next }
 }
 

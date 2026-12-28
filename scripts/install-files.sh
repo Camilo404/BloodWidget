@@ -17,7 +17,7 @@ install -Dm755 widget "$program"
 install -Dm644 docs/icon.png "$icon"
 install -Dm644 LICENSE "$notes/LICENSE"
 install -Dm644 native/linux/fonts/OFL.txt "$notes/OFL.txt"
-install -Dm644 "${BLOOD_TOOLS:-${XDG_DATA_HOME:-$HOME/.local/share}/blood}/0.0.21/LICENSE" "$notes/Blood.txt"
+install -Dm644 "${BLOOD_TOOLS:-${XDG_DATA_HOME:-$HOME/.local/share}/blood}/0.0.25/LICENSE" "$notes/Blood.txt"
 install -d "$(dirname "$entry")"
 cat > "$entry" <<ENTRY
 [Desktop Entry]

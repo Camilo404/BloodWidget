@@ -114,7 +114,7 @@ fn level_now(s: State) -> Level { if s.raised && level_of(s.dock.place) == .Desk
 
 fn answer_call(mut s: State) needs { Windows } {
     if s.ambient.on { leave_rest(mut s) }
-    if !s.dock.dragging && !sliding(s) { s.dock.slip_y = ui.motion.Pose { x: 0.0, v: if s.dock.place.dock_y < 0 { HOP } else { 0.0 - HOP } } }
+    if !s.dock.dragging && !sliding(s) { s.dock.slip_y = motion.Pose { x: 0.0, v: if s.dock.place.dock_y < 0 { HOP } else { 0.0 - HOP } } }
     s.raised = true
     s.attention.awake = true
     s.attention.touched = false
