@@ -35,6 +35,7 @@ static HMONITOR monitor_of(HWND w) { return MonitorFromWindow(w, MONITOR_DEFAULT
 static HANDLE call;
 
 int widget_first_instance(void) {
+    if (!GetEnvironmentVariableW(L"BLOOD_UI_CLEARTYPE", NULL, 0)) SetEnvironmentVariableW(L"BLOOD_UI_CLEARTYPE", L"0");
     HANDLE m = CreateMutexW(NULL, FALSE, L"Local\\BloodWidget.SingleInstance");
     BOOL first = !(m && GetLastError() == ERROR_ALREADY_EXISTS);
     call = CreateEventW(NULL, FALSE, FALSE, L"Local\\BloodWidget.Show");
