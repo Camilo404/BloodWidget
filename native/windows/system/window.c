@@ -5,8 +5,10 @@
 #include "taskbar.h"
 
 #define KEEP_PLACE (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
-#define BACKDROP_ATTRIBUTE 38
-#define BACKDROP_NONE 1
+#define CORNER_ATTRIBUTE 33
+#define CORNER_SQUARE 1
+#define BORDER_ATTRIBUTE 34
+#define BORDER_NONE 0xFFFFFFFE
 #define RECHECKS 20
 #define RECHECK_MS 25
 
@@ -220,16 +222,17 @@ void widget_screen(WidgetScreen *out, int with_taskbar) {
     }
 }
 
+static void remove_frame(HWND w) {
+    DWORD corner = CORNER_SQUARE, border = BORDER_NONE;
+    DwmSetWindowAttribute(w, CORNER_ATTRIBUTE, &corner, sizeof corner);
+    DwmSetWindowAttribute(w, BORDER_ATTRIBUTE, &border, sizeof border);
+}
+
 int widget_shape(float x, float y, float w, float h) {
     static float last[4];
-    static BOOL cleared;
     HWND own = own_window();
     if (!own) return 0;
-    if (!cleared) {
-        int none = BACKDROP_NONE;
-        DwmSetWindowAttribute(own, BACKDROP_ATTRIBUTE, &none, sizeof none);
-        cleared = TRUE;
-    }
+    remove_frame(own);
     float now[4] = { x, y, w, h };
     if (!reshape && !memcmp(now, last, sizeof now)) return 1;
     HRGN part = NULL;
@@ -291,6 +294,7 @@ void widget_attend(int on, int hide) {
     if (on && !focused) {
         HWND ambient = own_titled(L"BloodWidget ambient");
         if (!ambient) return;
+        remove_frame(ambient);
         if (!ours) before = front;
         focused = front == ambient || SetForegroundWindow(ambient);
     } else if (!on) {
