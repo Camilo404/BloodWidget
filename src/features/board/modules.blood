@@ -1,6 +1,5 @@
 namespace testblood
 
-// To add a module: one line here, its number, and its place in the arrays of Board and parse_board, which need a written size.
 struct Module { key: str, title: str, title_en: str, hint: str, hint_en: str, tall: f32 }
 
 const EACH: [Module; 8] = [

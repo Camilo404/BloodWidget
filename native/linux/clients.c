@@ -38,7 +38,6 @@ static const char *after(const char *key, const char *start) {
     return strncmp(key, start, len) ? NULL : key + len;
 }
 
-/* The format is in Documentation/gpu/drm-usage-stats.rst of the kernel: i915 tells nanoseconds and xe tells cycles. */
 bool client_in(const char *text, const char *card, Client *out) {
     bool ours = false, known = false;
     unsigned long long lent = 0;
@@ -60,7 +59,6 @@ bool client_in(const char *text, const char *card, Client *out) {
             if ((e = engine_named(out, name, (size_t)(colon - name)))) sscanf(value, "%llu", &e->all);
         }
     }
-    /* What a program shares, nearly always with the compositor, is told by both: each one counts half. */
     out->bytes -= (lent < out->bytes ? lent : out->bytes) / 2;
     return ours && known;
 }
@@ -119,7 +117,6 @@ bool clients_of(const char *proc, const char *card, Clients *out) {
     return true;
 }
 
-/* The busiest engine tells the use of the card. A client may report less than before for a moment: its larger value stays. */
 float use_between(Clients *last, const Clients *now) {
     double passed = (now->at - last->at) * 1e6, most = 0.0;
     struct { const char *name; double use; } sums[4 * MOST_ENGINES];
