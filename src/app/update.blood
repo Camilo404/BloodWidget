@@ -28,6 +28,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.C
             land(mut s.dock, Windows.screen(true), s.board.tall)
             keep_place(s)
         }
+        .HoldCorner { x, y } => hold_corner(mut s, x, y)
         .Pinch => pinch(mut s)
         .Pinched => {
             s.dock.pinch.on = false

@@ -1,6 +1,6 @@
 --- a/pkg/ui/linux/panel_linux.h
 +++ b/pkg/ui/linux/panel_linux.h
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,22 @@
 +#pragma once
 +#include <stdbool.h>
 +#include <stdint.h>
@@ -8,6 +8,7 @@
 +typedef struct {
 +    int32_t x, y;
 +    double hand_x, hand_y;
++    double desk_x, desk_y;
 +    bool inside, down, focused;
 +    bool on_output;
 +    bool x11;
@@ -33,7 +34,18 @@
      // Before open, only an X11-only session guarantees positioning. Window.open
      // also probes the selected backend in case Wayland falls back to X11.
      const char *wl = getenv("WAYLAND_DISPLAY");
-@@ -2269,10 +2269,28 @@
+@@ -2244,7 +2244,10 @@
+     if (scale_milli > 1600uLL) scale_milli = 1600uLL;
+     float next_ui = (float)scale_milli / 1000.0f;
+     if (fabsf(next_ui - ui_scale_of(s)) < 0.0005f) return 1u;
++    s->ptr_x *= ui_scale_of(s) / next_ui;
++    s->ptr_y *= ui_scale_of(s) / next_ui;
+     s->ui_scale = next_ui;
++    panel_touch_again(s);
+     sync_wayland_min_size(s);
+     sync_x11_min_size(s);
+     configure_x11_window_size(s);
+@@ -2269,10 +2272,28 @@
      uint64_t host, uint64_t slot, const uint8_t *pixels, uint64_t pixels_len,
      uint64_t w, uint64_t h, uint64_t row_bytes, uint64_t order
  ) {
@@ -65,7 +77,7 @@
  // This backend has no external texture leases.
  uint64_t blood_ui_gpu_fence(uint64_t host, uint64_t token) { (void)host; (void)token; return 0u; }
  uint64_t blood_ui_evict_icon(uint64_t host, const uint8_t *key, uint64_t key_len) {
-@@ -2289,13 +2307,16 @@
+@@ -2289,13 +2310,16 @@
  
  uint64_t blood_ui_panel_origin(uint64_t host, float *xy_out, uint64_t xy_cap) {
      BORROW_SHELL(s, host);
@@ -95,21 +107,24 @@
  #include "ui_linux.h"
  #include "../ui_ime.h"
  #include "../ui_inbox.h"
-@@ -204,6 +205,9 @@
+@@ -204,6 +205,11 @@
      xcb_window_t      xwin;
      xcb_window_t      xroot;
      bool              x11_positioned;
 +    float             x11_want_x, x11_want_y;
++    int32_t           touch[4];
++    bool              touch_part;
 +    uint32_t          x11_layer;
 +    xcb_cursor_t      x11_blank;
      uint16_t          xscr_w, xscr_h;
      xcb_atom_t        wm_protocols, wm_delete, net_state, net_full, net_above, net_workarea;
      uint32_t          x11_last_rel_time;
-@@ -326,6 +330,12 @@
+@@ -326,6 +332,13 @@
  UI_LINUX_INTERNAL uint64_t wayland_set_visible(LinuxShell *s);
  UI_LINUX_INTERNAL uint64_t wayland_toggle_fullscreen(LinuxShell *s);
  UI_LINUX_INTERNAL void     wayland_set_title(LinuxShell *s);
 +UI_LINUX_INTERNAL bool     wayland_panel_origin(LinuxShell *s, float *xy);
++UI_LINUX_INTERNAL void     panel_touch_again(LinuxShell *s);
 +UI_LINUX_INTERNAL bool     x11_panel_read(LinuxShell *s, BloodLinuxPanel *out);
 +UI_LINUX_INTERNAL bool     x11_panel_layer(LinuxShell *s, uint32_t layer, uint32_t keyboard);
 +UI_LINUX_INTERNAL bool     x11_panel_touch(LinuxShell *s, const int32_t *part);
@@ -167,7 +182,17 @@
              break;
          }
      }
-@@ -987,8 +999,9 @@
+@@ -980,15 +992,17 @@
+     zwlr_layer_surface_v1_ack_configure(surface, serial);
+     s->configured = true;
+     // Each zero dimension independently leaves the size up to the client.
+-    set_size(s, width ? wayland_points(s, width) : s->w_pt,
+-                height ? wayland_points(s, height) : s->h_pt);
++    const WaylandRegistry *reg = wayland_registry(s);
++    set_size(s, width && !reg->requested_w ? wayland_points(s, width) : s->w_pt,
++                height && !reg->requested_h ? wayland_points(s, height) : s->h_pt);
+ }
+ 
  static void layer_closed(void *data, struct zwlr_layer_surface_v1 *surface) {
      (void)surface;
      LinuxShell *s = data;
@@ -179,7 +204,7 @@
  }
  static const struct zwlr_layer_surface_v1_listener layer_l = {
      .configure = layer_configure, .closed = layer_closed
-@@ -1148,7 +1161,10 @@
+@@ -1148,7 +1162,10 @@
      return true;
  }
  
@@ -190,7 +215,7 @@
      wl_clip_release(s);
  #if UI_LINUX_HAS_TEXT_INPUT
      if (s->ti) { zwp_text_input_v3_destroy(s->ti); s->ti = NULL; }
-@@ -1209,6 +1225,8 @@
+@@ -1209,6 +1226,8 @@
      if (wl_registry_add_listener(s->wl_reg, &reg_l, reg) < 0) { free(reg); goto fail; }
      if (wl_display_roundtrip(s->wl_dpy) < 0 || wl_display_roundtrip(s->wl_dpy) < 0) goto fail;
      if (!s->wl_comp || (!reg->manager && !s->xdg_base)) goto fail;
@@ -199,7 +224,7 @@
      int32_t sc = 1;
      if (s->wl_comp_ver >= 3u) {
          for (uint32_t i = 0; i < s->out_n; i++) if (s->out_scale[i] > sc) sc = s->out_scale[i];
-@@ -1265,6 +1283,7 @@
+@@ -1265,6 +1284,7 @@
      s->gpu = ui_gpu_create(&sd, gw, gh, es);
      if (!s->gpu) goto fail;
      s->kind = UI_SURFACE_WAYLAND;
@@ -207,7 +232,7 @@
      // The size above assumed the largest limit; a smaller one can break its fit to buffer_scale.
      // Re-check without eagerly configuring the swapchain when (gw, gh, es) did not change.
      if (ui_gpu_max_dim(s->gpu) < UI_MAX_IMAGE_DIM) {
-@@ -1440,6 +1459,195 @@
+@@ -1440,6 +1460,212 @@
      }
  }
  
@@ -323,8 +348,13 @@
 +UI_LINUX_INTERNAL bool wayland_set_panel_origin(LinuxShell *s, float x, float y) {
 +    WaylandRegistry *reg = wayland_registry(s);
 +    if (!reg || !reg->surface || !isfinite(x) || !isfinite(y) || fabsf(x) > 1e6f || fabsf(y) > 1e6f) return false;
++    int32_t was_x = reg->x, was_y = reg->y;
 +    reg->x = (int32_t)lroundf(x);
 +    reg->y = (int32_t)lroundf(y);
++    if (reg->placed) {
++        s->ptr_x += (was_x - reg->x) / ui_scale_of(s);
++        s->ptr_y += (was_y - reg->y) / ui_scale_of(s);
++    }
 +    reg->placed = true;
 +    panel_place(s);
 +    return !s->dead;
@@ -341,6 +371,7 @@
 +    bool known = panel_output(s, &at);
 +    *out = (BloodLinuxPanel){
 +        .x = reg->x, .y = reg->y, .hand_x = s->ptr_x, .hand_y = s->ptr_y,
++        .desk_x = reg->x + s->ptr_x * ui_scale_of(s), .desk_y = reg->y + s->ptr_y * ui_scale_of(s),
 +        .inside = s->ptr_inside, .down = (s->ptr_buttons & (1u << UI_BUTTON_LEFT)) != 0u, .focused = s->focused, .on_output = known && !reg->closed,
 +        .output_x = known ? s->out_x[at] : 0, .output_y = known ? s->out_y[at] : 0,
 +    };
@@ -376,9 +407,8 @@
 +    return true;
 +}
 +
-+bool blood_linux_panel_touch(const char *title, const int32_t *part) {
-+    LinuxShell *s = panel_named(title);
-+    if (!s) return false;
++static bool panel_touch(LinuxShell *s) {
++    const int32_t *part = s->touch_part ? s->touch : NULL;
 +    if (s->kind == UI_SURFACE_XCB) return x11_panel_touch(s, part);
 +    struct wl_region *region = part ? wl_compositor_create_region(s->wl_comp) : NULL;
 +    if (part && !region) return false;
@@ -389,6 +419,18 @@
 +    if (region) wl_region_destroy(region);
 +    panel_commit(s);
 +    return true;
++}
++
++UI_LINUX_INTERNAL void panel_touch_again(LinuxShell *s) {
++    if (s->touch_part) (void)panel_touch(s);
++}
++
++bool blood_linux_panel_touch(const char *title, const int32_t *part) {
++    LinuxShell *s = panel_named(title);
++    if (!s) return false;
++    s->touch_part = part != NULL;
++    if (part) memcpy(s->touch, part, sizeof s->touch);
++    return panel_touch(s);
 +}
 +
 +void blood_linux_panel_hide_cursor(const char *title, bool hide) {
@@ -475,16 +517,26 @@
  UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
      X11ClipState *cs = x11_clip_find(s);
      xcb_generic_event_t *ev;
+@@ -1298,7 +1318,7 @@
+             uint32_t nw = 0u, nh = 0u;
+             // Keep WM_NORMAL_HINTS PMinSize advisory: ConfigureNotify carries the real X11 drawable
+             // size, so clamping up would diverge the wgpu swapchain on tiling WMs or small displays.
+-            if (x11_configure_size_pt(cn->width, cn->height, effective_scale(s), &nw, &nh)) {
++            if (!(s->is_panel && s->x11_positioned) && x11_configure_size_pt(cn->width, cn->height, effective_scale(s), &nw, &nh)) {
+                 set_size(s, nw, nh);
+             }
+         } else if (type == XCB_KEY_PRESS) {
 @@ -1339,10 +1359,16 @@
          } else if (type == XCB_MOTION_NOTIFY) {
              if (!s->ignores_mouse) {
                  const xcb_motion_notify_event_t *mn = (const xcb_motion_notify_event_t *)ev;
 -                push_point(s, EV_MOVE, x11_pointer_mods(s, mn->state),
 -                           mn->event_x / effective_scale(s), mn->event_y / effective_scale(s));
+-            }
 +                float at[2] = { mn->event_x / effective_scale(s), mn->event_y / effective_scale(s) };
 +                if (mn->state & XCB_BUTTON_MASK_1) x11_dragged(s, mn->root_x, mn->root_y, at);
 +                push_point(s, EV_MOVE, x11_pointer_mods(s, mn->state), at[0], at[1]);
-             }
++            }
 +        } else if (type == XCB_ENTER_NOTIFY) {
 +            const xcb_enter_notify_event_t *en = (const xcb_enter_notify_event_t *)ev;
 +            if (en->mode != XCB_NOTIFY_MODE_GRAB && en->detail != XCB_NOTIFY_DETAIL_INFERIOR) s->ptr_inside = true;
@@ -516,7 +568,7 @@
          for (uint32_t i = 0u; i <= UI_CURSOR_RESIZE_NS; i++) {
              if (s->x11_cursors[i] != XCB_CURSOR_NONE) xcb_free_cursor(s->xcb, s->x11_cursors[i]);
          }
-@@ -1887,3 +1917,84 @@
+@@ -1887,3 +1917,85 @@
  #else
  typedef int ui_linux_x11_stub_t;
  #endif
@@ -535,6 +587,7 @@
 +    double k = ui_scale_of(s), x = (p->root_x / s->scale - at[0]) / k, y = (p->root_y / s->scale - at[1]) / k;
 +    *out = (BloodLinuxPanel){
 +        .x = (int32_t)lroundf(at[0]), .y = (int32_t)lroundf(at[1]), .hand_x = x, .hand_y = y,
++        .desk_x = p->root_x / s->scale, .desk_y = p->root_y / s->scale,
 +        .inside = ours && s->ptr_inside && x >= 0 && y >= 0 && x < s->w_pt && y < s->h_pt,
 +        .down = (p->mask & XCB_BUTTON_MASK_1) != 0, .focused = s->focused, .on_output = true, .x11 = true,
 +    };

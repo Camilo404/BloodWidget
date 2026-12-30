@@ -5,6 +5,7 @@ namespace testblood
     Close
     DragBy { dx: f32, dy: f32 }
     Dropped
+    HoldCorner { x: f32, y: f32 }
     Pinch
     Pinched
     ToggleOnTop

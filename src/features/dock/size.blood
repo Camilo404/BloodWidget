@@ -134,12 +134,15 @@ fn bring_in(mut s: State) needs { Windows } {
     }
 }
 
+fn hold_corner(mut s: State, x: f32, y: f32) {
+    let (left, top) = origin(s.dock, s.board.tall)
+    let k = zoom_of(s.dock)
+    s.dock.pinch = Pinch { on: true, from: s.dock.size, x: (left + x) * k, y: (top + y) * k }
+}
+
 fn pinch(mut s: State) needs { Windows } {
+    if !s.dock.pinch.on { return }
     let at = Windows.pointer()
-    if !s.dock.pinch.on {
-        s.dock.pinch = Pinch { on: true, from: s.dock.size, x: at.desk_x, y: at.desk_y }
-        return
-    }
     set_size(mut s, pinched(s.dock, s.board.tall, at.desk_x, at.desk_y))
     fit_shape(mut s, false)
 }
@@ -176,7 +179,7 @@ fn corner_view(mut v: ui.View<Msg>, s: State) {
         }
         v.on_drag { ev =>
             match ev.kind {
-                .Start => .Some(.Pinch)
+                .Start => .Some(.HoldCorner { x: ev.start_x, y: ev.start_y })
                 .Move => .Some(.Pinch)
                 _ => .Some(.Pinched)
             }

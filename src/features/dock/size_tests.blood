@@ -105,12 +105,26 @@ test "a click on the size changes it and is remembered" {
 test "the corner is dragged without moving the widget" {
     provide { std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.MemFs } {
         let s = fresh(Place { x: 500.0, y: 300.0 }, Board {})
-        send(mut s, .Pinch, 1000.0, Pointer { desk_x: 800.0, desk_y: 600.0, down: 1 })
+        send(mut s, .Pinch, 990.0, Pointer { desk_x: 900.0, desk_y: 700.0, down: 1 })
+        assert !s.dock.pinch.on && s.dock.size == FULL
+        send(mut s, .HoldCorner { x: 300.0, y: 300.0 }, 1000.0, Pointer { desk_x: 830.0, desk_y: 600.0, down: 1 })
         assert s.dock.pinch.on && s.dock.size == FULL
         send(mut s, .Pinch, 1010.0, Pointer { desk_x: 860.0, desk_y: 600.0 + 0.2 * s.board.tall, down: 1 })
         assert s.dock.size == 120 && near(s.dock.place.x * 1.2, 500.0) && near(s.dock.place.y * 1.2, 300.0)
         send(mut s, .Pinched, 1020.0, AWAY)
         assert !s.dock.pinch.on && s.dock.size == 120
+    }
+}
+
+test "the size is measured from where the corner was pressed" {
+    for size in [75i64, 100, 150] {
+        let s = State {}
+        s.dock.size = size
+        s.dock.place = Place { x: 600.0, y: 400.0 }
+        hold_corner(mut s, 290.0, 330.0)
+        let k = zoom_of(s.dock)
+        assert near(s.dock.pinch.x, 890.0 * k) && near(s.dock.pinch.y, 730.0 * k) && s.dock.pinch.from == size
+        assert pinched(s.dock, s.board.tall, 890.0 * k, 730.0 * k) == size
     }
 }
 

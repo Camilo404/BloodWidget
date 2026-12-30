@@ -5,6 +5,7 @@
 typedef struct {
     int32_t x, y;
     double hand_x, hand_y;
+    double desk_x, desk_y;
     bool inside, down, focused;
     bool on_output;
     bool x11;

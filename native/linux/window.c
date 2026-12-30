@@ -28,7 +28,7 @@ static int lock_file = -1;
 static struct timespec last_call;
 static Monitor monitors[MOST_MONITORS];
 static int monitor_count;
-static bool resting, reshape;
+static bool resting;
 static float zoom = 1.0f;
 
 static bool due(double *last, double every) {
@@ -113,10 +113,7 @@ void widget_set_level(int level) {
     blood_linux_panel_layer(WIDGET, level == LEVEL_DESKTOP ? LAYER_BOTTOM : LAYER_TOP, KEYS_NONE);
 }
 
-void widget_zoom(float k) {
-    reshape = k != zoom;
-    zoom = k;
-}
+void widget_zoom(float k) { zoom = k; }
 
 double widget_now_ms(void) { return now_ms(); }
 
@@ -126,7 +123,7 @@ void widget_pointer(WidgetPointer *out) {
     if (!blood_linux_panel_read(WIDGET, &own)) return;
     *out = (WidgetPointer){
         (float)own.hand_x, (float)own.hand_y, own.inside, own.down,
-        (float)(own.x + own.hand_x * zoom), (float)(own.y + own.hand_y * zoom),
+        (float)own.desk_x, (float)own.desk_y,
     };
 }
 
@@ -156,11 +153,10 @@ void widget_screen(WidgetScreen *out, int with_taskbar) {
 int widget_shape(float x, float y, float w, float h) {
     static float last[4] = { -1.0f };
     float now[4] = { x, y, w, h };
-    if (!reshape && !memcmp(now, last, sizeof now)) return 1;
+    if (!memcmp(now, last, sizeof now)) return 1;
     int32_t part[4] = { (int32_t)floorf(x), (int32_t)floorf(y), (int32_t)ceilf(w), (int32_t)ceilf(h) };
     if (!blood_linux_panel_touch(WIDGET, w > 0.0f ? part : NULL)) return 0;
     memcpy(last, now, sizeof now);
-    reshape = false;
     return 1;
 }
 
