@@ -1,6 +1,6 @@
 Package {
     name: "testblood"
-    version: "0.15.0"
+    version: "0.15.1"
     entry: "testblood.main"
     windows: Windows { icon: "installer/widget.ico", product: "BloodWidget", description: "BloodWidget", company: "Camilo404", copyright: "MIT License" }
     deps: [Dep { name: "motion", source: .Blood }, Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.app", source: .Blood, allow_ffi: true }]
