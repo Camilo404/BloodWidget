@@ -60,7 +60,7 @@ GPU readings come from the NVIDIA driver, or from the Windows performance counte
 - The settings stay in `%LOCALAPPDATA%\BloodWidget`, or in `~/.config/BloodWidget` on Linux. Delete that folder to reset the widget.
 - It listens to the speakers' output to draw the sound, never to a microphone, and stores no audio.
 - The color and text tools look at the screen only when you click them. The picture stays in memory, is read on this PC and is forgotten at once; only the last colors are saved.
-- It uses the internet for new versions only if you turn that on: it asks GitHub once a day, and downloads nothing until you click the arrow in the top bar. On Linux the arrow opens the page of the release.
+- It uses the internet for new versions only if you turn that on: it asks GitHub once a day, and downloads nothing until you click the arrow in the top bar. On Linux it takes the package of your system, checks its SHA-256 and opens the new version: a widget in `~/.local` is replaced there, and one installed from a package asks for your password to install the new package. If it cannot, it opens the page of the release.
 - On Linux, some players such as Spotify give the address of the cover and not the picture, so the widget downloads it from there.
 
 ## Build
@@ -104,7 +104,7 @@ You need Clang 19 or later, `curl`, `git`, `patch`, `pkg-config`, `unzip` and th
 
 `*_view.blood` files draw and the others mostly hold the rules. Tests sit beside them in `*_tests.blood`, and in `native/windows/tests.c` and `native/linux/tests.c` for the C code.
 
-GitHub tests every change to `main`. To publish a version, change it in `package.blood` and `src/app/release.blood`, and push a tag with that number, such as `v1.2.3`. Keep the name `BloodWidget-Setup.exe`: installed widgets look for it to update.
+GitHub tests every change to `main`. To publish a version, change it in `package.blood` and `src/app/release.blood`, and push a tag with that number, such as `v1.2.3`. Keep the name `BloodWidget-Setup.exe`, and Linux packages that start with `blood-widget` and end in `.pkg.tar.zst`, `.rpm` and `.deb`: installed widgets look for them to update.
 
 ## License
 

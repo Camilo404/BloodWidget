@@ -7,7 +7,7 @@ url='https://github.com/Camilo404/BloodWidget'
 license=(MIT OFL-1.1)
 depends=(curl dbus fontconfig freetype2 gdk-pixbuf2 glib2 harfbuzz libpulse libxcb libxkbcommon systemd-libs vulkan-icd-loader wayland)
 makedepends=(clang git patch unzip)
-optdepends=('nvidia-utils: readings of NVIDIA cards' 'xdg-utils: open the page of a new version')
+optdepends=('nvidia-utils: readings of NVIDIA cards' 'polkit: install new versions from the widget' 'xdg-utils: open the page of a new version')
 options=(!debug !strip)
 
 build() {

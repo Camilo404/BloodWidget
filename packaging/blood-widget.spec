@@ -10,7 +10,7 @@ BuildRequires: clang curl git patch unzip pkgconf-pkg-config
 BuildRequires: dbus-devel fontconfig-devel freetype-devel gdk-pixbuf2-devel glib2-devel harfbuzz-devel libcurl-devel
 BuildRequires: libxcb-devel libxkbcommon-devel pulseaudio-libs-devel systemd-devel wayland-devel
 Requires: vulkan-loader hicolor-icon-theme
-Recommends: mesa-vulkan-drivers xdg-utils
+Recommends: mesa-vulkan-drivers polkit xdg-utils
 
 %description
 A small desktop widget: clock and sky, music, and live CPU, RAM, GPU and network

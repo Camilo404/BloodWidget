@@ -2,8 +2,10 @@
 #include "meters.c"
 #include "battery.c"
 #include "cover.c"
+#include "json.c"
 #include "hypr.c"
 #include "clients.c"
+#include "release.c"
 #include "meters.h"
 #include <stdio.h>
 #include <sys/stat.h>
@@ -247,6 +249,47 @@ static void the_battery_tells_its_charge_and_its_time(void) {
     CHECK(system(clean) == 0);
 }
 
+#define SHA "6d91b2f318ef5f42e03a3d1b057afbf5eef668deba6d8d17e8c84ae4e35e51fb"
+#define ASSET(name, size, digest) "{\"url\":\"https://x/1\",\"name\":\"" name "\",\"uploader\":{\"name\":\"y.deb\"},\"size\":" size ",\"digest\":" digest "}"
+#define DETAILS_OF(assets) "{\"name\":\"BloodWidget 1.2.3\",\"author\":{\"id\":1},\"assets\":[" assets "],\"body\":\"a \\\"b\\\"\"}"
+
+static void a_release_is_read_from_its_address(void) {
+    ReleaseNumber n = { -1, -1, -1 };
+    CHECK(release_in("https://github.com/Camilo404/BloodWidget/releases/tag/v1.20.3", &n) && n.major == 1 && n.minor == 20 && n.patch == 3);
+    CHECK(!release_in("https://github.com/x/y/releases/tag/v2.0", &n) && !release_in("https://github.com/x/y/releases/tag/v2.0.0-beta", &n));
+    CHECK(!release_in("https://github.com/x/y/releases/tag/v2.-1.0", &n) && !release_in("", &n) && n.major == 1);
+}
+
+static void each_system_takes_its_own_package(void) {
+    Asset a;
+    static const char text[] = DETAILS_OF(ASSET("widget.exe", "9", "\"sha256:" SHA "\"") "," ASSET("blood-widget-1.2.3-1-x86_64.pkg.tar.zst", "3716389", "\"sha256:" SHA "\"")
+        "," ASSET("blood-widget_1.2.3-1_amd64.deb", "5", "null"));
+    CHECK(packager_for("omarchy", "arch") == &packagers[0] && packager_for("arch", NULL) == &packagers[0]);
+    CHECK(packager_for("fedora", NULL) == &packagers[1] && packager_for("rocky", "rhel centos fedora") == &packagers[1]);
+    CHECK(packager_for("linuxmint", "ubuntu debian") == &packagers[2]);
+    CHECK(!packager_for("nixos", "") && !packager_for(NULL, NULL) && !packager_for("archer", "fedoras"));
+    CHECK(asset_in(text, ".pkg.tar.zst", &a) && a.size == 3716389.0 && !strcmp(a.sha, SHA) && !strcmp(a.name, "blood-widget-1.2.3-1-x86_64.pkg.tar.zst"));
+    CHECK(!asset_in(text, ".deb", &a) && !asset_in(text, ".rpm", &a) && !asset_in("", ".rpm", &a) && !asset_in("{\"assets\":[]}", ".rpm", &a));
+    CHECK(!asset_in(DETAILS_OF(ASSET("blood-widget/../x.rpm", "5", "\"sha256:" SHA "\"")), ".rpm", &a));
+    CHECK(!asset_in(DETAILS_OF(ASSET("blood-widget.rpm", "5", "\"sha256:abc\"")), ".rpm", &a));
+    CHECK(!asset_in(DETAILS_OF(ASSET("blood-widget.rpm", "999999999", "\"sha256:" SHA "\"")), ".rpm", &a));
+}
+
+static void only_a_program_that_loads_takes_the_place(void) {
+    char folder[] = "/tmp/widget-update-XXXXXX", program[64], fresh[64], clean[64];
+    CHECK(mkdtemp(folder) != NULL);
+    snprintf(program, sizeof program, "%s/" PROGRAM, folder);
+    snprintf(fresh, sizeof fresh, "%s/fresh", folder);
+    CHECK(g_file_set_contents_full(program, "old", 3, G_FILE_SET_CONTENTS_NONE, 0755, NULL) && g_file_set_contents(fresh, "not a program", 13, NULL));
+    CHECK(loads("/bin/sh") && !loads(fresh) && !loads("/nowhere"));
+    CHECK(can_replace(program) && !can_replace(fresh) && !can_replace("/nowhere/" PROGRAM));
+    CHECK(replace_program("/bin/sh", program) && !access(program, X_OK) && loads(program));
+    CHECK(!replace_program("/nowhere", program) && loads(program));
+    CHECK(percent_of(0.0, 50.0) == 1 && percent_of(25.0, 50.0) == 50 && percent_of(50.0, 50.0) == 99);
+    snprintf(clean, sizeof clean, "rm -r %s", folder);
+    CHECK(system(clean) == 0);
+}
+
 int main(void) {
     a_tone_lights_its_own_band();
     monitors_are_measured_without_their_scale();
@@ -258,6 +301,9 @@ int main(void) {
     programs_tell_what_they_use_of_the_card();
     the_card_is_as_busy_as_its_busiest_engine();
     the_battery_tells_its_charge_and_its_time();
+    a_release_is_read_from_its_address();
+    each_system_takes_its_own_package();
+    only_a_program_that_loads_takes_the_place();
     printf("%d native checks, %d failed\n", checks, failures);
     return failures != 0;
 }
